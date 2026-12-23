@@ -20,7 +20,7 @@ from urllib.parse import parse_qs, urlsplit
 if sys.version_info < (3, 9):
     sys.exit("Precisa de Python 3.9 ou mais novo. Baixe em https://www.python.org/downloads/")
 
-from fita import __version__, coach, config, ladder, live, panels, pix, service, sound, together, update, window
+from fita import __version__, coach, config, ladder, live, panels, pix, service, sevens, sound, together, update, window
 from fita.config import Config
 from fita.db import DB
 from fita.extract import ROLES
@@ -212,6 +212,8 @@ class App:
             out = svc.coach(role, num("champ"))
             out["mates"] = [dict(x, title=GENERIC.get(x["code"], x["title"])) for x in out["mates"]]
             return out
+        if path == "/api/sevens":                    # o Coach fase a fase
+            return svc.sevens(role, num("queue"))
         if path == "/api/duels":                     # o caderno de confrontos
             return svc.diary.book()
         if path == "/api/trust":                     # a previsão do draft contra o resultado
@@ -279,7 +281,7 @@ class App:
         picks = [dict(c, chance=lab.estimate(dict(mates, **{role: c["champ"]}), theirs, None if anyone else role, fresh=c["champ"])["p"] if theirs else None) for c in res["list"]]
         full = len(ours) == 5 and len(theirs) == 5
         return {"role": role, "chance": lab.estimate(ours, theirs, role) if ours and theirs else None, "picks": picks, "from_pool": res["from_pool"],
-                "notes": lab.notes(ours.values(), theirs.values()), "curve": lab.curve(ours, theirs) if full else None,
+                "notes": lab.notes(ours.values(), theirs.values()), "curve": lab.curve(ours, theirs) if full else None, "teams": self.svc.teams.view(ours, theirs) if ours or theirs else None,
                 "bans": lab.bans(role, lab.usual(role), skip=taken | set(ours.values()))}
 
     def post(self, path, b):
@@ -323,6 +325,10 @@ class App:
             if not b.get("key"):
                 self.cfg.update({"focus": {}})
                 return {"focus": None}
+            if str(b["key"])[:1] in sevens.SPANS:                    # um número da aba Fase a fase
+                base, goal = sevens.aim(svc.sevens(b.get("role") or None, int(b.get("queue") or 0) or None), b["key"])
+                self.cfg.update({"focus": {"key": b["key"], "since": int(time.time()), "base": round(base, 2), "goal": goal}})
+                return {"focus": self.cfg["focus"]}
             now = svc.coach(b.get("role") or None, b.get("champ") or None)
             top = next((t for t in now["top"] if t["key"] == b["key"]), None)
             if not top:

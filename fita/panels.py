@@ -11,7 +11,7 @@ def view(svc, edit=False):
     out = {
         "playing": bool(h), "t": h.get("t"), "farm": h.get("farm"), "gold": dict(gold, foe=name(gold["foe"]) if gold["foe"] else None) if gold else None,
         "lane": dict(duel, name=name(duel["foe"])) if duel else None, "plan": {"skill": h.get("skill"), "item": h.get("item")} if h.get("skill") or h.get("item") else None,
-        "kit": kit(st, h["kit"]) if h.get("kit") else None, "focus": svc.focus() if h else None, "objs": h.get("objs"), "rows": [{"x": r["a"], "y": r["b"], "a": name(r["a"]), "b": name(r["b"]), "d": r["d"], "me": r["me"]} for r in h.get("rows") or []] or None, "dmg": dmg,
+        "kit": kit(st, h["kit"]) if h.get("kit") else None, "focus": svc.focus() if h else None, "objs": h.get("objs"), "rows": [{"x": r["a"], "y": r["b"], "a": name(r["a"]), "b": name(r["b"]), "d": r["d"], "me": r["me"]} for r in h.get("rows") or []] or None, "dmg": {"mix": dmg["theirs"]["mix"], "hold": dmg["hold"]} if dmg else None,
         "foes": [{"champ": f["champ"], "name": name(f["champ"]), "spells": [[i, st.spells[i]["cd"]] for i in f["spells"]], "ult": ult(st, f["champ"])} for f in h.get("foes") or []] or None,
         "picks": picks(st, d) if d else None, "builds": builds(svc, d) if d else None,
         "edit": edit, "menu": c["hud_menu"], "glass": c["hud_glass"], "size": c["hud_size"], "pos": c["hud_pos"], "usual": {k: c["hud_was"].get(k, config.DEFAULTS["hud_" + k]) for k in config.IN_GAME},

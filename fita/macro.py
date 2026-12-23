@@ -104,6 +104,14 @@ def respawn(level, sec):
     return RESPAWN[max(1, min(level, 18)) - 1] * (1 + min(50, extra) / 100)
 
 
+def alone(k, kills, team):
+    """Essa morte aconteceu sem nenhum aliado na mesma luta?"""
+    t, q = team.get(k["victimId"]), k.get("position") or {"x": 0, "y": 0}
+    near = [x for x in kills if x is not k and abs(x["timestamp"] - k["timestamp"]) < 12_000 and x.get("position")
+            and math.hypot(x["position"]["x"] - q["x"], x["position"]["y"] - q["y"]) < 3200]
+    return k.get("killerId") in team and not any(team.get(x["victimId"]) == t or team.get(x.get("killerId")) == t for x in near)
+
+
 def phases(match, tl):
     """{participante: {estatística: valor}} de uma partida. Fase que não aconteceu fica de fora."""
     info = match["info"]
@@ -158,16 +166,10 @@ def phases(match, tl):
                     s[tag + "_away"] = 100 * sum(x > 0 for x in pos) / len(pos)
         ours = [k for k in kills if team.get(k.get("killerId")) == t]
         mine = [k for k in kills if k["victimId"] == i]
-        alone = 0
-        for k in mine:
-            q = k.get("position") or {"x": 0, "y": 0}
-            near = [x for x in kills if x is not k and abs(x["timestamp"] - k["timestamp"]) < 12_000 and x.get("position")
-                    and math.hypot(x["position"]["x"] - q["x"], x["position"]["y"] - q["y"]) < 3200]
-            alone += k.get("killerId") in ps and not any(team.get(x["victimId"]) == t or team.get(x.get("killerId")) == t for x in near)
         bag = [pf(f, i)["currentGold"] for f in frames if f["timestamp"] >= 300_000]
         gone = sum(min(respawn(pf(frame_at(tl, k["timestamp"]), i)["level"], k["timestamp"] / 1000), max(0, dur - k["timestamp"] / 1000)) for k in mine)
         s.update(
-            w_kda=(p["kills"] + p["assists"]) / max(1, p["deaths"]), w_dead=100 * gone / dur, w_alone=alone, w_bag=sum(bag) / len(bag) if bag else 0,
+            w_kda=(p["kills"] + p["assists"]) / max(1, p["deaths"]), w_dead=100 * gone / dur, w_alone=sum(alone(k, kills, team) for k in mine), w_bag=sum(bag) / len(bag) if bag else 0,
             w_vis=p["visionScore"] / mins, w_pink=p.get("visionWardsBoughtInGame", 0), w_ward=p.get("wardsPlaced", 0) / mins, w_sweep=p.get("wardsKilled", 0) / mins,
             w_dpm=p["totalDamageDealtToChampions"] / mins, w_dshare=100 * p["totalDamageDealtToChampions"] / (dmg[t] or 1),
             w_dpg=p["totalDamageDealtToChampions"] / max(1, p.get("goldEarned") or 1), w_tur=p.get("damageDealtToBuildings", 0) / mins,
@@ -189,11 +191,11 @@ def sd(v):
     return math.sqrt(sum((x - m) ** 2 for x in v) / len(v)) if len(v) > 1 else 0.
 
 
-def weigh(rows):
+def weigh(rows, field="p"):
     """Quanto cada estatística anda junto com vitória, somando os dez jogadores e tirando o efeito da rota."""
     by = defaultdict(lambda: defaultdict(list))
     for r in rows:
-        for k, v in (r["data"].get("p") or {}).items():
+        for k, v in (r["data"].get(field) or {}).items():
             by[k][r["role"]].append((v, r["win"]))
     out = {}
     for k, roles in by.items():

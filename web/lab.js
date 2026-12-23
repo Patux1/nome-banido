@@ -30,16 +30,8 @@ function chanceBox(c, title = "Chance de vocês") {
     <div class="tug" role="img" aria-label="${nf(p)}% para vocês"><i style="width:${p}%"></i></div>
     <p>${say}</p><p class="help">Margem de ${c.margin} ${c.margin === 1 ? "ponto" : "pontos"} para cada lado. ${c.known < 5 ? `Só ${c.known} ${c.known === 1 ? "rota entrou" : "rotas entraram"} na conta até agora.` : ""}</p></section>`;
 }
-function partsBox(c) {
-  if (!c || !c.parts.length) return "";
-  const rows = c.parts.filter(p => Math.abs(p.pts) >= .1).slice(0, 9), max = Math.max(1, ...rows.map(p => Math.abs(p.pts)));
-  const name = p => p.kind === "mao" ? `Sua experiência com ${esc(cname(p.a))}` : p.kind === "dupla" ? `${p.ours ? "Dupla" : "Dupla deles"}: ${esc(cname(p.a))} e ${esc(cname(p.b))}`
-    : p.a && p.b ? `${ROLE[p.role]}: ${esc(cname(p.a))} contra ${esc(cname(p.b))}` : `${ROLE[p.role]}: ${esc(cname(p.a || p.b))}${p.a ? "" : " deles"}`;
-  return `<section class="panel"><h2>De onde vem essa conta</h2><ul class="parts">${rows.map(p => `<li><span>${name(p)}<small>${p.kind === "mao" ? (p.n ? `${games(p.n)} seus, ` : "") + `${nf(p.mastery)} pontos de maestria` : `${games(p.n)} no OP.GG`}</small></span>
-    <span class="axis"><i class="${p.pts < 0 ? "l" : "r"}" style="width:${(Math.abs(p.pts) / max * 46).toFixed(1)}%;--c:var(--${p.pts < 0 ? "down" : "up"})"></i></span><b class="num ${p.pts < 0 ? "down" : "up"}">${pp(p.pts)}</b></li>`).join("")}</ul>
-    <p class="help">Em pontos percentuais. Azul favorece vocês, vermelho favorece eles.</p></section>`;
-}
-const notesBox = l => l?.length ? `<section class="panel"><h2>Leitura dos times</h2><ul class="plain">${l.map(n => `<li>${esc(n.text)}</li>`).join("")}</ul></section>` : "";
+// o que já está escrito embaixo do tipo de dano não se repete aqui
+const notesBox = (all, l = (all || []).filter(n => n.about !== "dano")) => l.length ? `<section class="panel"><h2>Leitura dos times</h2><ul class="plain">${l.map(n => `<li>${esc(n.text)}</li>`).join("")}</ul></section>` : "";
 const bansBox = (l, title = "Banimentos que mais ajudam você", extra = "") => l?.length ? `<section class="panel"><h2>${title}</h2><ul class="mini">${l.map(b => `<li>${champ(b.champ, 40)}<span><b>${esc(cname(b.champ))}</b><small>${esc(b.why)}.</small></span><span class="dim">${ROLE[b.role]}</span></li>`).join("")}</ul>${extra}</section>` : "";
 function curveBox(c) {
   if (!c) return "";
@@ -129,7 +121,7 @@ async function runSim() {
   let r;
   try { r = await api("/api/sim", sim); } catch (e) { if (turn === simTurn) { $("#mid").innerHTML = `<section class="panel chance"><p>${esc(e.message)}</p></section>`; } return; }
   if (turn !== simTurn || !$("#mid")) return;
-  $("#mid").innerHTML = r.chance ? chanceBox(r.chance) : `<section class="panel chance"><h2>Chance de vocês</h2><p class="dim">Coloque pelo menos um campeão de cada lado para a conta fazer sentido.</p></section>`;
+  $("#mid").innerHTML = (r.chance ? chanceBox(r.chance) : `<section class="panel chance"><h2>Chance de vocês</h2><p class="dim">Coloque pelo menos um campeão de cada lado para a conta fazer sentido.</p></section>`) + mixBox(r.teams?.ours, r.teams?.theirs, { small: true });
   const open = $("#tune")?.open;
   res.innerHTML = `<div class="cols"><section><div class="headline"><h2>Melhores picks para jogar ${AT[sim.role]}</h2><button class="btn" data-do="anyone">${sim.anyone ? "Ver só os meus campeões" : "Ver qualquer campeão"}</button></div>
       ${r.from_pool || sim.anyone ? "" : `<p class="dim" style="margin-bottom:10px">Nenhum dos seus campeões está livre nessa rota, então estes são os mais fortes do meta.</p>`}
@@ -137,7 +129,7 @@ async function runSim() {
       <details id="tune" class="panel" ${open ? "open" : ""}><summary>Ajustar os pesos da nota</summary><form id="weights" onsubmit="return false">${[["estilo", "Combina com meu estilo"], ["forca", "Força contra este draft"], ["mao", "Minha experiência com ele"]].map(([k, t]) => `<label class="field"><span>${t}</span><input type="range" name="${k}" min="0" max="100" step="5" value="${w[k]}"></label>`).join("")}
         <label class="field"><span>Esconder campeões com taxa de escolha menor que, em %</span><input name="min_pick" inputmode="decimal" value="${String(S.config.min_pick).replace(".", ",")}"></label>
         <button class="btn main" data-do="weights" type="button">Salvar pesos</button></form></details></section>
-      <div class="stack">${partsBox(r.chance)}${notesBox(r.notes)}${bansBox(r.bans)}${curveBox(r.curve)}</div></div>`;
+      <div class="stack">${edgeBox(r.chance)}${pairsBox(r.teams)}${curveBox(r.curve)}${notesBox(r.notes)}${bansBox(r.bans)}</div></div>`;
 }
 const withHim = c => c.chance ? `<span class="num ${c.chance > .505 ? "up" : c.chance < .495 ? "down" : ""}" title="Chance da partida inteira com ele">${nf(c.chance * 100)}% com ele</span>` : "";
 const upper = s => s ? s[0].toUpperCase() + s.slice(1) : "";
@@ -313,7 +305,7 @@ function presenceBox(p) {
 async function viewCoach() {
   const q = `role=${lab.role}&champ=${lab.champ}`, [r, v, t] = await Promise.all([api("/api/macro?" + q), api("/api/style" + (lab.role ? "?role=" + lab.role : "")), api("/api/trust")]);
   const by = Object.fromEntries(r.stats.map(s => [s.key, s])), n = v.reviewed;
-  const head = `<h1>Coach</h1><p class="dim">Mede cada fase das suas partidas, compara com os seus rivais de rota e aponta o que treinar primeiro.</p>
+  const head = coachTabs("") + `<p class="dim" style="margin-top:14px">Mede cada fase das suas partidas, compara com os seus rivais de rota e aponta o que treinar primeiro.</p>
     <div class="bar"><div class="field"><span>Rota</span>${seg("crole", { "": "Todas", ...ROLES_UI }, lab.role)}</div>
       <label class="field"><span>Campeão</span><select id="cchamp"><option value="">Todos</option>${v.pool.filter(p => p.n >= 3).map(p => `<option value="${p.champ}" ${String(p.champ) === lab.champ ? "selected" : ""}>${esc(cname(p.champ))}, ${games(p.n)}</option>`).join("")}</select></label></div>`;
   const wire = () => {
@@ -328,7 +320,7 @@ async function viewCoach() {
   if (r.games < 3) { main.innerHTML = head + `<div class="empty"><h2>Poucas partidas ainda</h2><p>O coach precisa de pelo menos 3 partidas com esse filtro. Tem ${r.games}.</p></div>`; return wire(); }
   const f = r.focus, vs = s => `<dl class="facts2 num"><div><dt>Você</dt><dd>${num(s.me, s)}</dd></div>${s.foe == null ? "" : `<div><dt>Seus rivais</dt><dd>${num(s.foe, s)}</dd></div>`}${s.win == null ? "" : `<div><dt>Quando você vence</dt><dd>${num(s.win, s)}</dd></div>`}${s.loss == null ? "" : `<div><dt>Quando perde</dt><dd>${num(s.loss, s)}</dd></div>`}</dl>`;
   const goal = (t, s) => `${s.up ? "pelo menos" : "no máximo"} ${Number.isInteger(t) && !s.pct ? nf(t) : num(t, s)}`;
-  main.innerHTML = head + (f ? `<section class="panel focusbox"><div><h2>Treinando: ${esc(f.title)}</h2><p class="dim">${esc(f.label)} ${SPAN[f.phase]}. Meta: ${goal(f.goal, f)}. Quando você começou, era ${num(f.base, f)}.</p></div>
+  main.innerHTML = head + (f ? `<section class="panel focusbox"><div><h2>Treinando: ${esc(f.title)}</h2><p class="dim">${esc(f.label)} ${esc(f.when)}. Meta: ${goal(f.goal, f)}. Quando você começou, era ${num(f.base, f)}.</p></div>
       <div class="marks">${f.games.length ? f.games.map(([x, ok]) => `<i class="${ok ? "ok" : ""}" title="${num(x, f)}">${num(x, f)}</i>`).join("") : '<span class="dim">Nenhuma partida nova desde então</span>'}</div><button class="btn" data-focus="">Encerrar</button></section>` : "") + `
     <section class="phases4">${Object.entries(r.phases).filter(([k]) => r.grades[k] != null).map(([k, t]) => { const g = r.grades[k]; return `<div class="panel"><p class="dim">${esc(t)}</p><p class="big2 num ${g >= 55 ? "up" : g <= 45 ? "down" : ""}">${g}</p><div class="tug"><i style="width:${g}%"></i></div></div>`; }).join("")}</section>
     <p class="help" style="margin:8px 0 22px">50 significa empatar com os seus rivais de rota. Média de ${games(r.games)}, ${r.wins} ${r.wins === 1 ? "vitória" : "vitórias"}. ${r.ahead[0] >= 3 ? `Com vantagem aos 14 minutos, você venceu ${r.ahead[1]} de ${r.ahead[0]}.` : ""} ${r.back[0] >= 3 ? `Em desvantagem, ${r.back[1]} de ${r.back[0]}.` : ""}</p>

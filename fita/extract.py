@@ -107,7 +107,8 @@ def rows(match, timeline, st):
     buys = purchases(timeline)
     knows_buys = bool(buys)
     from .macro import phases
-    deep = phases(match, timeline)
+    from .sevens import cut
+    deep, sevens = phases(match, timeline), cut(match, timeline)
     f10, f14 = frame_at(timeline, 10 * 60_000 + 5000), frame_at(timeline, LANE_END + 5000)
 
     out = []
@@ -156,7 +157,8 @@ def rows(match, timeline, st):
             "champ": p["championId"], "role": p["teamPosition"], "win": int(p["win"]),
             "opp": opp["championId"] if opp else None,
             "data": {
-                "p": deep[pid],
+                "p": deep[pid], "q": sevens[pid],
+                "hit": [p.get(k + "DamageDealtToChampions", 0) for k in ("physical", "magic", "true")],
                 "m": {k: (round(v, 4) if isinstance(v, float) else v) for k, v in m.items()},
                 "items": [i for i, _ in legend], "times": [x for _, x in legend if x],
                 "boots": boots, "start": sorted(start), "sup": next((i for i in final if i in SUP), None),

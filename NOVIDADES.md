@@ -2,6 +2,13 @@
 
 O que está aqui aparece no aviso de versão nova, dentro do app. Uma linha por item, na linguagem de quem joga.
 
+## 1.1.4
+
+- Aba nova no Coach, Fase a fase: uma nota para cada sete minutos de jogo, comparada com o seu elo.
+- Em cada fase, os números que mais pesam, a média móvel das últimas partidas e o valor em cada jogo. Dá para treinar um deles.
+- No Ao vivo e no Simulador, quanto do dano de cada time é físico, mágico e verdadeiro.
+- Sinergias em uma palavra por dupla, e as vantagens de cada rota em um gráfico só.
+
 ## 1.1.3
 
 - O Início mostra o ícone da sua conta no lugar do campeão que você mais joga.

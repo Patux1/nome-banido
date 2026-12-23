@@ -330,13 +330,13 @@ function inDraft(n) {
     <p class="dim" style="margin-top:6px">Você joga ${AT[d.role]}${d.guessed_role ? " (o cliente não informou, então vale a sua rota mais jogada)" : ""}${d.foe ? `. Rival provável: ${esc(cname(d.foe))}.` : ". O rival da sua rota ainda não apareceu."}</p>
     ${d.error ? `<p class="down" style="margin-top:12px">${esc(d.error)}</p>` : ""}${d.turn && !d.locked ? '<div id="lockslot"></div>' : ""}
     <div class="table">${seatsBox(d.seats)}<section class="aside">${faces(d.bans, "Banidos")}${d.spells?.every(Boolean) ? `<div><p class="dim">Seus feitiços</p><div style="margin-top:6px">${keysBox(d.spells)}</div></div>` : ""}</section></div>
-    ${d.locked ? `<p class="said">${n.sent && n.sent.champ === d.locked ? esc(sentText(n.sent)) : S.config.auto_build ? "Enviando a build padrão." : "O envio automático está desligado em Ajustes. Escolha uma e importe."}</p><div id="bpslot" class="panel bpslot"></div><div class="cols"><div class="stack">${duelBox(d.duel)}${spareBox(d.spare)}${planBox(d.plan)}${curveBox(d.plan?.curve)}${notesBox(d.plan?.notes)}</div><div class="stack">${chanceBox(d.chance)}${partsBox(d.chance)}</div></div>`
+    ${d.locked ? `<p class="said">${n.sent && n.sent.champ === d.locked ? esc(sentText(n.sent)) : S.config.auto_build ? "Enviando a build padrão." : "O envio automático está desligado em Ajustes. Escolha uma e importe."}</p><div id="bpslot" class="panel bpslot"></div><div class="cols"><div class="stack">${duelBox(d.duel)}${spareBox(d.spare)}${planBox(d.plan)}${curveBox(d.plan?.curve)}${notesBox(d.plan?.notes)}</div><div class="stack">${chanceBox(d.chance)}${edgeBox(d.chance)}${mixBox(d.teams?.ours, d.teams?.theirs)}${pairsBox(d.teams)}</div></div>`
     : `<div class="cols" style="margin-top:16px"><div>${first ? bansBox(d.ban_ideas, "Banimentos que mais ajudam você", '<p class="help">Considera quanto cada um atrapalha os seus campeões e a chance de ele aparecer contra você. Quem o seu time já mostrou fica de fora.</p>') + '<h2 style="margin:22px 0 10px">Seus melhores picks</h2>' : ""}
       <div class="bar whobar">${seg("who", { meus: "Meus campeões", todos: "Qualquer campeão" }, anyPick ? "todos" : "meus")}${eloPick()}</div>
       ${d.busy ? '<p class="dim" style="margin-bottom:12px" role="status">Refazendo a conta com quem está na mesa agora.</p>' : ""}
       ${anyPick ? `<p class="dim" style="margin-bottom:12px">Os mais fortes para esta partida, sem contar se você já joga com eles.</p>` : d.from_pool ? "" : `<p style="margin-bottom:12px">Nenhum dos seus campeões está livre nessa rota, então estes são os mais fortes da rota.</p>`}
       <ol class="picks">${(anyPick ? d.any : d.picks).map(c => pickCard({ ...c, on: d.turn && c.champ === d.hover }, takeBtn(d, c.champ) + `<button class="btn" data-send="${c.champ}" data-role="${d.role}" data-foe="${d.foe || ""}">Enviar build</button>`)).join("")}</ol></div>
-      <div class="stack">${duelBox(d.duel)}${chanceBox(d.chance, "O draft até aqui")}${partsBox(d.chance)}</div></div>`}`;
+      <div class="stack">${duelBox(d.duel)}${chanceBox(d.chance, "O draft até aqui")}${edgeBox(d.chance)}${mixBox(d.teams?.ours, d.teams?.theirs)}${pairsBox(d.teams)}</div></div>`}`;
 }
 const TONE = { forte: "up", fraco: "down", info: "dim" };
 function scoutBox(s) {
@@ -361,13 +361,13 @@ function inGame(n) {
       ${rows.length ? `<table class="lanes">${rows.map(r => `<tr class="${r.me ? "me" : ""}"><td>${champ(r.a, 26)}<td class="num">${nf(r.worth[0])}<td class="num ${tone(r.d)}">${r.d ? sign(r.d) : "0"}<td class="num">${nf(r.worth[1])}<td>${champ(r.b, 26)}</tr>`).join("")}</table>` : ""}<p class="help">Soma do preço dos itens no placar. O ouro que o inimigo ainda não gastou o jogo não mostra a ninguém.</p></section>`;
   const next = skill || it ? `<section class="panel"><h2>Seu próximo passo</h2><div class="row" style="gap:22px">${skill ? `<span class="row"><b class="keycap ${skill.free ? "on" : ""}">${skill.key}</b><span>Próximo ponto<small class="dim" style="display:block">${skill.order.length ? "Maximize " + skill.order.join(", ") : ""}</small></span></span>` : ""}
         ${it ? it.list.map(i => `<span class="row">${icon(i.id, 44)}<span>${esc(i.name)}<small class="dim" style="display:block">${i.miss ? `faltam ${nf(i.miss)} de ouro` : "já dá para comprar"}</small></span></span>`).join("") : ""}</div></section>` : "";
-  const mix = dm ? `<section class="panel"><h2>De que tipo é o dano deles</h2><div class="mix"><i style="width:${dm.fis}%"></i></div><p class="row num" style="justify-content:space-between"><span class="phys">${dm.fis}% físico</span><span class="magic">${100 - dm.fis}% mágico</span></p><p class="help">Estimado pelos campeões e itens deles. Agora as suas resistências reduzem ${dm.hold[0]}% do físico e ${dm.hold[1]}% do mágico.</p></section>` : "";
+  const mix = dm ? mixBox(dm.ours, dm.theirs, { hold: dm.hold }) : "";
   const objs = o ? `<section class="panel"><h2>Objetivos</h2>${o.buff ? `<p class="buff ${o.buff.ours ? "up" : "down"}"><b>${esc(o.buff.name)} ${o.buff.ours ? "de vocês" : "deles"}</b> por mais ${clock(o.buff.until - t)}, ${o.buff.holders} com o bônus</p>` : ""}<ul class="mini one">${o.next.map(x => `<li><span><b>${esc(x.name)}</b></span><span class="num">${left(x.at)}</span></li>`).join("")}${o.down.map(x => `<li><span class="dim">${esc(x.name)} volta</span><span class="num dim">${clock(x.at - t)}</span></li>`).join("")}<li><span class="dim">Dragões</span><span class="num">${o.drakes[0]} a ${o.drakes[1]}</span></li></ul></section>` : "";
   const head = `<h1>${n.hud.rift ? "Partida" : "ARAM"} em andamento, ${clock(t)}</h1><p class="dim" style="margin-top:6px">Os mesmos números dos painéis, para quem usa uma segunda tela.</p>`;
   if (!n.hud.rift) return `${head}<div class="big">${gold}<div class="stack">${next}${mix}</div></div>${m.aram ? `<div style="margin-top:16px">${aramSheet(m.aram)}</div>` : ""}<div style="margin-top:16px">${scoutBox(n.scout)}</div>`;
   return `${head}${m.error ? `<p class="down" style="margin-top:12px">${esc(m.error)}</p>` : ""}${m.seats ? `<div class="table">${seatsBox(m.seats)}</div>` : ""}<div class="big"><div class="stack">${farm || ""}${next}</div>${gold}</div>
     <div class="cols" style="margin-top:16px"><div class="stack">${duelBox(m.duel)}${spareBox(m.spare)}${m.needs ? answersBox(m.answers, m.needs) : ""}${m.plan ? planBox(m.plan) + curveBox(m.plan.curve) : ""}</div>
-      <div class="stack">${objs}${mix}${m.chance ? chanceBox(m.chance, "Como o draft saiu") : ""}${m.plan ? notesBox(m.plan.notes) : ""}</div></div>
+      <div class="stack">${objs}${mix}${m.chance ? chanceBox(m.chance, "Como o draft saiu") + edgeBox(m.chance) : ""}${pairsBox(m.teams)}${m.plan ? notesBox(m.plan.notes) : ""}</div></div>
     ${m.champ && m.role ? '<div id="bpslot" class="panel bpslot"></div>' : ""}
     <div style="margin-top:16px">${scoutBox(n.scout)}</div>`;
 }
@@ -551,7 +551,7 @@ async function route() {
   if ($("#stage").open) $("#stage").close();
   const [v, id] = (location.hash.slice(1) || "inicio").split("/"); main.onclick = null;
   document.querySelectorAll("nav a").forEach(a => a.hash === "#" + (v === "partida" ? "partidas" : v) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
-  try { await ({ inicio: viewHome, agora: viewNow, draft: viewSim, escolher: () => viewPick(id), coach: viewCoach, partidas: viewGames, partida: () => viewGame(id), highlights: viewHighlights, estilo: () => viewStyle(id), ajustes: viewSettings }[v] || viewHome)(); }
+  try { await ({ inicio: viewHome, agora: viewNow, draft: viewSim, escolher: () => viewPick(id), coach: () => id === "fases" ? viewPhases() : viewCoach(), partidas: viewGames, partida: () => viewGame(id), highlights: viewHighlights, estilo: () => viewStyle(id), ajustes: viewSettings }[v] || viewHome)(); }
   catch (e) { main.innerHTML = `<div class="empty"><h2>Não foi possível abrir esta tela</h2><p>${esc(e.message)}</p></div>`; }
 }
 addEventListener("pagehide", () => { if (S?.windowed) fetch("/api/bye", { method: "POST", headers: { "X-Fita": "1" }, body: "{}", keepalive: true }); });

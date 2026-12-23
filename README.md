@@ -18,7 +18,7 @@ Coach pessoal de League of Legends que roda no seu PC. Ele:
 - **filma as suas partidas sozinho**, com o som do jogo, e no fim corta em vídeo os highlights e os seus erros. Não precisa abrir o replay;
 - monta um **quadro de highlights** com as suas melhores jogadas: sequência de abates, objetivo roubado, backdoor, um contra dois;
 - desenha a **trajetória do seu elo**, partida por partida e temporada por temporada;
-- mede cada fase do seu jogo, compara com os seus rivais e escolhe as três coisas que mais valem treino;
+- mede cada fase do seu jogo, de sete em sete minutos, compara com o seu elo e escolhe as três coisas que mais valem treino;
 - guarda um **caderno de confrontos**: o seu histórico contra cada campeão e o que você anotou sobre ele, que reaparece na próxima seleção contra o mesmo rival.
 
 Os seus dados ficam só na sua máquina, em `%LOCALAPPDATA%\Fita` (ou em `data/`, fora do Windows). O app já se chamou Fita, e essa pasta manteve o nome antigo para ninguém perder o histórico.
@@ -52,7 +52,7 @@ O meta se atualiza a cada 12 horas **enquanto o app estiver aberto**.
 | Tela | O que tem |
 |---|---|
 | Início | a sua conta com ícone e elo, o seu resumo, a trajetória de elo, as últimas partidas e o que treinar primeiro |
-| Ao vivo | bans, picks, rotas, feitiços, escolha de build, chance e plano da partida; no jogo, os números dos painéis e o Raio-X dos jogadores |
+| Ao vivo | bans, picks, rotas, feitiços, escolha de build, chance, vantagens, tipo de dano, sinergias e plano da partida; no jogo, os números dos painéis e o Raio-X dos jogadores |
 | Simulador | qualquer draft montado à mão, sorteado ou copiado da seleção aberta, com a mesma conta da partida de verdade |
 | Campeões | recomendação pelo seu estilo, melhores picks, tier list, todas as builds do campeão, caderno de confrontos, montador de conjunto, tabela da rota e ARAM |
 | Coach | nota por fase, três treinos, erros que se repetem e quanto custaram, o quanto a previsão do draft acerta, onde você estava em cada objetivo, o que mais pesa nos seus times e todas as estatísticas com tendência |
@@ -86,7 +86,14 @@ A tela **Ao vivo** e um painel por cima do cliente acompanham a seleção:
 - **Bans:** o quanto cada inimigo atrapalha os seus campeões, vezes a chance de ele aparecer contra você. O que o seu time já mostrou fica de fora.
 - **Picks:** até cinco opções em duas listas, **Meus campeões** e **Qualquer campeão**. Veja abaixo como a nota é feita.
 - **Chance da partida:** soma cada rota, as duplas e a sua experiência, e mostra quanto cada pedaço puxou e a margem de erro. Só aparece com campeões dos dois lados.
+- **Vantagens:** uma barra por rota, que puxa para o lado de quem leva a melhor, mais as sinergias e a sua experiência com o campeão.
+- **Tipo de dano:** quanto do dano de cada time é físico, mágico e verdadeiro. Já conta o campeão que você está mostrando.
+- **Sinergias:** uma palavra para cada dupla que joga junto (atirador e suporte, caçador e meio, caçador e topo): forte, boa, normal ou fraca.
 - **Plano:** com o campeão confirmado, quem leva vantagem na rota e no mano a mano, e qual time fica melhor conforme a partida dura.
+
+Os três quadros aparecem também no **Simulador** e, depois que a partida abre, no **Ao vivo**, onde o tipo de dano passa a seguir os itens de cada um.
+
+**De onde sai o tipo de dano.** Ninguém publica quanto cada campeão causa de cada tipo, mas o LoL informa isso no fim de cada partida, para os dez jogadores. O app usa a média das partidas que já leu e, em quem ainda não apareceu nelas, parte do kit e dos itens que o campeão costuma fazer. Conferido em 88 times de partidas de verdade, o erro médio foi de uns 5 pontos.
 
 **Escolher e confirmar pelo app.** Na sua vez, uma barra no alto da tela mostra o tempo que falta. Escolha na lista de picks ou busque pelo nome: o seu time já vê o campeão no cliente. Depois clique em **Confirmar**. São sempre dois cliques seus: o app nunca escolhe, confirma, bane nem aceita partida sozinho. Antes da sua vez, dá para mostrar o campeão, mas não confirmar.
 
@@ -175,7 +182,7 @@ Em **Campeões**, a aba **Tier list** traz as cinco rotas lado a lado, do S+ ao 
 | Objetivos | dragão, vastilarvas, Arauto, Barão, inibidor e torre do nexus, e quantos ainda têm o bônus do Barão ou do Ancião | sempre |
 | Sua rota | você contra o rival: farm, ouro em itens, nível e abates | com Tab |
 | Rota por rota | a diferença de ouro em itens de cada dupla | com Tab |
-| Dano deles | quanto é físico ou mágico, e quanto você reduz de cada um | com Tab |
+| Dano deles | quanto é físico, mágico e verdadeiro, e quanto você reduz dos dois primeiros | com Tab |
 | Feitiços deles | os dois feitiços e a ultimate de cada inimigo, com o tempo de recarga de tabela | com Tab |
 | Seu treino | o que você escolheu treinar no Coach e a meta | com Tab |
 
@@ -247,6 +254,17 @@ Em **Campeões**, a aba **Confrontos** tem uma página para cada rival de rota q
 ### A previsão acerta?
 
 A chance que o app dá em cada draft fica guardada quando a partida abre, com os dez campeões na mesa, e é comparada com o resultado. A seção fica no **Coach** e mostra o que o app dizia, o que aconteceu e quanto disso a sorte explica. Com menos de dez partidas, ela avisa que ainda é pouco para julgar.
+
+### Fase a fase
+
+A aba **Fase a fase** do Coach corta a partida de sete em sete minutos e dá uma nota de 0 a 100 para cada pedaço. 50 é a média do seu elo: os outros jogadores da sua rota nas suas partidas, que o LoL junta pelo nível.
+
+1. **Escolha** a rota, a fila e se quer ver o que melhorar ou os seus pontos fortes. A fase mais fraca, ou a mais forte, vem marcada.
+2. **Três abas** mostram os números que mais pesam naquela fase, com a sua média, a do elo e o "melhor que". "Melhor que 40%" quer dizer que, pegando uma partida sua e uma deles ao acaso, a sua sai melhor em 40 de cada 100 vezes.
+3. **A média móvel** mostra se você está melhorando, com a linha do elo ao lado. Dá para trocar entre 5, 10 e 20 partidas. Se você começou um treino, uma linha tracejada marca o dia.
+4. **Partidas recentes** traz o valor daquele número em cada jogo. Clique para abrir a análise.
+
+O ouro entregue nas mortes e o que os abates renderam usam a mesma conta dos erros, com uma estimativa para os objetivos. Visão e dano o LoL só informa no total da partida, então ficam no Resumo.
 
 ### A temporada
 
@@ -390,6 +408,8 @@ fita/ladder.py      trajetória do elo
 fita/lab.py         chance da partida, bans, plano, conjunto, tier list e itens de resposta
 fita/kits.py        o que cada campeão traz: cura, escudo, entrada, combo, controle, tipo de dano
 fita/macro.py       coach: medidas por fase, prioridade de treino e metas
+fita/sevens.py      coach fase a fase: a partida de sete em sete minutos, comparada com o seu elo
+fita/teams.py       os dois times lado a lado: tipo de dano e sinergias
 fita/draft.py       seleção de campeões, feitiços e envio da build
 fita/aram.py        builds de ARAM
 fita/game.py        prepara plano e build quando a partida abre
@@ -404,7 +424,7 @@ fita/service.py     sincronização e agendamento
 fita/config.py      ajustes e onde ficam os dados
 fita/db.py          banco local (SQLite)
 fita/demo.py        gerador de dados inventados
-web/                interface (logo em logo.svg, escolha do campeão em lock.js, minimapa e clipes em stage.js, gráfico do elo em elo.js, caderno e avisos em diary.js)
+web/                interface (logo em logo.svg, escolha do campeão em lock.js, minimapa e clipes em stage.js, gráfico do elo em elo.js, coach fase a fase em phases.js, comparação dos times em teams.js, caderno e avisos em diary.js)
 ```
 
 ## O que vai junto

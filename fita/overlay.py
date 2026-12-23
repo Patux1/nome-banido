@@ -57,7 +57,7 @@ SAMPLE = {"t": 1330, "farm": {"cs": 64, "goal": 73, "exact": False, "pm": 6.2, "
           "objs": {"next": [{"key": "dragao", "name": "Dragão", "at": 1412, "wait": 300}, {"key": "barao", "name": "Barão", "at": 1650, "wait": 360}], "down": [], "buff": {"key": "barao", "name": "Barão", "ours": True, "until": 1470, "long": 180, "holders": 4}, "drakes": [2, 1]},
           "rows": [{"a": a, "b": b, "x": x, "y": y, "d": d, "me": m} for a, b, x, y, d, m in (("Darius", "Garen", 122, 86, -500, False), ("Vi", "Lee Sin", 254, 64, 800, False), ("Ahri", "Zed", 103, 238, 650, True),
                                                                         ("Jinx", "Caitlyn", 222, 51, -1450, False), ("Lulu", "Soraka", 117, 16, 0, False))],
-          "dmg": {"fis": 68, "hold": [43, 31]},
+          "dmg": {"mix": [62, 31, 7], "hold": [43, 31]},
           "foes": [{"champ": c, "name": n, "spells": s, "ult": u} for c, n, s, u in ((86, "Garen", [[4, 300], [14, 180]], "120/100/80"), (64, "Lee Sin", [[4, 300], [11, 90]], "110/85/60"),
                                                                        (238, "Zed", [[4, 300], [14, 180]], "120/110/100"), (51, "Caitlyn", [[4, 300], [7, 240]], "90/75/60"), (16, "Soraka", [[4, 300], [3, 240]], "150/135/120"))]}
 clock = lambda s: f"{max(0, int(s)) // 60}:{max(0, int(s)) % 60:02d}"
@@ -714,14 +714,15 @@ class Overlay:
 
     def draw_dmg(self, cv, d):
         """De que tipo é o dano deles, e quanto de cada um as suas resistências seguram."""
-        k, cut = self.k, 17 + 182 * d["fis"] / 100
+        k, (phys, magic, true), x = self.k, d["mix"], 15
         self.text(cv, 14, 16, "Dano deles", "small", DIM)
-        self.text(cv, 14, 36, f"{d['fis']}% físico", "bold", PHYS)
-        self.text(cv, 202, 36, f"{100 - d['fis']}% mágico", "bold", MAGIC, "e")
-        if d["fis"] < 100:
-            cv.create_line(max(17, cut) * k, 51 * k, 199 * k, 51 * k, fill=MAGIC, width=4 * k)
-        if d["fis"] > 0:
-            cv.create_line(17 * k, 51 * k, min(199, cut) * k, 51 * k, fill=PHYS, width=4 * k)
+        self.text(cv, 202, 16, f"{true}% verdadeiro", "small", DIM, "e")
+        self.text(cv, 14, 36, f"{phys}% físico", "bold", PHYS)
+        self.text(cv, 202, 36, f"{magic}% mágico", "bold", MAGIC, "e")
+        for part, color in ((phys, PHYS), (true, INK), (magic, MAGIC)):              # cada tipo encostado no próprio número, e o verdadeiro no meio
+            if part:
+                cv.create_line(x * k, 51 * k, (x + 186 * part / 100) * k, 51 * k, fill=color, width=4 * k, capstyle="butt")
+            x += 186 * part / 100
         self.text(cv, 14, 68, f"você reduz {d['hold'][0]}%", "tiny", DIM)
         self.text(cv, 202, 68, f"você reduz {d['hold'][1]}%", "tiny", DIM, "e")
 

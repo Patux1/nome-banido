@@ -63,7 +63,7 @@ class Game:
                 if self.turn == turn:
                     svc.diary.guess(self.began, me, role, foe, chance)
                 info = {"mode": "rift", "champ": me, "role": role, "foe": foe, "ours": ours, "theirs": theirs, "chance": chance, "plan": plan,
-                        "seats": svc.seats.view(maybe), "needs": lab.needs(theirs.values()), "answers": lab.answers(me, role, d and d["guide"]), "build": build and build["option"], "spare": spare}
+                        "teams": svc.teams.view(ours, theirs), "seats": svc.seats.view(maybe), "needs": lab.needs(theirs.values()), "answers": lab.answers(me, role, d and d["guide"]), "build": build and build["option"], "spare": spare}
             if self.turn == turn:
                 svc.hud.build, self.info = build, info
             if info["mode"] == "rift" and self.turn == turn:

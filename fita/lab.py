@@ -145,7 +145,7 @@ class Lab:
             magic = sum(self.st.champs[c]["ap"] for c in known)
             if magic <= 1 or magic >= len(known) - 1:
                 kind, item = ("físico", "armadura") if magic <= 1 else ("mágico", "resistência mágica")
-                out.append({"foe": foe, "text": f"{who} causa quase só dano {kind}, então {item} rende mais contra eles." if foe
+                out.append({"foe": foe, "about": "dano", "text": f"{who} causa quase só dano {kind}, então {item} rende mais contra eles." if foe
                             else f"{who} causa quase só dano {kind}. Eles vão acumular {item}."})
             if not any(self.st.champs[c]["tags"][:1] in (["Tank"], ["Fighter"]) for c in known):
                 out.append({"foe": foe, "text": f"{who} não tem linha de frente."})

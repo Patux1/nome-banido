@@ -259,7 +259,7 @@ class Draft:
             # os picks da mesa anterior ficam na tela até os novos chegarem, menos quem saiu da mesa
             stay = lambda k: [p for p in old.get(k) or [] if p["champ"] not in d["taken"]] if old.get("role") == role and not d["locked"] and not d["aram"] else []
             now = dict(d, role=role, guessed_role=not (d["role"] or seats.fix["me"]), foe=None, menu=old.get("menu") if d["locked"] and old.get("locked") == d["locked"] else None, picks=stay("picks"), any=stay("any"),
-                       from_pool=old.get("from_pool", True), busy=not d["locked"] and not d["aram"], error=None, chance=None, plan=None, spare=[], seats=None,
+                       from_pool=old.get("from_pool", True), busy=not d["locked"] and not d["aram"], error=None, chance=None, plan=None, teams=None, spare=[], seats=None,
                        ban_ideas=[b for b in old.get("ban_ideas", []) if d["to_ban"] and b["champ"] not in d["taken"]])
             lanes = {}
             try:
@@ -283,7 +283,7 @@ class Draft:
             show = (d["hover"], now["role"], now["foe"], tuple(d["enemies"]), elo)
             self._show = (show, self._show[1] + 1 if self._show[0] == show else 0)
             if self._show[1] == 1:                       # continua no mesmo campeão na segunda olhada: não é só o mouse passando
-                self.go(self.prepare, *show[:4])
+                self.go(self.prepare, *show[:4], key)
         if d["aram"]:
             self.auto(d["hover"], "ARAM", None, steady=4)
         elif d["locked"]:
@@ -294,9 +294,14 @@ class Draft:
         """Olha de novo agora, sem esperar a próxima volta. É o que faz a troca de rota aparecer na hora."""
         self.poke.set()
 
-    def prepare(self, champ, role, foe, enemies):
+    def prepare(self, champ, role, foe, enemies, key):
         """Enquanto você só mostra o campeão, adianta tudo que a build dele vai pedir. Na hora de confirmar, já está guardado."""
         try:
+            now = self.now
+            if (now.get("teams") or {}).get("hover") not in (None, champ):       # mostrou outro: o tipo de dano e as sinergias do time mudam com ele
+                t = self.compare({r: c for r, c in (now.get("mates") or {}).items() if r != role}, {r: c for c, r in (now.get("lanes") or {}).items()}, role, champ)
+                if self._key == key:
+                    self.now = dict(self.now, teams=t)
             with self.svc.gg.rush("ja"):
                 self.svc.builds.data(champ, role, foe)
                 self.svc.foes.warm(enemies)
@@ -349,6 +354,7 @@ class Draft:
         if d["locked"]:
             ours = dict(mates, **{role: d["locked"]})
             yield {"chance": lab.estimate(ours, lanes, role)}
+            yield {"teams": self.svc.teams.view(ours, lanes)}
             yield {"plan": lab.plan(role, ours, lanes)}
             used = self.used["option"] if self.used and self.used["champ"] == d["locked"] else {}
             yield {"spare": self.svc.tailor.spare(d["locked"], role, lanes.get(role), d["enemies"], used.get("full") or ())}
@@ -358,6 +364,12 @@ class Draft:
             with_ = lambda c, mine: dict(c, chance=lab.estimate(dict(mates, **{role: c["champ"]}), lanes, role if mine else None, fresh=c["champ"])["p"])
             yield {"picks": [with_(c, True) for c in picks]}
             yield {"any": [with_(c, False) for c in anyone]}     # aqui a sua mão fica de fora, como na nota
+        if not d["locked"] and (mates or lanes or d["hover"]):
+            yield {"teams": self.compare(mates, lanes, role, d["hover"])}
+
+    def compare(self, mates, lanes, role, hover):
+        """Os dois times lado a lado, já com o campeão que você está mostrando."""
+        return dict(self.svc.teams.view(dict(mates, **({role: hover} if hover else {})), lanes), hover=hover)
 
     def menu(self, champ, role, foe, enemies):
         """A lista curta que o painel por cima do cliente mostra: sob medida, as dos números e os pros que já estão guardados."""

@@ -4,7 +4,7 @@ import threading
 import time
 import traceback
 
-from . import coach, extract, ladder, macro, stage
+from . import coach, extract, ladder, macro, sevens, stage
 from .ai import Ai
 from .aram import Aram
 from .builds import Builds
@@ -27,8 +27,9 @@ from .seats import Seats
 from .static import Static
 from .stats import DIM_NAMES, DIMS, Engine
 from .tailor import Tailor
+from .teams import Teams
 
-REPORT_VERSION = 7
+REPORT_VERSION = 8
 
 
 class Job:
@@ -53,7 +54,8 @@ class Service:
         self.hud = Hud(self.st, cfg, self.farm_curve, self.seats.spots)
         self.aram = Aram(self.engine)
         self.builds, self.foes, self.tailor, self.pros, self.ai = Builds(self), Foes(self), Tailor(self), Pros(self), Ai(self)
-        self.picks = Picks(self)
+        self.picks, self.teams = Picks(self), Teams(self)
+        self.hud.mix = self.teams.mix
         self.game, self.scout, self.clips, self.film = Game(self), Scout(self), Clips(self), Film(self)
         self.jobs = {"sync": Job(), "meta": Job(), "elo": Job(), "reread": Job()}
         self.lock, self.reading = threading.Lock(), threading.Lock()
@@ -252,7 +254,7 @@ class Service:
         marks = [["Farm", mark(z["farm"])]] if me["role"] != "UTILITY" else []
         marks += [["Luta", mark((z["luta"] + z["dano"]) / 2)], ["Objetivos", mark(z["mapa"])], ["Visão", mark(z["visao"])], ["Sobreviver", mark(z["cautela"])]]
         f = self.cfg["focus"]
-        return {"phases": phases, "phase_names": macro.PHASE, "marks": marks, "focus": macro.check(p, f) if f.get("key") and me["ts"] / 1000 > f["since"] else None}
+        return {"phases": phases, "phase_names": macro.PHASE, "marks": marks, "focus": sevens.check(me["data"], f) if f.get("key") and me["ts"] / 1000 > f["since"] else None}
 
     def highlights(self, last=0):
         """As melhores jogadas das partidas guardadas (ou só das `last` mais novas), cada uma com o pedaço do mapa que a anima."""
@@ -327,12 +329,12 @@ class Service:
     def focus(self):
         """O treino que você escolheu, pronto para mostrar: {title, aim, line}. None quando não tem nenhum."""
         f = self.cfg["focus"]
-        s = macro.STATS.get(f.get("key"))
+        s = sevens.spec(f.get("key"))
         if not s or not s.act:
             return None
         goal = f"{f['goal']:.{0 if s.whole or s.pct else s.d}f}".replace(".", ",") + ("%" if s.pct else "")
         aim = f"{'pelo menos' if s.up else 'no máximo'} {goal}"
-        return {"title": s.act, "aim": f"{aim} por minuto" if "por minuto" in s.label else aim, "line": f"{s.label} {macro.SPAN[s.phase]}: {aim}"}
+        return {"title": s.act, "aim": f"{aim} por minuto" if "por minuto" in s.label else aim, "line": f"{s.label} {sevens.when(s.phase)}: {aim}"}
 
     def coach(self, role=None, champ=None):
         d = self.engine.data()
@@ -341,10 +343,16 @@ class Service:
         f = self.cfg["focus"]
         if f.get("key"):
             after = [r for r in d["me"] if r["ts"] / 1000 > f["since"]]
-            done = [c for c in (macro.check(r["data"].get("p"), f) for r in reversed(after)) if c]
-            s = macro.STATS[f["key"]]
-            out["focus"] = dict(f, title=s.act, label=s.label, phase=s.phase, d=s.d, pct=s.pct, up=s.up, games=[[c["value"], c["ok"]] for c in done][-10:])
+            done, s = [c for c in (sevens.check(r["data"], f) for r in reversed(after)) if c], sevens.spec(f["key"])
+            if s and s.act:
+                out["focus"] = dict(f, title=s.act, label=s.label, when=sevens.when(s.phase), d=s.d, pct=s.pct, up=s.up, games=[[c["value"], c["ok"]] for c in done][-10:])
         return out
+
+    def sevens(self, role=None, queue=None):
+        """A aba Fase a fase do Coach: a partida em pedaços de sete minutos, comparada com o seu elo."""
+        d = self.engine.data()
+        games = {r["match_id"]: (r["queue"], r["duration"]) for r in self.db.all("SELECT match_id,queue,duration FROM mine")}
+        return sevens.report(d["rows"], d["me"], games, role, queue, self.cfg["focus"])
 
     @staticmethod
     def _map_habits(reps):

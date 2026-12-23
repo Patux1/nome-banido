@@ -28,6 +28,7 @@ def plain_spots(players, me, key, hint=None):
 class Hud:
     def __init__(self, st, cfg, curve, spots=plain_spots):
         self.st, self.cfg, self.curve = st, cfg, curve     # curve(rota) -> (de quem é, farm médio por minuto)
+        self.mix = None                                    # quem estima o tipo de dano de um time (teams.py)
         self.spots = spots                                 # quem está em qual rota
         self.hint = None                                   # rota da seleção, se o jogo não disser
         self.build = None                                  # build que está valendo, para dizer o próximo passo
@@ -132,22 +133,12 @@ class Hud:
         return {"items": [[i, i in bag] for i in b["full"]], "boots": [b["boots"], b["boots"] in bag] if b.get("boots") else None, "spare": self.spare}
 
     # --- que tipo de dano vem de lá -------------------------------------------------------
-    def damage(self, players, worth, stats):
-        """Estimativa pelo campeão e pelos itens de cada um. O jogo não informa o dano de ninguém ao vivo."""
-        ap = ad = 0.
-        for p in players:
-            champ = self.st.champs.get(self.key(p), {})
-            a = b = 0
-            for it in p.get("items") or []:
-                tags, v = self.st.items.get(it.get("itemID"), {}).get("tags", []), self.price(it)
-                a += v if "SpellDamage" in tags else 0
-                b += v if "Damage" in tags or "AttackSpeed" in tags else 0
-            base = 1500                                     # peso do próprio kit, que manda no começo do jogo
-            a, b = a + base * champ.get("ap", 0), b + base * (1 - champ.get("ap", 0))
-            w = 800 + worth[id(p)]
-            ap, ad = ap + w * a / (a + b), ad + w * b / (a + b)
+    def damage(self, ours, theirs, spot, look, stats):
+        """De que tipo é o dano de cada time, pelos campeões e itens de agora, e quanto do deles você segura. O jogo não informa o dano de ninguém ao vivo."""
+        side = lambda l: self.mix([(self.key(p), spot.get(id(p))) for p in l if self.key(p)], look(l)) if self.mix else None
+        a, b = side(ours), side(theirs)
         hold = lambda r: round(100 * r / (100 + r)) if r and r > 0 else 0
-        return {"fis": round(100 * ad / ((ap + ad) or 1)), "hold": [hold(stats.get("armor")), hold(stats.get("magicResist"))]}
+        return {"ours": a, "theirs": b, "hold": [hold(stats.get("armor")), hold(stats.get("magicResist"))]} if b else None
 
     # --- objetivos ---------------------------------------------------------------------------
     @staticmethod
@@ -260,14 +251,15 @@ class Hud:
             if a and b:
                 rows.append({"role": r, "a": self.key(a), "b": self.key(b), "me": a is me, "d": worth[id(a)] - worth[id(b)], "worth": [worth[id(a)], worth[id(b)]]})
         self.role, self.at = role, time.time()
-        self.seen = {self.key(p): {"gold": worth[id(p)], "items": [i.get("itemID") for i in p.get("items") or []], "level": p.get("level") or 1} for p in theirs if self.key(p)}
+        look = lambda side: {self.key(p): {"gold": worth[id(p)], "items": [i.get("itemID") for i in p.get("items") or []], "level": p.get("level") or 1} for p in side if self.key(p)}
+        self.seen = look(theirs)
         self.bag = [i.get("itemID") for i in me.get("items") or []]
         self.data = {
             "t": t, "rift": rift, "farm": self.farm(role, t, x["s"]["cs"]) if rift else None,
             "gold": {"team": total(ours) - total(theirs), "ours": total(ours), "theirs": total(theirs), "lane": worth[id(me)] - worth[id(rival)] if rival else None, "foe": self.key(rival) if rival else None},
             "duel": self.duel(me, rival, worth) if rival else None,
             "rows": rows, "skill": self.skill(ap, self.key(me)), "item": self.next_item(me.get("items") or [], x["s"].get("g", 0)), "kit": self.kit(me.get("items") or []),
-            "damage": self.damage(theirs, worth, ap.get("championStats") or {}) if theirs else None,
+            "damage": self.damage(ours, theirs, spot, look, ap.get("championStats") or {}) if theirs else None,
             "foes": [{"champ": self.key(p), "spells": self.spells(p)} for p in sorted(theirs, key=lambda p: ROLES.index(spot[id(p)]) if id(p) in spot else 9) if self.key(p)],
             "objs": self.objectives(g, t, me["team"]) if mode == "CLASSIC" else None}      # a Partida Rápida tem outros horários
 

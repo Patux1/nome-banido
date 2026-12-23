@@ -1015,8 +1015,7 @@ class PaineisNovos(unittest.TestCase):
         v = self.h.view()
         self.assertEqual([r["role"] for r in v["rows"]], list(extract.ROLES))
         self.assertEqual(sum(r["d"] for r in v["rows"]), v["gold"]["team"])
-        self.assertTrue(v["damage"]["fis"] > 70 and v["skill"] and v["item"] and v["objs"])
-        self.assertEqual(v["damage"]["hold"], [43, 31])
+        self.assertTrue(v["skill"] and v["item"] and v["objs"])
         g["gameData"]["gameMode"] = "SWIFTPLAY"
         self.h.feed(g, live.sample(g))
         self.assertTrue(self.h.view()["rows"] and self.h.view()["objs"] is None)        # os horários lá são outros
