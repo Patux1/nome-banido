@@ -15,4 +15,5 @@ def tick():
     on=time.time()%1<.25; now=int(time.time())
     if on and tick.last!=now: tick.last=now; winsound.PlaySound(f,winsound.SND_FILENAME|winsound.SND_ASYNC)
     c.config(bg='white' if on else '#303848'); r.after(4,tick)
-tick.last=0; tick(); r.mainloop()
+def front(): r.attributes('-topmost',True); r.lift(); r.focus_force(); r.after(1500,front)
+front(); tick.last=0; tick(); r.mainloop()

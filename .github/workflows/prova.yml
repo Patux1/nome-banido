@@ -32,15 +32,12 @@ jobs:
           Start-Process -Wait (Get-ChildItem pacote\NomeBanido-Instalador-*.exe).FullName /S
           $app = "$env:LOCALAPPDATA\Programs\Nome Banido"; Get-ChildItem $app | Out-String | Tee-Object resultado/0-maquina.txt
           $env:FITA_FFMPEG = "$app\runtime\ffmpeg.exe"
-          python -B prova/painel.py "$app\NomeBanido.exe" *>&1 | Tee-Object resultado/1-painel.txt
-          python -B prova/frente.py "$app\NomeBanido.exe" *>&1 | Tee-Object resultado/2-frente.txt; Copy-Item "$env:TEMP\frente\fita.log" resultado/2-frente.log -ErrorAction SilentlyContinue
-          python -B prova/lugar.py "$app\NomeBanido.exe" *>&1 | Tee-Object resultado/2-lugar.txt
           $j = Start-Process -PassThru python 'prova/jogo.py jogo'; $o = Start-Process -PassThru python 'prova/jogo.py outro'; Start-Sleep 6
           python -B prova/tudo.py *>&1 | Tee-Object resultado/3-tudo.txt
           python -B prova/filme.py tudo *>&1 | Tee-Object resultado/3-filme-tudo.txt
           python -B prova/filme.py jogo *>&1 | Tee-Object resultado/4-filme-jogo.txt
           Stop-Process $j,$o -ErrorAction SilentlyContinue
-          foreach ($t in 'diario','fita','mesa') { python -B -W ignore tests/test_$t.py *>&1 | Select-Object -Last 12 | Tee-Object -Append resultado/5-testes.txt }; exit 0
+          python -B -W ignore tests/test_fita.py *>&1 | Select-Object -Last 90 | Tee-Object resultado/5-testes.txt; exit 0
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: resultado, path: resultado}

@@ -22,4 +22,18 @@ class Old(s.Ears):
         k = ctypes.WinDLL("kernel32"); k.CreateEventW.argtypes, k.CreateEventW.restype = [P, ctypes.c_int, ctypes.c_int, ctypes.c_wchar_p], P; k.CloseHandle.argtypes = [P]
         self.k, self.tap, self.bell, self.client = k, P(), None, None; self.open(s.of_all(), False)
 listen('reserva (a caixa de som padrão)', Old())
+# e o jeito mais basico de todos: a caixa de som no formato dela, sem conversao
+def raw_mix():
+    c = s.of_all(); fmt = P(); s.call(c, 8, (P,), ctypes.byref(fmt)); f = ctypes.string_at(fmt, 40); import struct
+    tag, ch, rate, _, block, bits = struct.unpack('<HHIIHH', f[:16]); print('formato da caixa', hex(tag), ch, 'canais', rate, 'Hz', bits, 'bits', flush=True)
+    s.call(c, 3, (ctypes.c_int, ctypes.c_uint, ctypes.c_longlong, ctypes.c_longlong, P, P), 0, s.LOOPBACK, s.SPARE, 0, fmt, None); tap = P(); s.call(c, 14, (P, P), s.iid(s.TAP), ctypes.byref(tap)); s.call(c, 10, ())
+    t, top, n, silent = time.time(), 0., 0, 0; size, at, k, fl = ctypes.c_uint(), P(), ctypes.c_uint(), ctypes.c_uint()
+    while time.time() - t < 4:
+        s.call(tap, 5, (P,), ctypes.byref(size))
+        while size.value:
+            s.call(tap, 3, (P, P, P, P, P), ctypes.byref(at), ctypes.byref(k), ctypes.byref(fl), None, None); d = ctypes.string_at(at, k.value * block); n += 1; silent += bool(fl.value & 2)
+            a = array('f', d) if bits == 32 else array('h', d); top = max(top, max(map(abs, a), default=0)); s.call(tap, 4, (ctypes.c_uint,), k.value); s.call(tap, 5, (P,), ctypes.byref(size))
+        time.sleep(.02)
+    print('caixa no formato dela | pedaços', n, '| marcados como silêncio', silent, '| pico', round(top, 4), flush=True)
+raw_mix()
 print('FIM')
