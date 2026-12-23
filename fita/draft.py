@@ -364,8 +364,8 @@ class Draft:
             with_ = lambda c, mine: dict(c, chance=lab.estimate(dict(mates, **{role: c["champ"]}), lanes, role if mine else None, fresh=c["champ"])["p"])
             yield {"picks": [with_(c, True) for c in picks]}
             yield {"any": [with_(c, False) for c in anyone]}     # aqui a sua mão fica de fora, como na nota
-        if not d["locked"] and (mates or lanes or d["hover"]):
-            yield {"teams": self.compare(mates, lanes, role, d["hover"])}
+        if not d["locked"] and (mates or lanes or self.now.get("hover")):
+            yield {"teams": self.compare(mates, lanes, role, self.now.get("hover", d["hover"]))}      # o que está na tela agora, e não o de quando a conta começou
 
     def compare(self, mates, lanes, role, hover):
         """Os dois times lado a lado, já com o campeão que você está mostrando."""

@@ -44,7 +44,7 @@ function eloDraw() {
   box.innerHTML = `<header><h2>${ELO.queue === "RANKED_FLEX_SR" ? "Elo na flex" : "Elo na solo/duo"}</h2><p class="nowrank" style="--c:${tint(d.now.tier)}">${crest(d.now, 24)}<b>${esc(rankText(d.now, false))}</b><span class="num">${nf(d.now.lp)} PDL</span></p></header>
     <div class="eloplot"></div>
     <footer>${spans.length > 1 || flex ? `<div class="seg" role="group" aria-label="Período">${spans.length > 1 ? spans.map(([k, t]) => `<button data-span="${k}" aria-pressed="${k === span}">${t}</button>`).join("") : ""}${flex ? `<button data-flip title="Trocar de fila">${ELO.queue === "RANKED_FLEX_SR" ? "Ver a solo/duo" : "Ver a flex"}</button>` : ""}</div>` : ""}<p class="num">${span === "past" ? eloBest(pts) : eloSum(pts)}</p></footer>
-    ${ELO.past?.link ? `<p class="help">As temporadas passadas vêm do OP.GG, e ele ainda não conhece a sua conta. <a href="${esc(ELO.past.link)}" target="_blank" rel="noreferrer">Abra o seu perfil lá</a> uma vez, e elas aparecem aqui.</p>` : ""}`;
+    ${S.jobs.climb?.running ? `<p class="help" role="status">Buscando no OP.GG o elo das partidas antigas da temporada: ${nf(S.jobs.climb.done)} até agora.</p>` : ""}${ELO.past?.link ? `<p class="help">As temporadas passadas vêm do OP.GG, e ele ainda não conhece a sua conta. <a href="${esc(ELO.past.link)}" target="_blank" rel="noreferrer">Abra o seu perfil lá</a> uma vez, e elas aparecem aqui.</p>` : ""}`;
   box.onclick = e => {
     const b = e.target.closest("[data-span],[data-flip]"); if (!b) return;
     if ("flip" in b.dataset) { ELO.queue = ELO.queue === "RANKED_FLEX_SR" ? "RANKED_SOLO_5x5" : "RANKED_FLEX_SR"; ELO.span = "now"; return eloBox(); }
@@ -98,7 +98,7 @@ function eloPlot(box, pts, seasons) {
 function eloTip(p, pts, seasons) {
   const when = seasons ? p.here ? "Agora" : `Fim da temporada, ${shortDay(p.ts, true)}` : `${shortDay(p.ts)}, ${hourOf(p.ts)}`, move = p.delta ? `<em class="${p.delta > 0 ? "up" : "down"}">${sign(p.delta)}</em>` : "";
   const what = seasons ? p.high ? `<small>Pico: ${esc(rankText(p.high))}</small>` : "" : p.new ? `<small>Começo da temporada de ${seasonOf(p)}</small>`
-    : p.match ? `<span class="how">${champ(p.champ, 20)}${p.win ? "Vitória" : "Derrota"} com ${esc(cname(p.champ))}</span><small>Clique para ver a partida</small>` : p !== pts[0] && p.won + p.lost ? `<small>${tally(p.won, p.lost)}</small>` : "";
+    : p.champ ? `<span class="how">${champ(p.champ, 20)}${p.win ? "Vitória" : "Derrota"} com ${esc(cname(p.champ))}</span>${p.match ? "<small>Clique para ver a partida</small>" : ""}` : p !== pts[0] && p.won + p.lost ? `<small>${tally(p.won, p.lost)}</small>` : "";
   return `<small>${when}</small><b style="color:${tint(p.tier)}">${crest(p, 22)}${esc(rankText(p, false))}</b><span class="num">${nf(p.lp)} PDL ${move}</span>${what}`;
 }
 function eloHover(box, pts, x, y, say, open) {

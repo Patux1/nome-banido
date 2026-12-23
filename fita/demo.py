@@ -687,7 +687,7 @@ def fake_elo(db, who):
     r, v, w, l = random.Random(5), 1447, 61, 58
     for g in db.all("SELECT ts,duration,win FROM mine WHERE queue=420 ORDER BY ts DESC LIMIT 40"):
         tier, div, lp = named(v)
-        db.run("INSERT OR REPLACE INTO elo VALUES(?,'RANKED_SOLO_5x5',?,'lol',?,?,?,?,?)", who, g["ts"] // 1000 + g["duration"] + 90, tier, div, lp, w, l)
+        db.run("INSERT OR REPLACE INTO elo(who,queue,ts,src,tier,div,lp,wins,losses) VALUES(?,'RANKED_SOLO_5x5',?,'lol',?,?,?,?,?)", who, g["ts"] // 1000 + g["duration"] + 90, tier, div, lp, w, l)
         v, w, l = v - (r.randint(18, 24) if g["win"] else -r.randint(16, 21)), w - bool(g["win"]), l - (not g["win"])
 
 

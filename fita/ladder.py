@@ -1,7 +1,8 @@
 """A trajetória do seu elo, só com o que a Riot mostrou.
 
-São duas fontes. O elo e o PDL que o cliente do LoL mostra depois de cada partida ficam guardados aqui. O OP.GG anota de tempos em tempos o elo do
-seu perfil público, e também tem como cada temporada passada terminou. Onde não existe nem um nem outro, o gráfico não tem ponto: o app não calcula elo.
+São duas fontes. O elo e o PDL que o cliente do LoL mostra depois de cada partida ficam guardados aqui. Do que veio antes do app, o OP.GG guarda no
+histórico do seu perfil público o elo que você tinha em cada ranqueada, e também como cada temporada passada terminou. Onde não existe nem um nem outro,
+o gráfico não tem ponto: o app não calcula elo.
 """
 import time
 import urllib.parse
@@ -66,6 +67,79 @@ def fetch(svc):
     return {"past": d["past"], "peak": d["peak"], "link": None if d.get("known", True) else f"https://op.gg/lol/summoners/{reg.lower()}/{urllib.parse.quote(rid.replace('#', '-'))}"}
 
 
+# --- as partidas de antes do app ---------------------------------------------------------
+def climb(svc, job=None, pause=1.):
+    """Lê o histórico da temporada no OP.GG, de trás para a frente, e guarda o elo de cada ranqueada. É uma vez por conta: daí em diante quem anota é o cliente do LoL.
+    Devolve o que aconteceu, para saber se vale tentar de novo."""
+    db, who, rid, reg = svc.db, svc.db.get("owner"), svc.db.get("riot_id") or "", region(svc.db)
+    if not who or "#" not in rid or not reg:
+        return None
+    day = time.localtime()
+    floor = time.mktime((day.tm_year - (day.tm_yday < 45), 1, 1, 0, 0, 0, 0, 0, -1))              # em janeiro, a temporada que interessa ainda é a que passou
+    rows, last, how = {}, None, {}
+    for page in range(1, 61):
+        p = svc.gg.climb(reg, *rid.split("#", 1), last=last, page=page)
+        fresh = [r for r in p["rows"] if r[0] not in rows]
+        rows.update({r[0]: r for r in fresh})
+        how, last = p["how"], p["last"]
+        if job:
+            job.done = len(rows)
+        if not p["more"] or p["rows"] and not fresh or min(rows, default=floor) < floor:
+            break
+        time.sleep(pause)
+    kept, way = settle(db, who, [r for r in rows.values() if r[0] >= floor])
+    return {"at": int(time.time()), "pages": page, "games": len(rows), "ranked": sum(bool(r[4]) for r in rows.values()), "kept": kept, "way": way, "how": how}
+
+
+def settle(db, who, rows):
+    """Transforma as partidas do OP.GG em pontos: {quando, elo, vitórias e derrotas até ali}. Devolve quantos ficaram e o jeito que a conta fechou.
+
+    O OP.GG anota o elo quando lê a partida, e isso pode ser antes ou depois de os pontos dela entrarem. O app descobre qual dos dois olhando os
+    resultados: depois de uma vitória o elo sobe, depois de uma derrota ele cai. Quando várias partidas foram lidas de uma vez, todas ficam com o mesmo
+    elo, e só a última delas vale. O que contradiz os resultados fica de fora."""
+    q = "RANKED_SOLO_5x5"
+    first = db.one("SELECT ts,wins,losses FROM elo WHERE who=? AND queue=? AND src='lol' AND wins IS NOT NULL ORDER BY ts LIMIT 1", who, q)
+    until = first["ts"] if first else time.time()
+    rows = sorted(r for r in rows if r[0] + r[1] <= until + 120)
+    known = [r[4] in TIERS + APEX and r[6] is not None for r in rows]
+    v = [total(r[4], r[5], r[6]) if ok else None for r, ok in zip(rows, known)]
+    fits = lambda shift: [(v[i + 1] > v[i]) == bool(rows[i + shift][3]) for i in range(len(rows) - 1) if known[i] and known[i + 1] and v[i + 1] != v[i]]
+    share = lambda l: sum(l) / len(l) if l else 0
+    after, before = share(fits(1)), share(fits(0))
+    late = after >= before                                      # o elo anotado já conta a própria partida
+    marks, w, l = [], first["wins"] if first else None, first["losses"] if first else None
+    for i in range(len(rows) - 1, -1, -1):                      # de trás para a frente, descontando cada resultado do total que o cliente mostrou
+        r, src = rows[i], rows[i] if late else rows[i - 1] if i else None
+        if w is not None and not late:
+            w, l = w - r[3], l - (not r[3])
+        if w is not None and min(w, l) < 0:
+            w = l = None                                        # a lista deles tem mais partidas do que o cliente contou: daqui para trás, sem total
+        if known[i]:
+            marks.append({"ts": r[0] + r[1] if late else r[0], "v": v[i], "at": r[4:7], "w": w, "l": l, "champ": src and src[2], "win": src and src[3], "i": i})
+        if w is not None and late:
+            w, l = w - r[3], l - (not r[3])
+    marks.reverse()
+    out = []
+    for m, nxt in zip(marks, [*marks[1:], None]):
+        if nxt and nxt["v"] == m["v"]:
+            continue                                            # lidas de uma vez só: vale a última
+        if out:
+            won = {rows[k][3] for k in (range(out[-1]["i"] + 1, m["i"] + 1) if late else range(out[-1]["i"], m["i"]))}
+            if won == {1} and m["v"] < out[-1]["v"] or won == {0} and m["v"] > out[-1]["v"]:
+                continue                                        # só vitórias e o elo caiu, ou o contrário: esta anotação é de outra hora
+            if m["i"] - out[-1]["i"] != 1:                      # junta mais de uma partida: não dá para pôr na conta de um campeão só
+                m = dict(m, champ=None, win=None)
+        out.append(m)
+    if max(after, before) < .6 and len(out) > 12:
+        return 0, [round(after, 2), round(before, 2)]           # não bate com os resultados: melhor não mostrar
+    with db.write:
+        db.run("DELETE FROM elo WHERE who=? AND queue=? AND src='jogo'", who, q)
+        for m in out:
+            db.run("INSERT OR IGNORE INTO elo(who,queue,ts,src,tier,div,lp,wins,losses,champ,win) VALUES(?,?,?,'jogo',?,?,?,?,?,?,?)", who, q, m["ts"], m["at"][0],
+                   m["at"][1] if m["at"][1] in DIVS else None, m["at"][2], m["w"], m["l"], m["champ"], m["win"])
+    return len(out), [round(after, 2), round(before, 2)]
+
+
 def renewed(a, b):
     """A temporada virou entre estes dois elos? A contagem de partidas volta para o zero. Quando ela não veio, sobra o tombo na virada do ano."""
     if None not in (a["n"], b["n"]):
@@ -78,8 +152,12 @@ def path(svc, queue="RANKED_SOLO_5x5"):
     who = svc.db.get("owner")
     if not svc.db.one("SELECT 1 FROM elo WHERE who=? LIMIT 1", who):
         carry(svc.db, who)
-    marks = [{"ts": r["ts"], "v": total(r["tier"], r["div"], r["lp"]), "at": (r["tier"], r["div"], r["lp"]), "w": r["wins"], "n": r["wins"] + r["losses"] if None not in (r["wins"], r["losses"]) else None}
-             for r in svc.db.all("SELECT * FROM elo WHERE who=? AND queue=? ORDER BY ts", who, queue) if r["tier"] in TIERS + APEX]
+    rows = [r for r in svc.db.all("SELECT * FROM elo WHERE who=? AND queue=? ORDER BY ts", who, queue) if r["tier"] in TIERS + APEX]
+    per = [r["ts"] for r in rows if r["src"] == "jogo"]
+    if per:                                                   # com o elo partida a partida, as anotações soltas do perfil não acrescentam nada
+        rows = [r for r in rows if r["src"] != "opgg" or not per[0] - 86400 < r["ts"] < per[-1] + 86400]
+    marks = [{"ts": r["ts"], "v": total(r["tier"], r["div"], r["lp"]), "at": (r["tier"], r["div"], r["lp"]), "w": r["wins"], "n": r["wins"] + r["losses"] if None not in (r["wins"], r["losses"]) else None,
+              "champ": r["champ"], "win": r["win"]} for r in rows]
     games = [{"ts": r["ts"] // 1000 + (r["duration"] or 0), "win": r["win"], "champ": r["champ"], "match": r["match_id"]}
              for r in svc.db.all("SELECT match_id,ts,duration,win,champ FROM mine WHERE queue=? ORDER BY ts", QUEUES[queue])]
     out = {"queue": queue, "queues": [q for q in QUEUES if svc.db.one("SELECT 1 FROM elo WHERE who=? AND queue=? LIMIT 1", who, q)], "points": [], "now": None}
@@ -98,6 +176,9 @@ def path(svc, queue="RANKED_SOLO_5x5"):
             base = (0, 0) if new else (a["w"], a["n"] - a["w"])
             won, lost = b["w"] - base[0], b["n"] - b["w"] - base[1]
         g = inside[-1] if len(inside) == 1 and (won, lost) == ((1, 0) if inside[-1]["win"] else (0, 1)) else {}
+        if not g and b["champ"] and a and not inside and (won, lost) in ((0, 0), (1, 0) if b["win"] else (0, 1)):         # de antes do app: só o campeão e o resultado
+            g = {"win": b["win"], "champ": b["champ"]}
+            won, lost = (1, 0) if b["win"] else (0, 1)
         d = b["v"] - a["v"] if a and not new else None
         tier, div, lp = b["at"]
         pts.append({"ts": b["ts"], "v": b["v"], "tier": tier, "div": div, "lp": lp, "new": new, "won": max(0, won), "lost": max(0, lost), "delta": d,

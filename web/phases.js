@@ -10,6 +10,10 @@ const shown = (v, s) => s.diff ? sign(Math.round(v)) : num(v, s);
 const TRAIN = { loss: "deaths", dead: "deaths", gain: "kp", ka: "kp", gpm: "cs", xpm: "cs", gd: "cs", xd: "cs" };
 
 async function viewPhases() {
+  if (S.jobs.reread?.running) {                          // versão nova: as contas ainda estão sendo refeitas, e metade das partidas não conta a história certa
+    main.innerHTML = coachTabs("fases") + `<div class="empty" role="status"><h2>Refazendo as contas</h2><p>O app está relendo as suas partidas com os números novos. Leva alguns segundos.</p></div>`;
+    return setTimeout(async () => { if (location.hash !== "#coach/fases") return; try { S = await api("/api/state"); } catch { } if (location.hash === "#coach/fases") route(); }, 900);
+  }
   const d = FZ.data = await api(`/api/sevens?role=${FZ.role}&queue=${FZ.queue}`);
   if (!d.phases.length || d.games.length < 3) { main.innerHTML = coachTabs("fases") + `<div class="empty"><h2>Poucas partidas ainda</h2><p>Esta aba precisa de pelo menos 3 partidas na mesma rota. ${d.games.length ? `Tem ${d.games.length}.` : "Jogue com o app aberto, ou abra o cliente do LoL para ele ler o seu histórico."}</p></div>`; return; }
   FZ.role = d.role; FZ.queue = d.queue;
@@ -72,7 +76,7 @@ function fzChart(box, x, s, p) {
     <p class="fzkey"><span class="mine">Sua média</span><span class="elo-mean">Média do elo</span>${since ? '<span class="start">O treino começou</span>' : ""}</p>`;
   const plot = $(".fzplot", box), W = Math.max(250, plot.clientWidth), H = 232, top = 12, bot = H - 26, vals = [...pts.map(q => q.v), x.elo], span = Math.max(...vals) - Math.min(...vals) || Math.abs(x.elo) * .2 || 1;
   const step = (raw => { const m = 10 ** Math.floor(Math.log10(raw)); return [1, 2, 2.5, 5, 10].map(k => k * m).find(k => k >= raw); })(span * 1.3 / 4), floor = !s.diff && Math.min(...vals) >= 0 ? 0 : -Infinity;
-  const lo = Math.max(floor, Math.floor((Math.min(...vals) - span * .1) / step) * step), hi = Math.ceil((Math.max(...vals) + span * .1) / step) * step, ticks = []; for (let v = lo; v <= hi + step / 9; v += step) ticks.push(+v.toFixed(6));
+  const lo = Math.max(floor, Math.floor((Math.min(...vals) - span * .1) / step) * step), hi = Math.min(s.pct ? 100 : Infinity, Math.ceil((Math.max(...vals) + span * .1) / step) * step), ticks = []; for (let v = lo; v <= hi + step / 9; v += step) ticks.push(+v.toFixed(6));
   const deep = Math.max(s.d, step % 1 ? step * 10 % 1 ? 2 : 1 : 0), say = v => s.diff ? sign(v) : nf(v, step >= 1 && s.d < 2 ? 0 : deep) + (s.pct ? "%" : ""), L = 14 + 7.6 * Math.max(...ticks.map(v => say(v).length)), R = W - 6, y = v => bot - (v - lo) / (hi - lo) * (bot - top), k = pts.length, at = i => k < 2 ? (L + R) / 2 : L + 6 + i * (R - L - 14) / (k - 1);
   const go = since ? pts.findIndex(q => q.ts / 1000 >= since) : -1, from = since ? go < 0 ? R : go ? (at(go - 1) + at(go)) / 2 : L + 2 : null;
   plot.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}" tabindex="0" role="img" aria-label="${esc(s.label)} ${esc(p.when)}: de ${shown(pts[0].v, s)} a ${shown(pts.at(-1).v, s)}, com média do elo de ${shown(x.elo, s)}. Use as setas para percorrer.">

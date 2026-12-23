@@ -69,7 +69,7 @@ No modo demo, a tela **Ao vivo** tem um seletor de cena para ver banimento, esco
 | Elo, maestria, partidas, linha do tempo | API local do cliente do LoL (`127.0.0.1`) |
 | Vida, ouro e placar durante a partida | Live Client Data API, que o jogo abre em `127.0.0.1:2999` |
 | Força, tier list, builds, runas, confrontos, monos e o elo dos pro players | [Servidor MCP oficial do OP.GG](https://github.com/opgginc/opgg-mcp) |
-| Como terminaram as suas temporadas passadas e o pico desta | o seu perfil público no OP.GG, pelo mesmo servidor |
+| O elo das ranqueadas de antes do app, como terminaram as suas temporadas passadas e o pico desta | o seu perfil público no OP.GG, pelo mesmo servidor |
 | Imagem da partida | a janela do LoL, pela captura de tela do próprio Windows |
 | Builds dos pro players em partida oficial | [Leaguepedia](https://lol.fandom.com), texto sob [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) |
 | Nomes, atributos e ícones | Data Dragon, da Riot |
@@ -302,7 +302,7 @@ Roubo de objetivo é certeza quando o app acompanhou a partida ao vivo, porque o
 
 O gráfico é um cartão pequeno no **Início**, ao lado das últimas partidas. Passe o mouse, ou use as setas do teclado, para ver cada ponto: dia e hora, elo, PDL, quanto mudou e com qual campeão. Clique para abrir a partida. Embaixo ficam o saldo e o período: 7 dias, 30 dias, a temporada ou tudo. Só aparece o período que muda alguma coisa no gráfico.
 
-**De onde sai.** Um ponto para cada elo que a Riot mostrou: o que o cliente do LoL dá depois de cada ranqueada e o que o OP.GG anotou do seu perfil público. O app não estima nada: onde ninguém leu o elo, não tem ponto. Se você jogou com ele fechado, o ponto seguinte junta as partidas do intervalo. Quando a temporada vira, a linha quebra e a conta recomeça, porque voltar para o Ferro em janeiro não é queda sua.
+**De onde sai.** Um ponto para cada elo que a Riot mostrou. Com o app ligado, é o que o cliente do LoL dá depois de cada ranqueada. Para as partidas de antes, o app lê uma vez, em segundo plano, o histórico da temporada no seu perfil público do OP.GG, que guarda o elo que você tinha em cada uma. O app não estima nada: onde ninguém leu o elo, não tem ponto, e a anotação que contradiz o resultado da partida fica de fora. Se um ponto junta mais de uma partida, o detalhe mostra quantas. Quando a temporada vira, a linha quebra e a conta recomeça, porque voltar para o Ferro em janeiro não é queda sua.
 
 **Passadas.** Como cada temporada terminou e até onde você chegou nela, tirado do seu perfil público no OP.GG. Se ele ainda não conhece a sua conta, o app mostra o endereço do seu perfil: abra uma vez e a vista aparece.
 

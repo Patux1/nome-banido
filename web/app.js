@@ -7,7 +7,7 @@ const TIER = { IRON: "Ferro", BRONZE: "Bronze", SILVER: "Prata", GOLD: "Ouro", P
 // "Você joga no meio", "Melhores picks para jogar de suporte"
 const AT = { TOP: "no topo", JUNGLE: "na selva", MIDDLE: "no meio", BOTTOM: "de atirador", UTILITY: "de suporte" };
 const APEX = ["MASTER", "GRANDMASTER", "CHALLENGER"];                         // elos sem divisão
-let S = null, D = null, pick = { role: null, enemy: "", mode: "equilibrado", champ: null, foes: [] }, wasBusy = false;
+let S = null, D = null, pick = { role: null, enemy: "", mode: "equilibrado", champ: null, foes: [] }, wasBusy = false, wasClimbing = false;
 
 // ---------- utilidades ----------
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -100,6 +100,9 @@ async function refresh() {
     : sync.running ? sync.text : meta.running ? meta.text : reread.running ? reread.text
     : elo || (S.client_open ? sync.error || "" : "Esperando o cliente do LoL abrir");
   $('nav a[href="#agora"]').classList.toggle("live", ["ChampSelect", "InProgress", "GameStart"].includes(S.phase));
+  const climbing = !!S.jobs.climb?.running;          // as partidas de antes do app entram no gráfico assim que chegam
+  if ($("#elo") && (climbing || wasClimbing)) eloBox();
+  wasClimbing = climbing;
   const busy = sync.running || meta.running || reread.running || byElo.running;
   if (wasBusy && !busy) { wasBusy = false; if (!location.hash.startsWith("#ajustes")) route(); }
   wasBusy = busy;

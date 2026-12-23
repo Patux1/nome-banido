@@ -57,7 +57,7 @@ class Service:
         self.picks, self.teams = Picks(self), Teams(self)
         self.hud.mix = self.teams.mix
         self.game, self.scout, self.clips, self.film = Game(self), Scout(self), Clips(self), Film(self)
-        self.jobs = {"sync": Job(), "meta": Job(), "elo": Job(), "reread": Job()}
+        self.jobs = {"sync": Job(), "meta": Job(), "elo": Job(), "reread": Job(), "climb": Job()}
         self.lock, self.reading = threading.Lock(), threading.Lock()
         self.client_open = False
         self.diary = Diary(self)
@@ -69,7 +69,7 @@ class Service:
 
     # --- tarefas de fundo ----------------------------------------------------
     def start(self, name):
-        job, fn = self.jobs[name], {"sync": self._sync, "meta": self._meta, "elo": self._elo}[name]
+        job, fn = self.jobs[name], {"sync": self._sync, "meta": self._meta, "elo": self._elo, "climb": self._climb}[name]
         with self.lock:
             if job.running:
                 return False
@@ -373,6 +373,21 @@ class Service:
         return {"presence": dict(seen, games=len(reps)) if any(sum(v.values()) for v in seen.values()) else None,
                 "mates": [{"role": role, "who": SEAT.get(role, "time"), "code": f["code"], "title": f["title"], "n": n} for n, role, f in top]}
 
+    # --- o elo de antes do app ---------------------------------------------------------
+    CLIMB = 1                                        # muda quando a leitura do histórico melhora, e aí ela é refeita uma vez
+
+    def climbed(self):
+        """O histórico de elo desta conta já foi lido? Se o OP.GG ainda não conhecia o perfil, vale perguntar de novo no dia seguinte."""
+        was = self.db.get("climb:" + (self.db.get("owner") or ""))
+        return bool(was) and was.get("v") == self.CLIMB and (was["games"] > 0 or time.time() - was["at"] < 86400)
+
+    def _climb(self, job):
+        job.text = "Buscando o elo das partidas antigas da temporada"
+        who, got = self.db.get("owner"), ladder.climb(self, job)
+        if got:
+            self.db.set("climb:" + who, dict(got, v=self.CLIMB))
+            print(f"  histórico de elo: {got['games']} partidas em {got['pages']} páginas, {got['ranked']} com elo, {got['kept']} no gráfico, acerto {got['way']}")
+
     # --- meta ---------------------------------------------------------------------
     def _meta(self, job):
         self._static(job)
@@ -441,6 +456,9 @@ class Service:
                 stale = self.st.outdated or now - (self.db.get("meta_at") or 0) > self.cfg["meta_hours"] * 3600
                 if stale and not meta.running and not (meta.error and now - (meta.ended or 0) < 900):
                     self.start("meta")
+                climb = self.jobs["climb"]
+                if self.db.get("owner") and not self.cfg.demo and not climb.running and not sync.running and self.free() and not self.climbed() and not (climb.ended and now - climb.ended < 1800):
+                    self.start("climb")
                 elo = self.jobs["elo"]
                 if self.elo() and self.db.get("meta_at") and self.stale_elo() and not elo.running and not (elo.error and now - (elo.ended or 0) < 900):
                     self.start("elo")

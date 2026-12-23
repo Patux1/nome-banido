@@ -2,6 +2,10 @@
 
 O que está aqui aparece no aviso de versão nova, dentro do app. Uma linha por item, na linguagem de quem joga.
 
+## 1.1.5
+
+- O gráfico de elo busca sozinho as ranqueadas de antes do app no seu perfil do OP.GG e mostra a temporada inteira, partida por partida. Continua sendo só elo oficial.
+
 ## 1.1.4
 
 - Aba nova no Coach, Fase a fase: uma nota para cada sete minutos de jogo, comparada com o seu elo.

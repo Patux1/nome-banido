@@ -34,6 +34,7 @@ ELOS = {"": (None, "Esmeralda+", "de Esmeralda para cima"), "all": ("all", "Todo
         "ibsg": ("ibsg", "Ferro ao Ouro", "do Ferro ao Ouro"), "gold_plus": ("gold_plus", "Ouro+", "do Ouro para cima"),
         "platinum_plus": ("platinum_plus", "Platina+", "da Platina para cima"), "diamond_plus": ("diamond_plus", "Diamante+", "do Diamante para cima"),
         "master_plus": ("master_plus", "Mestre+", "do Mestre para cima")}
+PAGER = ("ended_at", "end_time", "before", "until", "cursor", "page", "offset", "start")          # os nomes que o parâmetro de virar a página costuma ter
 STALE = 5 * 86400           # na seleção não dá tempo de esperar: resposta de até cinco dias serve, e a nova vem por trás
 
 
@@ -232,6 +233,8 @@ class Opgg:
     def _send(self, tool, args):
         body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
                 "params": {"name": tool, "arguments": dict(args, client_app=f"NomeBanido/{__version__}")}}
+        if tool == "tools/list":                             # o que cada ferramenta aceita, em vez de uma resposta dela
+            body = {"jsonrpc": "2.0", "id": 1, "method": tool, "params": {k: args[k] for k in ("cursor",) if args.get(k)}}
         try:
             raw = self._post(json.dumps(body).encode(), {"Content-Type": "application/json", "Accept": "application/json, text/event-stream", "User-Agent": f"NomeBanido/{__version__}"}).decode("utf-8")
         except urllib.error.HTTPError as e:
@@ -245,6 +248,12 @@ class Opgg:
         d = json.loads(raw)
         if "error" in d or (d.get("result") or {}).get("isError"):
             raise OpggError("sem-dado")
+        if tool == "tools/list":
+            r = d.get("result") or {}
+            it = next((t for t in r.get("tools") or [] if t.get("name") == args["name"]), None)
+            if not it and r.get("nextCursor") and r["nextCursor"] != args.get("cursor"):
+                return self._send(tool, dict(args, cursor=r["nextCursor"]))
+            return json.dumps(((it or {}).get("inputSchema") or {}).get("properties") or {})
         try:
             return d["result"]["content"][0]["text"]
         except (KeyError, IndexError, TypeError):
@@ -536,6 +545,38 @@ class Opgg:
             "data.summoner.current_season_high_tiers.rank_entries[].game_type", f"data.summoner.current_season_high_tiers.rank_entries[].high_rank_info.{info}"]})
         # perfil que o OP.GG não conhece passa a existir assim que alguém abre a página dele, então pergunta de novo mais cedo
         return self.call(*ask, 6, slim) or self.call(*ask, .2, slim) or {"known": False, "marks": [], "past": [], "peak": None}
+
+    def climb(self, region, name, tag, last=None, page=1):
+        """Uma página do histórico de um jogador, da partida mais nova para a mais velha, com o elo que o OP.GG anotou dele em cada ranqueada solo:
+        {rows: [[quando começou, duração, campeão, venceu, elo, divisão, PDL]], last: até onde foi, more: se dá para pedir a próxima, how: como a conversa foi}.
+        O jeito de virar a página sai do que a ferramenta deles diz que aceita. Nada disto passa pelo cache: é lido uma vez e vira ponto no gráfico."""
+        try:
+            takes = self.call("tools/list", {"name": "lol_list_summoner_matches"}, 24) or {}
+        except RuntimeError:
+            takes = {}
+        by = next((k for k in PAGER if k in takes), None) or next((k for k in takes if re.search("end|before|until|cursor|page|offset", k, re.I)), None) or (None if takes else PAGER[0])
+        limit = min(int((takes.get("limit") or {}).get("maximum") or 20), 50)
+        args = {"region": region, "game_name": name, "tag_line": tag, "limit": limit, "lang": "en_US", "desired_output_fields": ["data.game_history"]}
+        for k, rule in takes.items():                        # se der para pedir só a solo/duo, cada página rende mais
+            solo = next((v for v in (rule if isinstance(rule, dict) else {}).get("enum") or [] if str(v).upper().replace("_", "") == "SOLORANKED"), None)
+            if solo:
+                args[k] = solo
+        if page > 1 and by:
+            kind = (takes.get(by) or {}).get("type") if isinstance(takes.get(by), dict) else None
+            args[by] = page if by == "page" else (page - 1) * limit if by in ("offset", "start") else int(datetime.fromisoformat(last).timestamp() * 1000) if kind in ("integer", "number") else last
+        with self.slots:
+            d = self.ask("lol_list_summoner_matches", args, lambda d: d, True)
+        games, rows = [g for g in dig(d, "game_history") or [] if isinstance(g, dict) and g.get("created_at")], []
+        for g in games:
+            p = next((p for p in g.get("participants") or [] if p), None) or {}
+            s, t = p.get("stats") or {}, p.get("tier_info") or {}
+            if g.get("game_type") == "SOLORANKED" and s.get("result") in ("WIN", "LOSE"):
+                div = t.get("division")
+                rows.append([int(datetime.fromisoformat(g["created_at"]).timestamp()), g.get("game_length_second") or 1800, p.get("champion_id"), int(s["result"] == "WIN"),
+                             t.get("tier"), None if t.get("tier") in ("MASTER", "GRANDMASTER", "CHALLENGER") else DIVISION.get(div, div), t.get("lp")])
+        end = min((g["created_at"] for g in games), key=lambda x: datetime.fromisoformat(x).timestamp(), default=None)
+        return {"rows": rows, "last": end, "more": bool(by and games and end != last), "how": {
+            "by": by, "limit": limit, "takes": sorted(takes), "game": sorted(games[0]) if games else [], "player": sorted(next((p for g in games for p in g.get("participants") or [] if p), {}))}}
 
     def duos(self, role, champ, other):
         """Com quem `champ` joga junto na outra rota: {campeão: (jogos, vitórias)}. O OP.GG só solta os 10 mais comuns."""

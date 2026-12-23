@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS notes(champ INTEGER PRIMARY KEY, text TEXT, at INTEGE
 CREATE TABLE IF NOT EXISTS guesses(
   at INTEGER PRIMARY KEY, champ INTEGER, role TEXT, foe INTEGER, p REAL, margin REAL, match_id TEXT, win INTEGER, who TEXT);
 """
-LATER = {"clips": {"kind": "TEXT", "cuts": "TEXT", "score": "REAL", "who": "TEXT"}}         # colunas que chegaram depois da tabela
+LATER = {"clips": {"kind": "TEXT", "cuts": "TEXT", "score": "REAL", "who": "TEXT"}, "elo": {"champ": "INTEGER", "win": "INTEGER"}}         # colunas que chegaram depois da tabela
 # o que é da conta que está jogando. Quando outra entra, isto vai para uma tabela away_ do mesmo formato, com a dona anotada, e volta quando ela voltar
 HERS = ("mine", "parts", "live")
 KEPT = ("riot_id", "icon", "rank", "mastery", "skipped", "rows_version", "report_stamp")
