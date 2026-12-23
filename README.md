@@ -14,11 +14,12 @@ Coach pessoal de League of Legends que roda no seu PC. Ele:
 - deixa **trocar qualquer campeão de rota** quando a detecção automática erra;
 - durante a partida, mostra painéis de farm, ouro, rota, próximo passo, objetivos e mais, que você move, tira e põe de volta segurando Tab, com o fundo transparente na medida que você quiser;
 - **abre junto com o LoL**, se você deixar;
-- tem um **coach que lê o mapa**: quem estava longe do Dragão, quem saiu da rota à toa e perdeu a torre, quem nunca ajudou, qual luta ganha não virou nada. Nas cinco posições, e você regula o quanto ele é minucioso;
+- tem um **coach que lê o mapa**: quem estava longe do Dragão, quem saiu da rota à toa e perdeu a torre, quem nunca ajudou, qual luta ganha não virou nada. Nas cinco posições, com cada erro pesado pelo **ouro que custou**, e você regula o quanto ele é minucioso;
 - **filma as suas partidas sozinho**, com o som do jogo, e no fim corta em vídeo os highlights e os seus erros. Não precisa abrir o replay;
 - monta um **quadro de highlights** com as suas melhores jogadas: sequência de abates, objetivo roubado, backdoor, um contra dois;
 - desenha a **trajetória do seu elo**, partida por partida e temporada por temporada;
-- mede cada fase do seu jogo, compara com os seus rivais e escolhe as três coisas que mais valem treino.
+- mede cada fase do seu jogo, compara com os seus rivais e escolhe as três coisas que mais valem treino;
+- guarda um **caderno de confrontos**: o seu histórico contra cada campeão e o que você anotou sobre ele, que reaparece na próxima seleção contra o mesmo rival.
 
 Os seus dados ficam só na sua máquina, em `%LOCALAPPDATA%\Fita` (ou em `data/`, fora do Windows). O app já se chamou Fita, e essa pasta manteve o nome antigo para ninguém perder o histórico.
 
@@ -53,8 +54,8 @@ O meta se atualiza a cada 12 horas **enquanto o app estiver aberto**.
 | Início | o seu resumo, a trajetória de elo, as últimas partidas e o que treinar primeiro |
 | Ao vivo | bans, picks, rotas, feitiços, escolha de build, chance e plano da partida; no jogo, os números dos painéis e o Raio-X dos jogadores |
 | Simulador | qualquer draft montado à mão, sorteado ou copiado da seleção aberta, com a mesma conta da partida de verdade |
-| Campeões | recomendação pelo seu estilo, melhores picks, tier list, todas as builds do campeão, montador de conjunto, tabela da rota e ARAM |
-| Coach | nota por fase, três treinos, erros que se repetem, onde você estava em cada objetivo, o que mais pesa nos seus times e todas as estatísticas com tendência |
+| Campeões | recomendação pelo seu estilo, melhores picks, tier list, todas as builds do campeão, caderno de confrontos, montador de conjunto, tabela da rota e ARAM |
+| Coach | nota por fase, três treinos, erros que se repetem e quanto custaram, o quanto a previsão do draft acerta, onde você estava em cada objetivo, o que mais pesa nos seus times e todas as estatísticas com tendência |
 | Partidas | cada jogo por dentro: os clipes da partida, o parecer, os seus erros, rota por rota, objetivos, lutas, números e perguntas ao coach |
 | Highlights | as suas melhores jogadas de todas as partidas, em vídeo, com filtro por tipo e campeão |
 | Meu estilo | os seus traços comparados com a rota e o quiz que ajusta as suas preferências |
@@ -143,6 +144,12 @@ A tela mostra o motivo de cada item, um quadro **Inimigo por inimigo** com os it
 
 É um modelo: usa atributos de verdade, mas não simula habilidade por habilidade. A conta está em `fita/tailor.py`, a leitura dos inimigos em `fita/foes.py` e as listas de quem cura, prende ou elimina alguém em `fita/kits.py`.
 
+### Respostas prontas
+
+Com os dez campeões na mesa, o app deixa de duas a três respostas prontas para o caso de alguém disparar: "Se Zed ficar forte: Ampulheta de Zhonya". Para cada inimigo, a conta da sob medida é refeita com ele bem na frente dos outros, e fica o item que mais ganha valor com isso e que responde a ele.
+
+Elas aparecem na seleção, no **Ao vivo** e no painel **Sua build**. Saem só da composição, antes do jogo, e não mudam com o que acontece na partida: quem vê que o Zed ficou forte e decide é você.
+
 ### Feitiços
 
 **Trocar D e F** inverte os dois na seleção. Dá para usar os da build, e o Flash fica na tecla em que você já usa ele. Por padrão os feitiços não vão junto com o envio automático: ligue em Ajustes se quiser.
@@ -164,15 +171,19 @@ Em **Campeões**, a aba **Tier list** traz as cinco rotas lado a lado, do S+ ao 
 | Farm | quanto você está acima ou abaixo da meta, com a barra e o risco da meta. O til (~) é estimativa, porque o jogo só informa de 10 em 10 | só quando sai do normal |
 | Ouro | a diferença em itens entre os times e contra o seu rival, com a barra | só quando sai do normal |
 | Próximo passo | o próximo ponto de habilidade e quanto falta de ouro para o próximo item da build | sempre |
+| Sua build | a build inteira na ordem, com o que você já comprou marcado, e as [respostas prontas](#respostas-prontas) | com Tab |
 | Objetivos | dragão, vastilarvas, Arauto, Barão, inibidor e torre do nexus, e quantos ainda têm o bônus do Barão ou do Ancião | sempre |
 | Sua rota | você contra o rival: farm, ouro em itens, nível e abates | com Tab |
 | Rota por rota | a diferença de ouro em itens de cada dupla | com Tab |
 | Dano deles | quanto é físico ou mágico, e quanto você reduz de cada um | com Tab |
 | Feitiços deles | os dois feitiços e a ultimate de cada inimigo, com o tempo de recarga de tabela | com Tab |
+| Seu treino | o que você escolheu treinar no Coach e a meta | com Tab |
 
 **Segure Tab** para arrumar: os painéis se soltam, você arrasta para mover, passa o mouse e clica no × para tirar. O botão **Painéis**, que aparece no alto da tela, abre a lista para colocar de volta. Ele também sai do lugar, e fechado ocupa quase nada. A posição e a escolha ficam guardadas. Em Ajustes dá para dizer se cada um fica sempre na tela, só com Tab ou desligado, e para posicionar tudo fora da partida em **Escolher onde ficam**.
 
 **Transparência.** O fundo dos painéis deixa ver o jogo por trás, e o texto continua firme, porque são duas camadas separadas. A régua fica em Ajustes, de 0% (tampa tudo) a 90% (praticamente só o texto, com sombra). Vem em 34%.
+
+**Tamanho.** De 70% a 150%, na régua ao lado da transparência. Muda na hora, com a escala do Windows já descontada. Nenhum painel passa da beirada da tela quando cresce.
 
 "Sair do normal" é estar 5 de farm acima ou abaixo da meta, ter mil de ouro de diferença entre os times ou 500 contra o seu rival. A meta é o seu ritmo ou o dos seus rivais de rota naquele minuto, o que for maior, ou a que você definir em Ajustes.
 
@@ -190,7 +201,9 @@ Quando a partida abre, o app lê no seu cliente o elo, a maestria e as últimas 
 
 ### Uma partida por dentro
 
-Abra uma partida e o coach mostra:
+Quando a partida entra no histórico, um ou dois minutos depois do fim, a análise abre sozinha. Se você já estiver na fila, na seleção, em outra partida ou mexendo no app, ela só avisa. A janela aparece por cima, sem tomar o teclado. Dá para desligar em Ajustes.
+
+O coach mostra:
 
 - **O parecer:** o que decidiu, a fase de rotas, os objetivos e a luta que mais pesou.
 - **O vídeo,** com todos os clipes daquela partida. Ele anda junto com a linha do tempo: arraste a linha e o vídeo vai para aquele minuto, toque o vídeo e a linha acompanha. Em **Mapa** você vê onde os dez estavam. Partida que não foi filmada só tem o mapa.
@@ -213,9 +226,31 @@ O nível também vale para o tamanho e a profundidade do que a IA escreve.
 
 **O quanto dá para confiar.** Abate, torre e objetivo têm hora, lugar e autor exatos. A posição de cada jogador o LoL grava uma vez por minuto, e o app completa com os abates e objetivos em que a pessoa apareceu. Entre um ponto e outro, o caminho é estimado. Por isso "estava longe" só é dito quando nem correndo a pessoa chegaria, ou quando a estimativa passa muito do limite; na dúvida, a tela diz "podia estar a caminho" e o achado pesa menos.
 
+**O preço de cada erro.** A ordem dos erros é o ouro que cada um custou:
+
+- **Uma morte** tem três pedaços: o que ela pagou a eles (abate, assistência e o extra por sequência), o que você deixou de ganhar fora do jogo e o que eles levaram logo depois.
+- **Farm** vale 21 de ouro por ponto. **Luta perdida** vale a diferença de ouro que ela abriu, e quem faltou ou entrou em menor número responde por cerca de um terço.
+- **Objetivo** entra pelo que paga mais uma estimativa do bônus, que o LoL não paga em ouro: Vastilarva 100, torre 500, Arauto 600, Dragão 700, o terceiro 900, a Alma e o Barão 2.000, o Ancião 2.500. Se faltou mais de um, a conta se divide.
+- **O mesmo ouro entra uma vez só.** Se uma morte aparece em dois erros, quem fica com ela é o que explica melhor, e o outro sai como "já contado".
+- **O que não dá para contar em ouro,** como visão, fica com um peso fixo e sem preço na tela.
+
+É estimativa: o cliente não informa quanto cada abate pagou. A conta está em `fita/ledger.py`.
+
+### Depois de uma sequência ruim
+
+Três derrotas seguidas na mesma sessão, com menos de duas horas entre uma e outra, acendem um aviso no Início e na análise. Ele diz há quanto tempo você está nisso e o que aconteceu das outras vezes em que você jogou mais uma. Só avisa: não bloqueia nada, e some quando você clica em **Entendi** ou depois de três horas parado.
+
+### Caderno de confrontos
+
+Em **Campeões**, a aba **Confrontos** tem uma página para cada rival de rota que você já enfrentou: vitórias e derrotas, o ouro aos 14 minutos em média, as últimas partidas e um campo para anotar. Na próxima seleção contra ele, a página aparece no **Ao vivo**. Dá para anotar também no fim da análise de uma partida, e sobre quem você ainda não enfrentou. Fica só no seu PC.
+
+### A previsão acerta?
+
+A chance que o app dá em cada draft fica guardada quando a partida abre, com os dez campeões na mesa, e é comparada com o resultado. A seção fica no **Coach** e mostra o que o app dizia, o que aconteceu e quanto disso a sorte explica. Com menos de dez partidas, ela avisa que ainda é pouco para julgar.
+
 ### A temporada
 
-Cada partida guardada vira até 39 medidas por jogador, separadas em início, meio, fim e jogo inteiro. A prioridade de treino é a distância entre você e o seu rival de rota, vezes o quanto aquele número anda junto com a vitória nas suas partidas. O que você já faz melhor que eles só entra se despenca quando você perde. **Treinar isso** guarda a meta, e cada partida nova mostra se você bateu.
+Cada partida guardada vira até 39 medidas por jogador, separadas em início, meio, fim e jogo inteiro. A prioridade de treino é a distância entre você e o seu rival de rota, vezes o quanto aquele número anda junto com a vitória nas suas partidas. O que você já faz melhor que eles só entra se despenca quando você perde. **Treinar isso** guarda a meta, que aparece na seleção, no **Ao vivo** e no painel **Seu treino**, e cada partida nova mostra se você bateu.
 
 Com poucas partidas a conta é instável. Abaixo de 10, trate como pista.
 
@@ -342,6 +377,8 @@ fita/pros.py        builds dos pro players e dos monos
 fita/ai.py          build, plano e texto feitos por IA, com chave sua
 fita/review.py      análise pós-jogo: os seus erros e os números
 fita/reader.py      leitura do mapa: as cinco posições, objetivos, lutas e parecer
+fita/ledger.py      quanto cada erro custou, em ouro
+fita/diary.py       sequência de derrotas, caderno de confrontos e conferência da previsão
 fita/tracks.py      onde cada um dos dez estava, e o quanto dá para confiar
 fita/highlights.py  acha e pontua as melhores jogadas
 fita/stage.py       recorta o trecho que o mapa anima
@@ -367,7 +404,7 @@ fita/service.py     sincronização e agendamento
 fita/config.py      ajustes e onde ficam os dados
 fita/db.py          banco local (SQLite)
 fita/demo.py        gerador de dados inventados
-web/                interface (logo em logo.svg, escolha do campeão em lock.js, minimapa e clipes em stage.js, gráfico do elo em elo.js)
+web/                interface (logo em logo.svg, escolha do campeão em lock.js, minimapa e clipes em stage.js, gráfico do elo em elo.js, caderno e avisos em diary.js)
 ```
 
 ## O que vai junto

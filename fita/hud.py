@@ -31,6 +31,7 @@ class Hud:
         self.spots = spots                                 # quem está em qual rota
         self.hint = None                                   # rota da seleção, se o jogo não disser
         self.build = None                                  # build que está valendo, para dizer o próximo passo
+        self.spare = []                                    # respostas prontas desta partida, feitas pela composição antes de ela andar
         self.reset()
 
     def reset(self):
@@ -121,6 +122,14 @@ class Hud:
                 cost = it.get("gold", {}).get("total", 0)
                 out.append({"id": i, "name": it.get("name", ""), "cost": cost, "miss": max(0, round(cost - self.owned_value(i, dict(bag)) - gold))})
         return {"list": out, "done": len(path) - len(todo), "of": len(path)} if out else None
+
+    def kit(self, items):
+        """A build inteira na ordem, com o que já está na mochila, e as respostas que ficaram prontas antes do jogo. Nada daqui muda com o que acontece na partida."""
+        b = self.build or {}
+        if not b.get("full"):
+            return None
+        bag = {self.st.shop(it.get("itemID")) or it.get("itemID") for it in items}          # Muramana conta como Manamune, e bota de nível 3 como a de nível 2
+        return {"items": [[i, i in bag] for i in b["full"]], "boots": [b["boots"], b["boots"] in bag] if b.get("boots") else None, "spare": self.spare}
 
     # --- que tipo de dano vem de lá -------------------------------------------------------
     def damage(self, players, worth, stats):
@@ -257,7 +266,7 @@ class Hud:
             "t": t, "rift": rift, "farm": self.farm(role, t, x["s"]["cs"]) if rift else None,
             "gold": {"team": total(ours) - total(theirs), "ours": total(ours), "theirs": total(theirs), "lane": worth[id(me)] - worth[id(rival)] if rival else None, "foe": self.key(rival) if rival else None},
             "duel": self.duel(me, rival, worth) if rival else None,
-            "rows": rows, "skill": self.skill(ap, self.key(me)), "item": self.next_item(me.get("items") or [], x["s"].get("g", 0)),
+            "rows": rows, "skill": self.skill(ap, self.key(me)), "item": self.next_item(me.get("items") or [], x["s"].get("g", 0)), "kit": self.kit(me.get("items") or []),
             "damage": self.damage(theirs, worth, ap.get("championStats") or {}) if theirs else None,
             "foes": [{"champ": self.key(p), "spells": self.spells(p)} for p in sorted(theirs, key=lambda p: ROLES.index(spot[id(p)]) if id(p) in spot else 9) if self.key(p)],
             "objs": self.objectives(g, t, me["team"]) if mode == "CLASSIC" else None}      # a Partida Rápida tem outros horários

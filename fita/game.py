@@ -1,5 +1,6 @@
 """Prepara a partida que acabou de abrir: plano, chance e a build que os painéis vão acompanhar."""
 import threading
+import time
 import traceback
 
 from .extract import ROLES
@@ -7,7 +8,7 @@ from .extract import ROLES
 
 class Game:
     def __init__(self, svc):
-        self.svc, self.key, self.info, self.args, self.turn = svc, None, None, None, 0
+        self.svc, self.key, self.info, self.args, self.turn, self.began = svc, None, None, None, 0, 0
 
     def feed(self, g, x):
         champs = [(self.svc.st.by_id.get((p.get("rawChampionName") or "").rsplit("_", 1)[-1].lower()), p["team"], p.get("position"), p is x["me"]) for p in g["allPlayers"]]
@@ -15,6 +16,7 @@ class Game:
         if key == self.key and self.info is not None:
             return
         self.key, self.info, self.svc.hud.build, self.args = key, {}, None, (champs, x["me"]["team"], g["gameData"]["gameMode"])
+        self.svc.hud.spare, self.began = [], time.time() - x["s"]["t"]
         self.start()
 
     def start(self):
@@ -52,10 +54,16 @@ class Game:
                 build = svc.builds.follow(option) if option else None
                 if self.turn == turn:
                     svc.hud.build = build
+                spare = svc.tailor.spare(me, role, foe, tuple(theirs.values()), (build or {}).get("full") or ())
+                if self.turn == turn:
+                    svc.hud.spare = spare
                 lab, d = svc.engine.lab, svc.builds.data(me, role, foe)
                 plan = lab.plan(role, ours, theirs)
-                info = {"mode": "rift", "champ": me, "role": role, "foe": foe, "ours": ours, "theirs": theirs, "chance": lab.estimate(ours, theirs, role), "plan": plan,
-                        "seats": svc.seats.view(maybe), "needs": lab.needs(theirs.values()), "answers": lab.answers(me, role, d and d["guide"]), "build": build and build["option"]}
+                chance = lab.estimate(ours, theirs, role)
+                if self.turn == turn:
+                    svc.diary.guess(self.began, me, role, foe, chance)
+                info = {"mode": "rift", "champ": me, "role": role, "foe": foe, "ours": ours, "theirs": theirs, "chance": chance, "plan": plan,
+                        "seats": svc.seats.view(maybe), "needs": lab.needs(theirs.values()), "answers": lab.answers(me, role, d and d["guide"]), "build": build and build["option"], "spare": spare}
             if self.turn == turn:
                 svc.hud.build, self.info = build, info
             if info["mode"] == "rift" and self.turn == turn:

@@ -66,10 +66,12 @@ DEFAULTS = {
     "hud_builds": True,                  # painel para escolher a build por cima do cliente
     "farm_goal": 0,                      # meta de farm por minuto; 0 = seu normal ou o dos rivais, o maior
     "hud_plan": "sempre",                # próxima habilidade e próximo item
+    "hud_kit": "tab",                    # a build inteira e as respostas prontas
     "hud_objs": "sempre",                # relógio de objetivos e quem está com o Barão
     "hud_rows": "tab",                   # ouro em itens, rota por rota
     "hud_dmg": "tab",                    # de que tipo é o dano deles
     "hud_foes": "tab",                   # recarga de tabela dos feitiços e ultimates deles
+    "hud_focus": "tab",                  # o que você está treinando e a meta
     "pool": {},                          # seu conjunto por rota: {"JUNGLE": [102, 141]}
     "weights": {"estilo": 20, "forca": 40, "mao": 40},   # peso de cada coisa na nota do draft
     "min_pick": 0.5,                     # não sugere campeão com menos escolha que isso, em %
@@ -83,15 +85,17 @@ DEFAULTS = {
     "film_how": "", "film_sure": False,                      # o jeito de gravar que funcionou neste PC
     "film_told": False,                  # você já viu o aviso de que a partida é gravada
     "hud_glass": 34,                     # transparência do fundo dos painéis, em %: 0 tampa o jogo, 90 é praticamente só o texto
+    "hud_size": 100,                     # tamanho dos painéis, em %
     "hud_pos": {},                       # onde você arrastou cada painel, e o menu deles
     "hud_menu": False,                   # o menu dos painéis fica aberto? Fechado é só um botão
     "hud_was": {},                       # como estava cada painel antes de você tirar, para voltar igual
+    "open_review": True,                 # abrir a análise sozinha quando a partida entra no histórico
     "update": "avisar",                  # saiu versão nova: avisar e esperar o seu clique, atualizar sozinho fora de partida, ou nao procurar
     "ver": 3,                            # formato deste arquivo
 }
-IN_GAME = ("farm", "gold", "lane", "plan", "objs", "rows", "dmg", "foes")      # os painéis da partida, que dá para tirar e pôr segurando Tab
+IN_GAME = ("farm", "gold", "lane", "plan", "kit", "objs", "rows", "dmg", "foes", "focus")      # os painéis da partida, que dá para tirar e pôr segurando Tab
 PANELS = (*IN_GAME, "picks", "builds")
-WHOLE = {"my_matches": (5, 100), "meta_hours": (1, 168), "coach_level": (1, 4), "hud_glass": (0, 90), "film_space": (1, 500)}        # números inteiros e o limite de cada um
+WHOLE = {"my_matches": (5, 100), "meta_hours": (1, 168), "coach_level": (1, 4), "hud_glass": (0, 90), "hud_size": (70, 150), "film_space": (1, 500)}        # números inteiros e o limite de cada um
 PANELS_WHEN = tuple("hud_" + k for k in IN_GAME)
 BY_ITSELF = ("hud_farm", "hud_gold")                                          # os que sabem se esconder sozinhos
 SECRETS = ("claude_key", "gemini_key")
@@ -184,7 +188,7 @@ class Config:
                 elif key == "film_quality":
                     if val not in ("leve", "boa", "alta"):
                         raise ValueError("Qualidade de vídeo desconhecida.")
-                elif key in ("auto_build", "hud_picks", "hud_builds", "scout", "send_spells", "film", "film_told", "film_sure", "hud_menu"):
+                elif key in ("auto_build", "hud_picks", "hud_builds", "scout", "send_spells", "film", "film_told", "film_sure", "hud_menu", "open_review"):
                     val = bool(val)
                 elif key == "film_how":                 # quem escolhe é o teste de gravação, nunca a tela
                     val = val if isinstance(val, str) and re.fullmatch(r"(janela|tela|gdi)/[a-z-]{2,9}", val) else ""

@@ -17,16 +17,17 @@ async function viewGame(id) {
   if (!tabs[gameTab]) gameTab = "erros";
   main.innerHTML = `<div class="head"><span class="vs" style="display:flex;gap:6px;align-items:end">${champ(g.champ, 64)}${g.opp ? champ(g.opp, 40) : ""}</span>
       <div><h1>${g.win ? "Vitória" : "Derrota"} com ${esc(cname(g.champ))}${g.opp ? " contra " + esc(cname(g.opp)) : ""}</h1>
-      <p class="dim">${ago(g.ts)}, ${clock(g.duration)} de jogo, patch ${esc(patchName(g.patch))}${reel.length ? ", com vídeo" : g.live ? ", acompanhada ao vivo" : ""}</p></div>
+      <p class="dim">${ago(g.ts)}, ${clock(g.duration)} de jogo, patch ${esc(patchName(g.patch))}${g.said ? `, o draft dava ${nf(g.said * 100)}%` : ""}${reel.length ? ", com vídeo" : g.live ? ", acompanhada ao vivo" : ""}</p></div>
       <div class="kda num"><b>${g.kda.join(" / ")}</b><p class="dim">${g.cs} de farm</p></div></div>
-    ${g.focus ? `<section class="panel focusbox" style="margin-top:16px"><div><h2>${g.focus.ok ? "Bateu a meta do treino" : "Ficou fora da meta do treino"}</h2><p class="dim">${esc(g.focus.title)}: ${num(g.focus.value, g.focus)} de ${esc(g.focus.label.toLowerCase())}, com meta de ${g.focus.up ? "pelo menos" : "no máximo"} ${num(g.focus.goal, g.focus)}.</p></div></section>` : ""}
+    ${tiltLine(g.tilt)}${g.focus ? `<section class="panel focusbox" style="margin-top:16px"><div><h2>${g.focus.ok ? "Bateu a meta do treino" : "Ficou fora da meta do treino"}</h2><p class="dim">${esc(g.focus.title)}: ${num(g.focus.value, g.focus)} de ${esc(g.focus.label.toLowerCase())}, com meta de ${g.focus.up ? "pelo menos" : "no máximo"} ${num(g.focus.goal, g.focus)}.</p></div></section>` : ""}
     <section class="theatre ${m ? "" : "nomap"} ${reel.length ? "cine" : ""}">${m ? `<div>${reel.length ? `<div class="cinehead"><p id="cinesay"></p><div class="seg" role="group" aria-label="O que mostrar"><button type="button" data-view="video" aria-pressed="true">Vídeo</button><button type="button" data-view="mapa" aria-pressed="false">Mapa</button></div></div>
         <div id="cinebox"><video id="cine" controls playsinline preload="metadata"></video><ul class="cuts">${reel.map((v, i) => `<li><button type="button" data-cut="${i}" aria-pressed="false"><b class="num">${clock(momentOf(v))}</b> ${esc(v.title)}</button></li>`).join("")}</ul></div>` : ""}<div class="mapside" ${reel.length ? "hidden" : ""}><canvas id="map" aria-label="Minimapa da partida no instante escolhido"></canvas><div class="deck"><button class="btn" id="roll">Tocar a partida</button><div class="seg" role="group" aria-label="Velocidade">${[[8, "8x"], [20, "20x"], [60, "60x"]].map(([k, t]) => `<button type="button" data-pace="${k}" aria-pressed="${k === 20}">${t}</button>`).join("")}</div></div></div></div>
       <div class="tale"><h2>O parecer</h2><p class="verdict">${esc(m.verdict)}</p><div id="story"></div></div>` : ""}</section>
     <section class="tape" aria-label="Linha do tempo da partida"><div id="strip"></div><div class="readout" id="read" aria-live="polite"></div></section>
     <div class="gamebar"><div class="tabs" role="group" aria-label="Partes da análise">${Object.entries(tabs).map(([k, [t, n]]) => `<button type="button" data-tab="${k}" aria-pressed="${k === gameTab}">${t}${n ? ` <small class="num">${n}</small>` : ""}</button>`).join("")}</div>
       ${m ? `<div class="dial"><span>Quão minucioso é o coach</span>${seg("level", LEVEL, String(S.config.coach_level))}<span class="dim" id="levelsay">${LEVEL_SAY[level()]}</span></div>` : ""}</div>
-    <div id="part"></div>`;
+    <div id="part"></div>
+    ${g.opp ? `<section class="panel" style="margin-top:22px"><h2>Caderno: contra ${esc(cname(g.opp))}</h2><p class="dim" style="margin-bottom:10px">${upper(record(g.duel || { n: 0 }))}${g.duel?.gd == null ? "" : `, ${goldAt14(g.duel)}`}. O que você escrever aqui aparece na próxima seleção contra ${esc(cname(g.opp))}.</p>${jotBox({ champ: g.opp, text: g.duel?.text })}</section>` : ""}`;
   tape(g);
   main.onclick = gameClick;
   showStory(); showPart();
@@ -79,9 +80,11 @@ function showPart() {
 }
 const more = hidden => hidden > 0 && level() < 4 ? `<p class="more"><button class="btn" data-deeper>Ver mais ${hidden === 1 ? "um achado" : hidden + " achados"} no ${LEVEL[level() + 1]}</button></p>` : "";
 
+/** O preço do erro em ouro. O que não dá para contar, como visão, fica sem preço. */
+const costTag = f => f.cost == null ? "" : f.shared === 2 ? '<span class="cost dim" title="O ouro deste erro já está na conta de outro da lista">já contado</span>' : `<span class="cost num" title="${f.shared ? "Fora o que já está na conta de outro erro" : "Estimativa: o que o erro pagou a eles, o que você deixou de ganhar e o que eles levaram logo depois"}">−${nf(f.cost)} de ouro</span>`;
 function findingCard(f, i) {
   const n = (f.clips || []).findIndex((_, k) => filmOf(noteClip(f, k, G.map?.me))), box = n >= 0 ? clipBox(noteClip(f, n, G.map.me)) : "";
-  return `<article class="finding ${i < 3 ? "focus" : ""} ${box ? "filmed" : ""}" data-card="me.${i}">${box}<div><h3>${esc(f.title)}</h3><p>${esc(f.text)}</p><p class="do">${esc(f.drill)}</p>${times(f.moments)}</div></article>`;
+  return `<article class="finding ${i < 3 ? "focus" : ""} ${box ? "filmed" : ""}" data-card="me.${i}">${box}<div><div class="priced"><h3>${esc(f.title)}</h3>${costTag(f)}</div><p>${esc(f.text)}</p><p class="do">${esc(f.drill)}</p>${times(f.moments)}</div></article>`;
 }
 /** De onde vêm os clipes desta partida, quando ela ainda não tem nenhum. */
 function filmNote() {
@@ -94,7 +97,8 @@ function filmNote() {
 const wantFilm = () => { const l = [...(G.high || []).filter(h => h.cuts.length === 1).map(h => highClip(h, G.map)), ...G.findings.filter(f => f.lvl <= level() && f.clips?.length).map(f => noteClip(f, 0, G.map.me))].map(c => ({ ...c, match: G.id, patch: G.patch })); return l.filter((c, i) => !l.slice(0, i).some(o => Math.abs(o.at - c.at) < 6)).slice(0, 10); };
 function partMine() {
   const l = G.findings.filter(f => f.lvl <= level());
-  return `<div class="review"><section>${filmNote()}${l.map(f => findingCard(f, G.findings.indexOf(f))).join("") || `<p>${G.findings.length ? "Nada seu decidiu esta partida. Aumente o nível para ver o resto." : "Nenhum erro passou do limite. Ou você jogou muito, ou o inimigo dormiu. Vale olhar o mapa mesmo assim."}</p>`}
+  const sum = G.findings.reduce((a, f) => a + (f.cost || 0), 0);
+  return `<div class="review"><section>${filmNote()}${l.some(f => f.cost) ? `<p class="help bill">Do mais caro para o mais barato. O ouro é uma estimativa: soma o que o erro pagou a eles, o que você deixou de ganhar e o que eles levaram logo depois. Cada pedaço entra em um erro só. Tudo somado, uns <b class="num">${nf(sum)}</b> nesta partida.</p>` : ""}${l.map(f => findingCard(f, G.findings.indexOf(f))).join("") || `<p>${G.findings.length ? "Nada seu decidiu esta partida. Aumente o nível para ver o resto." : "Nenhum erro passou do limite. Ou você jogou muito, ou o inimigo dormiu. Vale olhar o mapa mesmo assim."}</p>`}
       ${more(G.findings.filter(f => f.lvl === level() + 1).length)}</section>
     <div class="side-col"><section><h2>O que deu certo</h2>${G.good.length ? `<ul class="plain" style="margin-top:10px">${G.good.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : '<p class="dim" style="margin-top:8px">Nada que se destacasse nos números.</p>'}</section>
       ${G.marks ? `<section><h2>Notas</h2><p class="help" style="margin:4px 0 10px">50 é a média de quem jogou essa rota nas suas partidas.</p><div class="marks2">${G.marks.map(([t, v]) => `<div><span>${t}</span><span class="row" style="gap:8px"><b class="num">${v}</b>${tier(v)}</span></div>`).join("")}</div></section>` : ""}
@@ -104,8 +108,8 @@ const TAGC = { "Segurou o time": "up", "Fez a parte dele": "", "Fez a sua parte"
 function partRoles() {
   const m = G.map, team = m.team.filter(f => f.lvl <= level());
   const hidden = [...m.team, ...m.roles.flatMap(r => r.notes)].filter(f => f.lvl === level() + 1).length;
-  const note = (f, focus, key) => `<li><div><h4>${esc(f.title)}</h4><p>${esc(f.text)}</p><p class="help">${esc(f.drill)}</p>${f.clips.length ? `<div class="times" data-note="${key}"><span class="dim">No mapa:</span>${f.moments.map((t, n) => f.clips[n] ? `<button data-n="${n}">${clock(t)}</button>` : "").join("")}</div>` : ""}</div></li>`;
-  return `<div class="rolegrid">${m.roles.map((r, n) => { const l = r.notes.filter(f => f.lvl <= level()); return `<section class="panel rolecard ${r.me ? "me" : ""}"><header>${champ(r.champ, 44)}<div><h3>${ROLE[r.role]}${r.me ? ", você" : ""}</h3><small class="dim">${esc(cname(r.champ))}${r.rival ? ` contra ${esc(cname(r.rival))}` : ""}</small></div><span class="tag ${TAGC[r.tag] || ""}">${esc(r.tag)}</span></header>
+  const note = (f, focus, key) => `<li><div><div class="priced"><h4>${esc(f.title)}</h4>${costTag(f)}</div><p>${esc(f.text)}</p><p class="help">${esc(f.drill)}</p>${f.clips.length ? `<div class="times" data-note="${key}"><span class="dim">No mapa:</span>${f.moments.map((t, n) => f.clips[n] ? `<button data-n="${n}">${clock(t)}</button>` : "").join("")}</div>` : ""}</div></li>`;
+  return `<p class="help" style="margin:0 0 14px">O ouro é uma estimativa do que cada erro custou ao time.</p><div class="rolegrid">${m.roles.map((r, n) => { const l = r.notes.filter(f => f.lvl <= level()); return `<section class="panel rolecard ${r.me ? "me" : ""}"><header>${champ(r.champ, 44)}<div><h3>${ROLE[r.role]}${r.me ? ", você" : ""}</h3><small class="dim">${esc(cname(r.champ))}${r.rival ? ` contra ${esc(cname(r.rival))}` : ""}</small></div><span class="tag ${TAGC[r.tag] || ""}">${esc(r.tag)}</span></header>
       ${r.me ? `<p>${G.findings.length ? `O que mais custou: ${esc(low(G.findings[0].title))}.` : "Nada seu passou do limite."} <button class="linkish" data-tab="erros">Ver os seus erros</button></p>` : l.length ? `<ul>${l.map(f => note(f, r.pid, `${n}.${r.notes.indexOf(f)}`)).join("")}</ul>` : `<p class="dim">Nada que pesasse neste nível.</p>`}
       ${r.good.length ? `<ul class="goods">${r.good.slice(0, level() < 3 ? 2 : 9).map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}</section>`; }).join("")}
       ${team.length ? `<section class="panel rolecard"><header><div><h3>O time inteiro</h3><small class="dim">Erros que não são de uma pessoa só</small></div></header><ul>${team.map(f => note(f, m.me, `team.${m.team.indexOf(f)}`)).join("")}</ul></section>` : ""}</div>${more(hidden)}`;

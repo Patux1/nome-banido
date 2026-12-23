@@ -259,7 +259,7 @@ class Draft:
             # os picks da mesa anterior ficam na tela até os novos chegarem, menos quem saiu da mesa
             stay = lambda k: [p for p in old.get(k) or [] if p["champ"] not in d["taken"]] if old.get("role") == role and not d["locked"] and not d["aram"] else []
             now = dict(d, role=role, guessed_role=not (d["role"] or seats.fix["me"]), foe=None, menu=old.get("menu") if d["locked"] and old.get("locked") == d["locked"] else None, picks=stay("picks"), any=stay("any"),
-                       from_pool=old.get("from_pool", True), busy=not d["locked"] and not d["aram"], error=None, chance=None, plan=None, seats=None,
+                       from_pool=old.get("from_pool", True), busy=not d["locked"] and not d["aram"], error=None, chance=None, plan=None, spare=[], seats=None,
                        ban_ideas=[b for b in old.get("ban_ideas", []) if d["to_ban"] and b["champ"] not in d["taken"]])
             lanes = {}
             try:
@@ -350,6 +350,8 @@ class Draft:
             ours = dict(mates, **{role: d["locked"]})
             yield {"chance": lab.estimate(ours, lanes, role)}
             yield {"plan": lab.plan(role, ours, lanes)}
+            used = self.used["option"] if self.used and self.used["champ"] == d["locked"] else {}
+            yield {"spare": self.svc.tailor.spare(d["locked"], role, lanes.get(role), d["enemies"], used.get("full") or ())}
             yield {"chance": lab.estimate(ours, lanes, role)}        # o plano trouxe os confrontos diretos, com mais jogos
         elif mates and lanes:                                # sem inimigo na mesa não existe chance para mostrar
             yield {"chance": lab.estimate(mates, lanes)}
@@ -465,7 +467,10 @@ class Draft:
 
     def view(self):
         sent = self.sent and dict({k: v for k, v in self.sent.items() if k not in ("key", "mark")}, inside=self.inside)
-        return {"phase": self.phase, "draft": self.now if self.phase == "ChampSelect" else None, "sent": sent}
+        now = self.now if self.phase == "ChampSelect" else None
+        if now and now.get("foe"):
+            now = dict(now, duel=self.svc.diary.against(now["foe"]))            # lido na hora: você pode ter acabado de anotar
+        return {"phase": self.phase, "draft": now, "sent": sent}
 
 
 assert set(POSITION.values()) == set(ROLES)

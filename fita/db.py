@@ -23,6 +23,9 @@ CREATE TABLE IF NOT EXISTS clips(
   id INTEGER PRIMARY KEY, match_id TEXT, a REAL, b REAL, file TEXT, title TEXT, made INTEGER, kind TEXT, cuts TEXT, score REAL);
 CREATE TABLE IF NOT EXISTS elo(
   who TEXT, queue TEXT, ts INTEGER, src TEXT, tier TEXT, div TEXT, lp INTEGER, wins INTEGER, losses INTEGER, PRIMARY KEY(who, queue, ts));
+CREATE TABLE IF NOT EXISTS notes(champ INTEGER PRIMARY KEY, text TEXT, at INTEGER);
+CREATE TABLE IF NOT EXISTS guesses(
+  at INTEGER PRIMARY KEY, champ INTEGER, role TEXT, foe INTEGER, p REAL, margin REAL, match_id TEXT, win INTEGER, who TEXT);
 """
 LATER = {"clips": {"kind": "TEXT", "cuts": "TEXT", "score": "REAL", "who": "TEXT"}}         # colunas que chegaram depois da tabela
 # o que é da conta que está jogando. Quando outra entra, isto vai para uma tabela away_ do mesmo formato, com a dona anotada, e volta quando ela voltar

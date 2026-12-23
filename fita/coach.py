@@ -3,6 +3,7 @@
 Quem acha os erros é o app (review.py e reader.py), em cima do que o LoL registrou. A IA entra depois, para ligar os pontos, explicar o porquê e
 responder pergunta. Por isso ela recebe a partida inteira, e não só a lista de mortes.
 """
+from .ledger import Ledger
 from .reader import SEAT, clock, mil
 from .review import ROLE_PT
 
@@ -63,13 +64,13 @@ def summary(rep, st, style=None, deep=None, level=2):
         for r in m["roles"]:
             notes = [f for f in r["notes"] if f["lvl"] <= max(3, level)]
             L.append(f"- {SEAT[r['role']].upper()}, {c(r['champ'])}{' (EU)' if r['me'] else ''}, {r['tag'].lower()}." + (" Os meus erros estão abaixo." if r["me"] else ""))
-            L += [f"  Contra: {f['title']}. {f['text']}" for f in notes]
+            L += [f"  Contra: {f['title']}. {f['text']}{Ledger.tell(f)}" for f in notes]
             L += [f"  A favor: {g}" for g in r["good"][:3]]
         if m["team"]:
             L.append("- TIME INTEIRO:")
-            L += [f"  {f['title']}. {f['text']}" for f in m["team"]]
-    L.append("\nMEUS ERROS, do mais pesado para o mais leve:")
-    L += [f"- {f['title']}: {f['text']} (Treino sugerido: {f['drill']})" for f in rep["findings"] if f.get("lvl", 1) <= max(3, level)] or ["- nenhum relevante"]
+            L += [f"  {f['title']}. {f['text']}{Ledger.tell(f)}" for f in m["team"]]
+    L.append("\nMEUS ERROS, do mais caro para o mais barato (o ouro é estimativa: o que o erro pagou a eles, o que eu deixei de ganhar e o que eles levaram logo depois):")
+    L += [f"- {f['title']}: {f['text']}{Ledger.tell(f)} (Treino sugerido: {f['drill']})" for f in rep["findings"] if f.get("lvl", 1) <= max(3, level)] or ["- nenhum relevante"]
     if rep["good"]:
         L.append("O que eu fiz bem: " + " ".join(rep["good"]))
     kinds = {"gank": "gank", "1v1": "mano a mano", "rota": "troca na rota", "pego": "pego sozinho", "luta": "em luta", "execucao": "execução"}
@@ -112,7 +113,7 @@ def season(d, st, reps, repeats, names):
         top = [f["title"][0].lower() + f["title"][1:] for f in r["findings"][:2]]
         L.append(f"- {'V' if r['win'] else 'D'} {c(r['champ'])} ({ROLE_PT[r['role']]}) contra {c(r['opp']) if r['opp'] else '?'}, {'/'.join(map(str, r['kda']))}, {r['cs']} de farm em {clock(r['duration'])}. {('Pesou: ' + '; '.join(top) + '.') if top else ''}")
     L.append("\nERROS QUE SE REPETEM (em quantas dessas partidas):")
-    L += [f"- {names.get(e['code'], e['title'])}: {len(e['hits'])}" for e in repeats[:10]] or ["- nenhum"]
+    L += [f"- {names.get(e['code'], e['title'])}: {len(e['hits'])}" + (f", uns {e['cost']} de ouro somados" if e["cost"] else "") for e in repeats[:10]] or ["- nenhum"]
     if d.get("presence"):
         p = d["presence"]
         L.append(f"\nOBJETIVOS QUE ELES LEVARAM nessas partidas: {sum(p['lost'].values())}. Eu estava lá em {p['lost']['la']}, longe em {p['lost']['longe']}, morto em {p['lost']['morto']}, e em {p['lost']['talvez']} não dá para saber.")

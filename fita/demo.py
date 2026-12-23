@@ -691,6 +691,16 @@ def fake_elo(db, who):
         v, w, l = v - (r.randint(18, 24) if g["win"] else -r.randint(16, 21)), w - bool(g["win"]), l - (not g["win"])
 
 
+def fake_diary(db):
+    """Uma previsão para cada partida e duas anotações, como se o app já estivesse ligado nelas."""
+    r = random.Random(9)
+    for g in db.all("SELECT match_id,ts,champ,role,win FROM mine ORDER BY ts"):
+        p = min(.63, max(.38, .5 + (.022 if g["win"] else -.018) + r.gauss(0, .035)))
+        db.run("INSERT OR REPLACE INTO guesses(at,champ,role,foe,p,margin,match_id,win,who) VALUES(?,?,?,NULL,?,4,?,?,?)", g["ts"] // 1000, g["champ"], g["role"], round(p, 4), g["match_id"], g["win"], db.get("owner"))
+    for n, row in enumerate(db.all("SELECT opp, COUNT(*) n FROM parts WHERE source='mine' AND me=1 AND opp IS NOT NULL GROUP BY opp ORDER BY n DESC LIMIT 2")):
+        db.run("INSERT OR REPLACE INTO notes VALUES(?,?,?)", row["opp"], ("Segura a habilidade principal até ele gastar a dele. No nível 6, joga atrás das tropas.", "Perde a troca longa. Bate, sai e volta quando a passiva dele cair.")[n], db.get("meta_at") or 0)
+
+
 def fake_opgg(tool, args):
     """Responde como o MCP do OP.GG: ora no formato compacto, ora em JSON."""
     seed = lambda *k: random.Random(hashlib.md5(repr(k).encode()).hexdigest())

@@ -1,7 +1,7 @@
 """Análise pós-jogo: lê a timeline oficial e aponta erro com minuto e prova.
 
-Cada achado carrega: código (para rastrear reincidência), peso, momentos e um
-exercício. Nada aqui é chute de IA: é regra em cima de evento registrado.
+Cada achado carrega: código (para rastrear reincidência), o ouro que custou (ver ledger.py),
+momentos e um exercício. Nada aqui é chute de IA: é regra em cima de evento registrado.
 """
 import bisect
 import math
@@ -10,8 +10,9 @@ from collections import Counter
 
 from . import highlights
 from .extract import LANE_END, cs_of, duration_s, events, frame_at, patch_of, pf, purchases
+from .ledger import CS, GOLD, KILL, Due, Ledger
 from .macro import respawn
-from .reader import DYING, Reader, grade, readable
+from .reader import Reader, grade, readable
 from .stats import zscore
 
 MID = 14850                    # x + y no meio do rio
@@ -120,6 +121,9 @@ def analyze(match, tl, pid, st, base, live=None):
     builds = [e for e in evs if e["type"] == "BUILDING_KILL"]
     epic_team = lambda e: e.get("killerTeamId") or (ps[e["killerId"]]["teamId"] if e.get("killerId") in ps else 0)
 
+    drakes = [[x["timestamp"] for x in epics if x.get("monsterType") == "DRAGON" and "ELDER" not in (x.get("monsterSubType") or "") and epic_team(x) == t] for t in (100, 200)]
+    souls = {t for l in drakes for t in l[3:4]}
+
     # --- mortes --------------------------------------------------------------
     deaths, dealt = [], Counter()
     dmg_from = Counter()
@@ -146,7 +150,7 @@ def analyze(match, tl, pid, st, base, live=None):
                 dealt[typ] += d.get(typ, 0)
             if d.get("participantId") in ps:
                 dmg_from[d["participantId"]] += sum(d.get(x, 0) for x in ("physicalDamage", "magicDamage", "trueDamage"))
-        cost = [(x["timestamp"], MONSTER.get(x.get("monsterType"), "objetivo")) for x in epics
+        cost = [(x["timestamp"], "Dragão Ancião" if "ELDER" in (x.get("monsterSubType") or "") else "Dragão da Alma" if x["timestamp"] in souls else MONSTER.get(x.get("monsterType"), "objetivo")) for x in epics
                 if 0 < x["timestamp"] - t < 60_000 and epic_team(x) == 300 - team]
         cost += [(x["timestamp"], "inibidor" if "INHIB" in x.get("buildingType", "") else "torre")
                  for x in builds if 0 < x["timestamp"] - t < 45_000 and x.get("teamId") == team]
@@ -214,18 +218,23 @@ def analyze(match, tl, pid, st, base, live=None):
         {"label": "Tropas aos 10 min", "me": s10["cs"], "opp": s10["ocs"], "avg": avg("cs10"), "d": 0}]
 
     # --- achados ----------------------------------------------------------------
-    F, good = [], []
+    F, good, led = [], [], Ledger(match, tl)
 
-    def add(code, weight, title, text, drill, moments=()):
-        F.append({"code": code, "weight": round(weight, 1), "title": title, "text": text, "drill": drill,
+    def add(code, due, title, text, drill, moments=()):
+        """`due` é o que o erro custou em ouro, ou um peso fixo quando não dá para contar."""
+        F.append({"code": code, "due": due, "title": title, "text": text, "drill": drill,
                   "moments": sorted(set(int(m) for m in moments))})
+
+    def fell(l, *parts, **kw):
+        """A conta das mortes de uma lista."""
+        return Due(dies=[d["t"] for d in l], parts=parts or ("morte", "sequencia"), **kw)
 
     def mom(pred):
         return [d for d in deaths if pred(d)]
 
     ganks = mom(lambda d: d["kind"] == "gank")
     if len(ganks) >= 2 or (ganks and any(d["deep"] for d in ganks)):
-        add("gank", 2.2 * len(ganks), many(len(ganks), "Uma morte para gank na fase de rotas", "mortes para ganks na fase de rotas"),
+        add("gank", fell(ganks), many(len(ganks), "Uma morte para gank na fase de rotas", "mortes para ganks na fase de rotas"),
             f"Você morreu com gente de fora da sua rota em cima ({', '.join(clock(d['t'] * 1000) for d in ganks)}). "
             + (("Você já estava do lado inimigo do rio. " if len(ganks) == 1 else "Em pelo menos uma, você já estava do lado inimigo do rio. ") if any(d["deep"] for d in ganks) else "")
             + "Isso quase sempre começa 20 segundos antes: rota empurrada, sem sentinela e sem saber onde o caçador está.",
@@ -235,14 +244,14 @@ def analyze(match, tl, pid, st, base, live=None):
     if len(solo) >= 2:
         who = Counter(d["killer"] or d["foes"][0] for d in solo).most_common(1)[0][0]
         duo = any(d["kind"] == "rota" for d in solo)
-        add("solo", 2.1 * len(solo), f"{plural(len(solo), 'morte', 'mortes')} {'trocando dano na rota' if duo else 'no mano a mano na rota'}",
+        add("solo", fell(solo), f"{plural(len(solo), 'morte', 'mortes')} {'trocando dano na rota' if duo else 'no mano a mano na rota'}",
             f"Você perdeu a troca{'' if duo else ' sozinho'}, principalmente contra {st.champ_name(who)}. Depois da primeira morte, ele tem item e nível na sua frente, "
             "então repetir a mesma luta é doar ouro.",
             "Morreu uma vez na troca? Os próximos dois minutos são só de farm seguro, até igualar item ou nível.", [d["t"] for d in solo])
     caught = mom(lambda d: d["kind"] == "pego" or (d["kind"] == "1v1" and d["deep"] and d["t"] >= LANE_END / 1000))
     if caught:
         deep = sum(d["deep"] for d in caught)
-        add("pego", 2.0 * len(caught) + deep * .6, "Pego longe do time" + (f" {len(caught)} vezes" if len(caught) > 1 else ""),
+        add("pego", fell(caught), "Pego longe do time" + (f" {len(caught)} vezes" if len(caught) > 1 else ""),
             "Você morreu sem nenhum aliado lutando por perto"
             + (f", {'uma' if deep == 1 else deep} delas do lado inimigo do mapa" if deep and len(caught) > 1 else ", do lado inimigo do mapa" if deep else "")
             + f" ({', '.join(clock(d['t'] * 1000) + ' ' + d['zone'] for d in caught[:4])}). O inimigo ganha ouro e ainda joga os próximos segundos com um a mais.",
@@ -250,65 +259,65 @@ def analyze(match, tl, pid, st, base, live=None):
             [d["t"] for d in caught])
     costly = [d for d in deaths if any(MONSTER[m] in c for c in d["cost"] for m in ("DRAGON", "BARON_NASHOR", "RIFTHERALD"))]
     if costly:
-        add("objetivo", 2.8 * len(costly), many(len(costly), "Uma morte entregou um objetivo", "mortes entregaram objetivos"),
+        add("objetivo", fell(costly, "depois"), many(len(costly), "Uma morte entregou um objetivo", "mortes entregaram objetivos"),
             "Menos de um minuto depois de você morrer, o inimigo levou: "
             + "; ".join(f"{' e '.join(d['cost'][:3])} (você morreu aos {clock(d['t'] * 1000)})" for d in costly[:3])
             + ". Pode não ser só culpa sua, mas disputar objetivo com um a menos é um convite para eles.",
             "Um minuto antes de o objetivo nascer: volte à base, gaste o ouro e chegue com o time. Nada de última onda.", [d["t"] for d in costly])
     chain = mom(lambda d: d.get("chain"))
     if chain:
-        add("tilt", 1.9 * len(chain), "Morreu, renasceu e morreu de novo",
+        add("tilt", fell(chain), "Morreu, renasceu e morreu de novo",
             f"Aconteceu {'uma vez' if len(chain) == 1 else str(len(chain)) + ' vezes'}: menos de dois minutos entre uma morte e a outra. Isso é jogar com raiva.",
             "Renasceu? Compre, olhe o mapa inteiro e farme uma onda antes de qualquer luta.", [d["t"] for d in chain])
     rich = mom(lambda d: d["gold"] >= 1300 and d["t"] > 300)
     if rich:
         top = max(rich, key=lambda d: d["gold"])
-        add("ouro", 1.4 * len(rich), "Morreu com o bolso cheio",
+        add("ouro", min(2.4, .8 * len(rich)), "Morreu com o bolso cheio",
             f"{plural(len(rich), 'morte', 'mortes')} com 1.300 de ouro ou mais sem gastar. A pior foi aos {clock(top['t'] * 1000)}, com "
             + ("" if top["exact"] else "cerca de ") + f"{mil(top['gold'])}. Era meio item que podia ter mudado a luta.",
             "Passou de 1.300 de ouro e a onda está empurrada? Volte. Não espere a luta decidir por você.", [d["t"] for d in rich])
     if farmer and role != "JUNGLE" and s10["ocs"] and s10["cs"] - s10["ocs"] <= -12:
-        add("cs10", min(6, (s10["ocs"] - s10["cs"]) / 6), f"{s10['ocs'] - s10['cs']} tropas atrás aos 10 minutos",
+        add("cs10", Due((s10["ocs"] - s10["cs"]) * CS), f"{s10['ocs'] - s10['cs']} tropas atrás aos 10 minutos",
             f"Você tinha {s10['cs']} e {oname} tinha {s10['ocs']}. Umas 15 tropas valem mais ou menos um abate, então foi como entregar "
             f"{max(1, round((s10['ocs'] - s10['cs']) / 15))} de graça sem ninguém ver.",
             "Dez minutos no modo de treino só dando o último golpe, sem habilidades. Meta: 70 tropas aos 10 minutos.", [600])
     elif farmer and z["csm"] <= -.8:
-        add("farm", min(5, -z["csm"] * 2), "Farm abaixo da média da rota",
+        add("farm", Due((avg("csm") - mv["csm"]) * mins * CS), "Farm abaixo da média da rota",
             f"{mv['csm']:.1f} por minuto, contra uma média de {avg('csm'):.1f} de quem joga {AT[role]} nas suas partidas.".replace(".", ",", 2),
             "Entre um objetivo e outro, sempre há uma onda ou um acampamento no caminho. Passe por ele.")
     if farmer and dur > 23 * 60:
         early, late = s14["cs"] / 14, (cs - s14["cs"]) / (mins - 14)
         if early > 4 and late < early * .62:
-            add("cslate", 2.6, "Parou de farmar depois da fase de rotas",
+            add("cslate", Due((early * .8 - late) * (mins - 14) * CS), "Parou de farmar depois da fase de rotas",
                 f"Foram {early:.1f} por minuto até os 14 e só {late:.1f} depois. Andar com o time sem luta nenhuma é o jeito mais comum de ficar sem ouro.".replace(".", ",", 2),
                 "Depois dos 14 minutos: pegue a onda da lateral, empurre e só então vá até o time.", [840])
     vis_z = -.7 if role != "UTILITY" else -.5
     if z["vspm"] <= vis_z:
-        add("visao", 1.6 - z["vspm"], "Jogou no escuro",
+        add("visao", min(3, 1.4 - z["vspm"]), "Jogou no escuro",
             f"Visão de {mv['vspm']:.2f} por minuto, contra {avg('vspm'):.2f} de média na rota.".replace(".", ",", 2)
             + ((f" Comprou {plural(me['visionWardsBoughtInGame'], 'sentinela de controle', 'sentinelas de controle')} na partida toda." if me.get("visionWardsBoughtInGame") else " Não comprou nenhuma sentinela de controle.")
                if me.get("visionWardsBoughtInGame", 0) <= 2 else ""),
             "Uma sentinela de controle a cada volta à base. Custa menos que uma morte.")
     if z["kp"] <= -.9 and dur > 1200:
-        add("kp", 1.8, "Longe das lutas",
+        add("kp", Due((avg("kp") - kp) * tk * KILL / 3), "Longe das lutas",
             f"Você participou de {kp:.0%} dos abates do time. O normal da rota nas suas partidas é {avg('kp'):.0%}."
             + (" Se estava empurrando a lateral, tudo bem, mas aí a torre tinha que cair." if me.get("damageDealtToBuildings", 0) < 3000 else ""),
             "Ou você está na luta, ou está levando torre. Se não é nenhum dos dois, está passeando.")
     lost = [o for o in objs if not o["ours"] and o["t"] > 300]
     absent = [o for o in lost if o["dead"]]
     if len(absent) >= 2 and not costly:
-        add("morto_obj", 1.8 * len(absent), f"Morto em {plural(len(absent), 'objetivo', 'objetivos')}",
+        add("morto_obj", Due(sum(next((g for t, _, _, g, _ in led.taken if abs(t - o["t"]) < 2), GOLD["DRAGON"]) for o in absent) * .5), f"Morto em {plural(len(absent), 'objetivo', 'objetivos')}",
             "Você esperava para renascer quando o inimigo levou " + ", ".join(f"{o['name']} aos {clock(o['t'] * 1000)}" for o in absent) + ".",
             "Olhe o relógio do objetivo antes de aceitar uma luta.", [o["t"] for o in absent])
     if s14["gd"] >= 800 and not me["win"]:
         peak = max(series, key=lambda s: s["gd"])
-        add("throw", 3.0, "Vantagem desperdiçada",
+        add("throw", max(1, min(4, (peak["gd"] - series[-1]["gd"]) / 2 / KILL)), "Vantagem desperdiçada",
             f"Você estava {mil(s14['gd'])} de ouro na frente de {oname} aos 14 minutos e perdeu a partida. O pico foi aos {clock(peak['t'] * 1000)}, com {mil(peak['gd'])}. "
             "Vantagem de rota só vale quando vira torre, dragão ou ajuda para a rota vizinha.",
             "Ganhou a rota? Derrube a torre, empurre e leve o seu item para outra rota antes dos 16 minutos.", [840, peak["t"]])
     sd = [d for d in deaths if d["streak"] >= 4]
     if sd:
-        add("recompensa", 1.1 * len(sd), "Entregou a sequência de abates",
+        add("recompensa", fell(sd, "sequencia"), "Entregou a sequência de abates",
             f"Você morreu {'uma vez' if len(sd) == 1 else str(len(sd)) + ' vezes'} depois de emendar abates sem cair ("
             + ", ".join(f"{d['streak']} seguidos, aos {clock(d['t'] * 1000)}" for d in sd[:3]) + "). Nessa hora, você vale ouro extra para eles.",
             "Emendou quatro abates? Entre na próxima luta em segundo, nunca em primeiro.", [d["t"] for d in sd])
@@ -321,7 +330,7 @@ def analyze(match, tl, pid, st, base, live=None):
     if tot > 6000 and len(deaths) >= 4:
         for key, tag, label in (("magicDamage", "SpellBlock", "mágico"), ("physicalDamage", "Armor", "físico")):
             if dealt[key] / tot >= .62 and not any(st.has_tag(i, tag) for i in final if i):
-                add("defesa", 2.2, f"Nenhuma resposta ao dano {label}",
+                add("defesa", min(3, sum(led.death(pid, d["t"])["morte"] for d in deaths) / 5 / KILL), f"Nenhuma resposta ao dano {label}",
                     f"{dealt[key] / tot:.0%} do dano que você sofreu {'na partida' if whole else 'nas mortes'} foi {label}, e você terminou sem um item sequer contra isso."
                     + (f" Quem mais causou: {name(dmg_from.most_common(1)[0][0])}." if dmg_from else ""),
                     "No segundo item, abra o placar, veja quem está matando você e compre pensando nele.")
@@ -329,18 +338,18 @@ def analyze(match, tl, pid, st, base, live=None):
         low = mom(lambda d: d.get("low", 0) >= 12)
         if low:
             w = max(low, key=lambda d: d["low"])
-            add("vida", 2.0 * len(low), "Ficou em campo quase sem vida",
+            add("vida", fell(low), "Ficou em campo quase sem vida",
                 f"{plural(len(low), 'morte', 'mortes')} depois de passar um tempo com menos de 35% de vida. A pior: {w['low']} segundos assim antes dos {clock(w['t'] * 1000)}.",
                 "Com menos de um terço da vida e sem cura pronta, a jogada é voltar.", [d["t"] for d in low])
         few = mom(lambda d: d.get("alive") and d["alive"][1] - d["alive"][0] >= 2)
         if few:
-            add("inferior", 1.8 * len(few), "Lutou em desvantagem numérica",
+            add("inferior", fell(few), "Lutou em desvantagem numérica",
                 "Você morreu com o time em desvantagem: " + ", ".join(f"{d['alive'][0]} contra {d['alive'][1]} aos {clock(d['t'] * 1000)}" for d in few[:3]) + ".",
                 "Conte os vivos no placar antes de entrar. Com dois a menos, recue sempre.", [d["t"] for d in few])
     first = next(((t, i) for t, i in purchases(tl)[pid] if i in st.legendary), None)
     usual = base.get(role, {}).get("first")
     if first and usual and usual[2] >= 10 and first[0] / 1000 - usual[0] > max(150, usual[1]):
-        add("item", 1.5, "Primeiro item atrasado",
+        add("item", Due(min(900, (first[0] / 1000 - usual[0]) * led.income(pid, first[0] / 1000))), "Primeiro item atrasado",
             f"Você fechou {st.item_name(first[1])} aos {clock(first[0])}. A média da rota nas suas partidas é {clock(usual[0] * 1000)}.",
             "Item atrasado quase sempre é onda perdida em uma volta mal calculada. Empurre a onda antes de voltar.", [first[0] / 1000])
 
@@ -370,22 +379,11 @@ def analyze(match, tl, pid, st, base, live=None):
         except (KeyError, IndexError, TypeError, ValueError, ZeroDivisionError):      # partida esquisita não pode levar a análise inteira junto
             traceback.print_exc()
             rd = view = None
-    for f in F:
-        if f["code"] in DYING:                # morte em lista a pessoa já viu acontecer: pesa menos do que o que o mapa mostra e ela não viu
-            f["weight"] = round(min(4.5, f["weight"] * .7) if f["code"] == "objetivo" else min(3.2, f["weight"] * .5), 1)
     if view:
         drop = {"visao_time"} if any(f["code"] == "visao" for f in F) else set()
-        F += [{k: n[k] for k in ("code", "weight", "title", "text", "drill", "moments")} for n in rd.notes if n["me"] and n["code"] not in drop]
+        F += [n for n in rd.asked if n["me"] and n["code"] not in drop]
         good += [g for g in rd.good[pid] if not g.startswith(("Quase não", "Não morreu", "Ganhou a rota", "Esteve em"))]
-
-    # a mesma morte costuma cair em várias regras: a repetida perde força para não ocupar o topo três vezes
-    F.sort(key=lambda f: -f["weight"])
-    told = set()
-    for f in F:
-        if f["moments"] and set(f["moments"]) <= told:
-            f["weight"] = round(f["weight"] * .55, 1)
-        told |= set(f["moments"])
-    F.sort(key=lambda f: -f["weight"])
+    F = [{k: n[k] for k in ("code", "weight", "cost", "shared", "title", "text", "drill", "moments")} for n in led.bill(pid, F)]           # do mais caro para o mais barato
     grade(F)
     for f in F:
         if view and (not f["moments"] or f["code"] == "cslate"):

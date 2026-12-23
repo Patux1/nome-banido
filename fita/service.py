@@ -11,6 +11,7 @@ from .builds import Builds
 from .client import Client, ClientClosed
 from .clips import Clips
 from .db import pack, unpack
+from .diary import Diary
 from .draft import Draft
 from .film import Film
 from .foes import Foes
@@ -27,7 +28,7 @@ from .static import Static
 from .stats import DIM_NAMES, DIMS, Engine
 from .tailor import Tailor
 
-REPORT_VERSION = 6
+REPORT_VERSION = 7
 
 
 class Job:
@@ -57,6 +58,8 @@ class Service:
         self.jobs = {"sync": Job(), "meta": Job(), "elo": Job(), "reread": Job()}
         self.lock, self.reading = threading.Lock(), threading.Lock()
         self.client_open = False
+        self.diary = Diary(self)
+        self.done = None                                 # a última partida que chegou ao histórico com o app aberto: {id, at, champ, win}
 
     def elo(self):
         """O filtro de elo que está valendo. Sem filtro é de Esmeralda para cima, a não ser no começo da temporada: quase ninguém chegou lá, e aí valem todos."""
@@ -145,6 +148,7 @@ class Service:
         if skipped:
             self.db.set("skipped", ((self.db.get("skipped") or []) + skipped)[-300:])
         self.link_live()
+        self.diary.settle()
         self.clips.claim()
         job.text = "Analisando as partidas"
         self.reanalyze()
@@ -304,19 +308,30 @@ class Service:
 
     # --- coach de macro -----------------------------------------------------------
     def repeats(self, role=None, limit=20):
-        """Erros que se repetem nas últimas partidas: [{code, hits, weight...}]."""
+        """Erros que se repetem nas últimas partidas, do mais caro para o mais barato: [{code, hits, weight, cost...}]."""
         reps = [self.report(r["match_id"]) for r in self.db.all("SELECT match_id FROM mine ORDER BY ts DESC LIMIT ?", limit)]
         reps = [r for r in reps if not role or r["role"] == role]
         errs = {}
         for i, r in enumerate(reps):
             for f in r["findings"]:
-                e = errs.setdefault(f["code"], {"code": f["code"], "title": f["title"], "drill": f["drill"], "hits": [], "weight": 0})
+                e = errs.setdefault(f["code"], {"code": f["code"], "title": f["title"], "drill": f["drill"], "hits": [], "weight": 0, "cost": 0})
                 e["hits"].append(i)
                 e["weight"] += f["weight"]
-        l = sorted(errs.values(), key=lambda e: (-len(e["hits"]), -e["weight"]))
+                e["cost"] += f.get("cost") or 0
+        l = sorted(errs.values(), key=lambda e: (len(e["hits"]) < 2, -e["weight"]))
         dying = [e for e in l if e["code"] in DYING]       # no topo, no máximo metade é "você morreu": o resto da lista também ensina
         top = [e for e in l if e not in dying[3:]][:6]
         return reps, top + [e for e in l if e not in top]
+
+    def focus(self):
+        """O treino que você escolheu, pronto para mostrar: {title, aim, line}. None quando não tem nenhum."""
+        f = self.cfg["focus"]
+        s = macro.STATS.get(f.get("key"))
+        if not s or not s.act:
+            return None
+        goal = f"{f['goal']:.{0 if s.whole or s.pct else s.d}f}".replace(".", ",") + ("%" if s.pct else "")
+        aim = f"{'pelo menos' if s.up else 'no máximo'} {goal}"
+        return {"title": s.act, "aim": f"{aim} por minuto" if "por minuto" in s.label else aim, "line": f"{s.label} {macro.SPAN[s.phase]}: {aim}"}
 
     def coach(self, role=None, champ=None):
         d = self.engine.data()
@@ -422,6 +437,12 @@ class Service:
 
     after = None                                     # quem está esperando a última partida aparecer no histórico
 
+    BUSY = ("Matchmaking", "ReadyCheck", "ChampSelect", "GameStart", "InProgress", "Reconnect")
+
+    def free(self):
+        """Dá para mostrar uma tela por conta própria? Nunca na fila, na seleção nem na partida."""
+        return self.draft.phase not in self.BUSY and not self.hud.view()
+
     def occupied(self):
         """O que está acontecendo agora que uma reabertura estragaria. None quando está tudo parado."""
         if self.draft.phase in ("ReadyCheck", "ChampSelect", "GameStart", "InProgress", "Reconnect") or self.film.now or self.hud.view():
@@ -433,11 +454,15 @@ class Service:
     def after_game(self):
         """A partida leva um tempinho para aparecer no histórico: tenta por alguns minutos."""
         def run():
-            before = self.db.one("SELECT COUNT(*) c FROM mine")["c"]
+            last = lambda: self.db.one("SELECT match_id, ts, duration, champ, win FROM mine ORDER BY ts DESC LIMIT 1")
+            before = last()
             for wait in (20, 30, 45, 60, 90, 120):
                 time.sleep(wait)
                 self.run_now("sync")
-                if self.db.one("SELECT COUNT(*) c FROM mine")["c"] > before:
+                r = last()
+                if r and (not before or r["ts"] > before["ts"]):
+                    self.report(r["match_id"])             # a análise fica pronta antes de a tela abrir nela
+                    self.done = {"id": r["match_id"], "at": int(time.time()), "champ": r["champ"], "win": bool(r["win"])}
                     if not self.auto_coach():              # IA lotada ou lenta: mais uma tentativa, com calma
                         time.sleep(90)
                         self.auto_coach()

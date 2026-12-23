@@ -11,12 +11,23 @@ def view(svc, edit=False):
     out = {
         "playing": bool(h), "t": h.get("t"), "farm": h.get("farm"), "gold": dict(gold, foe=name(gold["foe"]) if gold["foe"] else None) if gold else None,
         "lane": dict(duel, name=name(duel["foe"])) if duel else None, "plan": {"skill": h.get("skill"), "item": h.get("item")} if h.get("skill") or h.get("item") else None,
-        "objs": h.get("objs"), "rows": [{"x": r["a"], "y": r["b"], "a": name(r["a"]), "b": name(r["b"]), "d": r["d"], "me": r["me"]} for r in h.get("rows") or []] or None, "dmg": dmg,
+        "kit": kit(st, h["kit"]) if h.get("kit") else None, "focus": svc.focus() if h else None, "objs": h.get("objs"), "rows": [{"x": r["a"], "y": r["b"], "a": name(r["a"]), "b": name(r["b"]), "d": r["d"], "me": r["me"]} for r in h.get("rows") or []] or None, "dmg": dmg,
         "foes": [{"champ": f["champ"], "name": name(f["champ"]), "spells": [[i, st.spells[i]["cd"]] for i in f["spells"]], "ult": ult(st, f["champ"])} for f in h.get("foes") or []] or None,
         "picks": picks(st, d) if d else None, "builds": builds(svc, d) if d else None,
-        "edit": edit, "menu": c["hud_menu"], "glass": c["hud_glass"], "pos": c["hud_pos"], "usual": {k: c["hud_was"].get(k, config.DEFAULTS["hud_" + k]) for k in config.IN_GAME},
+        "edit": edit, "menu": c["hud_menu"], "glass": c["hud_glass"], "size": c["hud_size"], "pos": c["hud_pos"], "usual": {k: c["hud_was"].get(k, config.DEFAULTS["hud_" + k]) for k in config.IN_GAME},
         "opts": {**{k: c["hud_" + k] for k in config.IN_GAME}, "picks": "sempre" if c["hud_picks"] else "nao", "builds": "sempre" if c["hud_builds"] else "nao"}}
     return out
+
+
+def kit(st, k):
+    """A build inteira e as respostas prontas, com os nomes."""
+    return dict(k, spare=[{"champ": x["champs"][0], "who": say_fed(st, x["champs"]), "item": x["item"], "name": st.item_name(x["item"])} for x in k["spare"]])
+
+
+def say_fed(st, champs):
+    """"Se Zed ficar forte", "Se Zed ou Talon ficarem fortes"."""
+    names = [st.champ_name(c) for c in champs[:2]]
+    return f"Se {' ou '.join(names)} {'ficar forte' if len(names) == 1 else 'ficarem fortes'}"
 
 
 def ult(st, champ):

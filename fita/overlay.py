@@ -40,7 +40,7 @@ SOLID = {"builds": .9, "picks": .9, "menu": .92}                      # os que f
 GAME, CLIENT = "League of Legends (TM) Client", "League of Legends"
 OBJ = {"dragao": "#D9935F", "anciao": "#8FC3D6", "barao": "#A48BD6", "arauto": "#B78FCB", "larvas": "#9A86BE", "torre": "#CDB277"}
 # nome de cada painel no menu de arrumar, na ordem
-NAMES = {"farm": "Farm", "gold": "Ouro", "lane": "Sua rota", "plan": "Próximo passo", "objs": "Objetivos", "rows": "Rota por rota", "dmg": "Dano deles", "foes": "Feitiços deles"}
+NAMES = {"farm": "Farm", "gold": "Ouro", "lane": "Sua rota", "plan": "Próximo passo", "kit": "Sua build", "objs": "Objetivos", "rows": "Rota por rota", "dmg": "Dano deles", "foes": "Feitiços deles", "focus": "Seu treino"}
 HELP = ("Arraste qualquer um, até este menu.", "Tire no x e coloque de volta aqui.")
 SAMPLE = {"t": 1330, "farm": {"cs": 64, "goal": 73, "exact": False, "pm": 6.2, "diff": -9, "ready": True}, "gold": {"team": 1850, "ours": 14200, "theirs": 12350, "lane": -300, "foe": "Zed"},
           "lane": {"me": 103, "foe": 238, "name": "Zed", "rows": [["Farm", 64, 71], ["Ouro em itens", 3100, 3400], ["Nível", 9, 10], ["Abates", 3, 2]]},
@@ -50,6 +50,10 @@ SAMPLE = {"t": 1330, "farm": {"cs": 64, "goal": 73, "exact": False, "pm": 6.2, "
                      {"id": "popular", "title": "Mais popular", "rune": "Eletrocutar", "key": 8112, "items": [6655, 4645, 3089], "wr": .508, "path": .543, "on": True},
                      {"id": "vence", "title": "Maior taxa de vitória", "rune": "Cometa Arcano", "key": 8229, "items": [3118, 4645, 3157], "wr": .524, "path": .617, "on": False}], "ids": [14, 4]},
           "plan": {"skill": {"key": "Q", "free": True}, "item": {"list": [{"id": 4645, "name": "Chama Sombria", "miss": 640, "cost": 3200}]}},
+          "kit": {"items": [[6655, True], [4645, True], [3157, False], [3089, False], [3135, False], [3165, False]], "boots": [3020, True],
+                  "spare": [{"champ": 238, "who": "Se Zed ficar forte", "item": 3157, "name": "Ampulheta de Zhonya"}, {"champ": 16, "who": "Se Soraka ficar forte", "item": 3165, "name": "Morellonomicon"},
+                            {"champ": 86, "who": "Se Garen ficar forte", "item": 3135, "name": "Cajado do Vazio"}]},
+          "focus": {"title": "Farmar mais até os 14 minutos", "aim": "pelo menos 7,5 por minuto"},
           "objs": {"next": [{"key": "dragao", "name": "Dragão", "at": 1412, "wait": 300}, {"key": "barao", "name": "Barão", "at": 1650, "wait": 360}], "down": [], "buff": {"key": "barao", "name": "Barão", "ours": True, "until": 1470, "long": 180, "holders": 4}, "drakes": [2, 1]},
           "rows": [{"a": a, "b": b, "x": x, "y": y, "d": d, "me": m} for a, b, x, y, d, m in (("Darius", "Garen", 122, 86, -500, False), ("Vi", "Lee Sin", 254, 64, 800, False), ("Ahri", "Zed", 103, 238, 650, True),
                                                                         ("Jinx", "Caitlyn", 222, 51, -1450, False), ("Lulu", "Soraka", 117, 16, 0, False))],
@@ -72,6 +76,7 @@ class Panel:
     A de cima é o conteúdo, com o fundo recortado: assim o jogo aparece por trás e o texto continua firme."""
     def __init__(self, app, name, w, h, default):
         self.app, self.name, self.w, self.h, self.default = app, name, int(w * app.k), int(h * app.k), default
+        self.plain = (w, h)                                                       # o tamanho no projeto, antes da escala
         self.glass, self.win = self.pane(NIGHT) if WIN else None, self.pane(KEY if WIN else NIGHT)       # só o Windows sabe recortar uma cor
         self.panes = [p for p in (self.glass, self.win) if p]
         try:
@@ -82,6 +87,7 @@ class Panel:
         self.cv = tk.Canvas(self.win, width=self.w, height=self.h, bg=KEY if WIN else NIGHT, highlightthickness=0)
         self.cv.pack()
         self.shown, self.through, self.pos, self.last, self.raised, self.grab, self.moved = False, None, None, None, 0, None, False
+        self.tries = 0                                                            # quantas vezes ainda conferir se a janela ficou onde mandaram
         self.asked, self.settled, self.hover, self.veil = None, 0, False, None      # onde mandaram ele ficar, quando você soltou, se o mouse está em cima e o quanto o vidro cobre
 
     def pane(self, color):
@@ -113,8 +119,16 @@ class Panel:
                 pass
 
     def at(self, x, y, size=True):
+        self.tries = 8
         for p in self.panes:
             p.geometry(f"{self.w}x{self.h}+{x}+{y}" if size else f"+{x}+{y}")
+
+    def hold(self):
+        """Quando o tamanho muda, o Windows às vezes devolve a janela para o lugar antigo. Confere onde ela ficou e, se não foi no lugar certo, põe de novo."""
+        if self.tries and self.pos and not self.grab and any([p.winfo_x(), p.winfo_y()] != self.pos for p in self.panes):
+            left = self.tries - 1
+            self.at(*self.pos)
+            self.tries = left                             # um gerenciador de janelas que teima não prende a gente aqui
 
     def press(self, e):
         self.grab, self.moved = (e.x, e.y), False
@@ -156,13 +170,15 @@ class Panel:
         want = list(pos or self.default(sw, sh))
         if not self.shown or want != self.asked and not self.grab and time.time() - self.settled > 3:
             self.asked, (x, y) = want, want
-            # com mais de um monitor, a posição que você escolheu pode ser fora da tela principal, e tudo bem
-            self.pos = [x, y] if pos and WIN else [max(0, min(sw - 40, x)), max(0, min(sh - 40, y))]
+            # com mais de um monitor, a posição que você escolheu pode ser fora da tela principal, e tudo bem. Na principal, ele não passa da beirada
+            away = pos and WIN and not (0 <= x < sw and 0 <= y < sh)
+            self.pos = [x, y] if away else [max(0, min(sw - self.w, x)), max(0, min(sh - self.h, y))]
             self.at(*self.pos)
 
     def show(self, on, pos):
         if on:
             self.settle(pos)
+            self.hold()
             self.cover()
             self.click_through(not self.app.loose and self.name != "builds")          # antes de aparecer: assim ele nunca tira o foco do jogo
             if not self.shown:
@@ -185,10 +201,16 @@ class Panel:
         h, w = int(h * self.app.k), int(w * self.app.k) if w else self.w
         if (h, w) != (self.h, self.w):
             self.h, self.w = h, w
+            self.asked = None                                 # cresceu: confere de novo se ainda cabe na tela
             self.cv.config(height=h, width=w)
             if self.shown:
                 for p in self.panes:
                     p.geometry(f"{self.w}x{h}")
+
+    def scaled(self):
+        """A escala mudou: volta para o tamanho do projeto na escala nova e se desenha de novo no próximo passo."""
+        self.last = self.asked = None
+        self.resize(self.plain[1], self.plain[0])
 
     def paint(self, data, draw, size=None, hot=False):
         close, shade = self.app.loose and self.hover and self.name in NAMES, self.app.clear > 45
@@ -215,7 +237,8 @@ class Panel:
 class Menu(Panel):
     """O menu de arrumar, que só existe com o Tab apertado. Fechado é um botão pequeno; clicou, abre a lista. Arrastou, muda de lugar.
     O que fica guardado é o lugar do botão: a lista abre em volta dele, para baixo, ou para cima quando ele está no pé da tela."""
-    SHUT, WIDE, HEAD, TALL, HAND = 118, 312, 30, 204, "hand2"
+    LIST = 8 + 30 * ((len(NAMES) + 1) // 2)                       # a altura dos botões da lista
+    SHUT, WIDE, HEAD, TALL, HAND = 118, 312, 30, 30 + LIST + 46, "hand2"
 
     def __init__(self, app, default):
         super().__init__(app, "menu", self.SHUT, self.HEAD, default)
@@ -273,23 +296,35 @@ class Overlay:
         self.root.withdraw()
         have = set(tkfont.families())
         fam = next((f for f in ("Segoe UI Variable Display", "Segoe UI", "Open Sans", "DejaVu Sans") if f in have), "TkDefaultFont")
-        self.f = {"huge": (fam, 20, "bold"), "big": (fam, 16, "bold"), "mid": (fam, 12, "bold"), "small": (fam, 10), "bold": (fam, 10, "bold"), "tiny": (fam, 9)}
-        self.rulers, self.pics, self.asked, self.arrived, self.wanted = {}, {}, set(), queue.Queue(), queue.Queue()
-        k = self.root.winfo_fpixels("1i") / 96                # acompanha a escala do Windows
-        self.k = k
-        left, right = lambda y: lambda w, h: (int(w * .012), int(h * .4 + y * k)), lambda y, size: lambda w, h: (int(w * .988 - size * k), int(h * .14 + y * k))
+        self.fam, self.rulers, self.pics, self.asked, self.arrived, self.wanted = fam, {}, {}, set(), queue.Queue(), queue.Queue()
+        self.dpi, self.size = self.root.winfo_fpixels("1i") / 96, 100          # a escala do Windows, e o tamanho que você escolheu, em %
+        self.k, self.f = self.dpi, self.fonts()
+        left, right = lambda y: lambda w, h: (int(w * .012), int(h * .4 + y * self.k)), lambda y, size: lambda w, h: (int(w * .988 - size * self.k), int(h * .14 + y * self.k))
         self.panels = {
             "farm": Panel(self, "farm", 236, 84, left(0)), "gold": Panel(self, "gold", 236, 104, left(92)), "plan": Panel(self, "plan", 236, 66, left(204)),
-            "lane": Panel(self, "lane", 236, 128, left(278)), "rows": Panel(self, "rows", 250, 154, left(-162)),
+            "lane": Panel(self, "lane", 236, 128, left(278)), "rows": Panel(self, "rows", 250, 154, left(-162)), "focus": Panel(self, "focus", 250, 54, left(-224)),
             "objs": Panel(self, "objs", 216, 64, right(0, 216)), "dmg": Panel(self, "dmg", 216, 82, self.under(216, "objs")), "foes": Panel(self, "foes", 262, 190, self.under(262, "objs", "dmg")),
+            "kit": Panel(self, "kit", 262, 170, self.under(262, "objs", "dmg", "foes")),
             "builds": Panel(self, "builds", 344, 200, lambda w, h: (int(w * .012), int(h * .06))), "picks": Panel(self, "picks", 320, 166, lambda w, h: (int(w * .012), int(h * .06))),
-            "menu": Menu(self, lambda w, h: (int((w - Menu.SHUT * k) / 2), int(h * .012)))}               # no alto e no meio: longe do placar do Tab
+            "menu": Menu(self, lambda w, h: (int((w - Menu.SHUT * self.k) / 2), int(h * .012)))}               # no alto e no meio: longe do placar do Tab
         self.behind_since, self.flash, self.near, self.mine, self.ahead = None, 0, {}, {}, ""
         self.folded, self.busy, self.whose = False, None, None
         for _ in range(4):
             threading.Thread(target=self.load, daemon=True).start()
         self.root.after(50, self.poll)
         self.root.after(80, self.tick)
+
+    def fonts(self):
+        """As letras no tamanho escolhido. A escala do Windows já entra sozinha, porque o tamanho delas é em pontos."""
+        return {name: (self.fam, max(6, round(pt * self.size / 100)), *style) for name, pt, *style in (("huge", 20, "bold"), ("big", 16, "bold"), ("mid", 12, "bold"), ("small", 10), ("bold", 10, "bold"), ("tiny", 9))}
+
+    def rescale(self, size):
+        """O tamanho dos painéis mudou em Ajustes. Tudo é desenhado multiplicado por k, então basta trocar ele, as letras e o tamanho das janelas."""
+        self.size, self.k = size, self.dpi * size / 100
+        self.f = self.fonts()
+        self.rulers.clear()
+        for p in self.panels.values():
+            p.scaled()
 
     def under(self, size, *names):
         """Logo abaixo de outros painéis da direita, que mudam de altura no meio da partida."""
@@ -384,6 +419,8 @@ class Overlay:
         except (queue.Empty, tk.TclError):
             pass
         self.edit, self.clear = bool(d.get("edit")), d.get("glass", self.clear)
+        if d.get("size", self.size) != self.size:
+            self.rescale(d["size"])
         tab = self.held(9) and not self.held(18) or bool(d.get("tab"))             # Alt+Tab é trocar de janela, não arrumar painel
         ahead = self.front()
         play = bool(d.get("playing")) and (ahead == GAME or not WIN)
@@ -424,6 +461,8 @@ class Overlay:
                 p.paint(v, self.draw_foes, 34 + 32 * len(v))
             elif name == "lane":
                 p.paint(v, self.draw_lane, 50 + 21 * len(v["rows"]))
+            elif name == "kit":
+                p.paint(v, self.draw_kit, 70 + (36 * len(v["spare"][:3]) + 4 if v["spare"] else 0))
             elif name == "builds":
                 p.paint([v, self.folded, self.busy], self.draw_builds, self.HEAD if self.folded else self.HEAD + self.ROW * len(v["rows"][:9]) + self.FOOT)
             elif name == "picks":
@@ -489,7 +528,7 @@ class Overlay:
                     cv.create_line((x + a[0]) * k, (y + a[1]) * k, (x + b[0]) * k, (y + b[1]) * k, fill=DIM, width=1.6 * k)
             self.text(cv, x + 26, y + 12, self.fit(NAMES[name], "small", w - 32), "small", INK if on else DIM)
         for n, line in enumerate(HELP):
-            self.text(cv, 14, top + 136 + 17 * n, line, "tiny", DIM)
+            self.text(cv, 14, top + Menu.LIST + 8 + 17 * n, line, "tiny", DIM)
 
     def toggle(self, px, py):
         """Um clique na lista: `py` conta a partir do alto dela."""
@@ -612,6 +651,31 @@ class Overlay:
         if not rows and s:
             self.text(cv, x, 33, "próximo ponto de habilidade", "small", DIM)
 
+    def draw_kit(self, cv, d):
+        """A build inteira na ordem, com o que você já tem marcado, e as respostas que ficaram prontas antes do jogo."""
+        k, items = self.k, [*d["items"][:6], *([d["boots"]] if d.get("boots") else [])]
+        self.text(cv, 14, 16, "Sua build", "small", DIM)
+        done = sum(1 for _, got in d["items"][:6] if got)
+        self.text(cv, 248, 16, f"{done} de {len(d['items'][:6])}", "bold", INK, "e")
+        for n, (i, got) in enumerate(items):
+            x = 14 + 34 * n
+            self.icon(cv, x, 30, "item", i, 30)
+            if got:                                                            # comprado: moldura e um certo no canto
+                cv.create_rectangle((x - 1) * k, 29 * k, (x + 31) * k, 61 * k, outline=UP, width=1.6 * k)
+                cv.create_rectangle((x + 17) * k, 47 * k, (x + 31) * k, 61 * k, fill=NIGHT, outline="")
+                cv.create_line((x + 20) * k, 54 * k, (x + 23) * k, 57.5 * k, (x + 28.5) * k, 50.5 * k, fill=UP, width=1.8 * k)
+        for n, r in enumerate(d["spare"][:3]):
+            y = 74 + 36 * n
+            self.icon(cv, 14, y, "champ", r["champ"], 26)
+            self.text(cv, 48, y + 6, self.fit(r["who"], "tiny", 168), "tiny", DIM)
+            self.text(cv, 48, y + 20, self.fit(r["name"], "small", 168), "small", INK)
+            self.icon(cv, 222, y, "item", r["item"], 26)
+
+    def draw_focus(self, cv, d):
+        """O que você escolheu treinar, para não sumir da cabeça no meio da partida."""
+        self.text(cv, 14, 17, self.fit(d["title"], "bold", 222), "bold", SUN)
+        self.text(cv, 14, 37, self.fit(f"Meta: {d['aim']}", "small", 222), "small", INK)
+
     def draw_objs(self, cv, data):
         o, t = data
         y, k = 12, self.k
@@ -668,12 +732,12 @@ class Overlay:
             y = 30 + 32 * n
             self.icon(cv, 14, y, "champ", r["champ"], 26)
             for m, (key, cd) in enumerate(r["spells"][:2]):
-                x = 50 + 58 * m
+                x = 50 + 55 * m
                 self.icon(cv, x, y + 2, "spell", key, 22)
                 self.text(cv, x + 27, y + 13, clock(cd) if cd else "?", "tiny", INK)
             if r.get("ult"):
-                self.text(cv, 168, y + 13, "R", "bold", SUN)
-                self.text(cv, 181, y + 13, self.fit(r["ult"], "tiny", 72), "tiny", DIM)
+                self.text(cv, 160, y + 13, "R", "bold", SUN)
+                self.text(cv, 172, y + 13, self.fit(r["ult"], "tiny", 84), "tiny", DIM)
 
     def draw_picks(self, cv, picks):
         for i, p in enumerate(picks[:3]):

@@ -13,6 +13,8 @@ from .extract import cs_of, duration_s, events, frame_at, pf
 CUTS = {"inicio": (0, 14), "meio": (14, 25), "fim": (25, 99)}
 PHASE = {"inicio": "Início, até os 14 min", "meio": "Meio, dos 14 aos 25 min", "fim": "Fim, depois dos 25 min", "geral": "Partida inteira"}
 
+SPAN = {"inicio": "até os 14 min", "meio": "dos 14 aos 25 min", "fim": "depois dos 25 min", "geral": "na partida"}      # "Farm por minuto até os 14 min"
+
 
 class S:
     """Uma estatística: como mostrar, para que lado é bom e como treinar.
