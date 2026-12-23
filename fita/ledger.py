@@ -54,7 +54,7 @@ class Ledger:
             if e["type"] == "CHAMPION_KILL" and e.get("victimId") in self.team:
                 v = e["victimId"]
                 base = COLD[min(cold[v], 6)] if k in self.team or help_ else 0                       # torre e monstro não ganham ouro
-                self.falls[v].append({"t": t, "back": t + respawn(self.stat(v, t)["level"], t), "paid": base * (1.5 if help_ and k in self.team else 1), "hot": 0 if not base else HOT.get(hot[v], 700 if hot[v] > 7 else 0)})
+                self.falls[v].append({"t": t, "back": t + respawn(self.stat(v, t).get("level", 1), t), "paid": base * (1.5 if help_ and k in self.team else 1), "hot": 0 if not base else HOT.get(hot[v], 700 if hot[v] > 7 else 0)})
                 cold[v] += 1
                 hot[v] = 0
                 for i in [k, *help_]:
@@ -69,13 +69,13 @@ class Ledger:
                 self.taken.append((t, kind, team, worth(kind, drakes[team]), 60))
 
     def stat(self, i, t):
-        f = next((f for f in reversed(self.frames) if f["timestamp"] / 1000 <= t), self.frames[0])
-        return f["participantFrames"][str(i)]
+        f = next((f for f in reversed(self.frames) if f["timestamp"] / 1000 <= t), self.frames[0] if self.frames else {"participantFrames": {}})
+        return f["participantFrames"].get(str(i)) or {}
 
     def income(self, i, t):
         """Ouro por segundo que a pessoa vinha fazendo nos últimos quatro minutos, sem contar o que cai sozinho."""
         a, b = max(0, t - 240), max(60, t)
-        return min(9, max(0, (self.stat(i, b)["totalGold"] - self.stat(i, a)["totalGold"]) / (b - a) - PASSIVE))
+        return min(9, max(0, (self.stat(i, b).get("totalGold", 0) - self.stat(i, a).get("totalGold", 0)) / (b - a) - PASSIVE))
 
     def death(self, i, t):
         """A conta de uma morte: {"morte", "sequencia", "depois"}, em ouro."""

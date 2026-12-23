@@ -106,12 +106,16 @@ class Reply:
         self.at = ctypes.cast(self.body, P)
 
 
-def of_program(pid):
-    """A torneira com o som de um programa só, e dos que ele abriu. Existe do Windows 11 em diante, e em boa parte dos Windows 10 atualizados."""
+def of_program(pid, but=False):
+    """A torneira com o som de um programa só, e dos que ele abriu. Com `but`, é o contrário: tudo que toca no PC, menos ele. Existe do Windows 11 em diante,
+    e em boa parte dos Windows 10 atualizados."""
     P = ctypes.c_void_p
-    ask = ctypes.WinDLL("mmdevapi").ActivateAudioInterfaceAsync
+    try:
+        ask = ctypes.WinDLL("mmdevapi").ActivateAudioInterfaceAsync
+    except AttributeError:
+        raise OSError("este Windows não separa o som por programa") from None
     ask.argtypes, ask.restype = [ctypes.c_wchar_p, P, P, P, P], ctypes.c_long
-    who = ctypes.create_string_buffer(struct.pack("<iIi", 1, pid, 0), 12)                               # só o que este programa e os filhos dele tocam
+    who = ctypes.create_string_buffer(struct.pack("<iIi", 1, pid, int(but)), 12)                         # só o que este programa e os filhos dele tocam, ou só o resto
     want = ctypes.create_string_buffer(struct.pack("<HHHHIIQ", 65, 0, 0, 0, 12, 0, ctypes.addressof(who)), 24)     # PROPVARIANT com um bloco de bytes
     reply, op, got, hr = Reply(), P(), P(), ctypes.c_long(-1)
     r = ask("VAD\\Process_Loopback", iid(CLIENT), want, reply.at, ctypes.byref(op))
@@ -159,12 +163,20 @@ class Ears:
         ctypes.OleDLL("ole32").CoInitializeEx(None, 0)
         k.CreateEventW.argtypes, k.CreateEventW.restype = [P, ctypes.c_int, ctypes.c_int, ctypes.c_wchar_p], P
         k.CloseHandle.argtypes = [P]
-        self.k, self.tap, self.bell = k, P(), None
-        self.client = of_program(pid) if pid else of_all()
+        self.k, self.tap, self.bell, self.client = k, P(), None, None
         try:
-            call(self.client, 3, (ctypes.c_int, ctypes.c_uint, ctypes.c_longlong, ctypes.c_longlong, P, P), 0, LOOPBACK | (WAKE if pid else CONVERT), SPARE, 0, PCM, None)       # Initialize
+            self.open(of_program(pid or os.getpid(), not pid), True)      # tudo também sai por aqui, tirando só este processo, que não toca nada: não depende de qual é a caixa de som
+        except OSError:
             if pid:
-                self.bell = k.CreateEventW(None, 0, 0, None)                                            # o Windows exige o sino, mas quem dita o passo é o relógio
+                raise
+            self.open(of_all(), False)                                    # Windows mais antigo: o que sai na caixa de som padrão
+
+    def open(self, client, split):
+        P, self.client = ctypes.c_void_p, client
+        try:
+            call(self.client, 3, (ctypes.c_int, ctypes.c_uint, ctypes.c_longlong, ctypes.c_longlong, P, P), 0, LOOPBACK | (WAKE if split else CONVERT), SPARE, 0, PCM, None)       # Initialize
+            if split:
+                self.bell = self.k.CreateEventW(None, 0, 0, None)                                       # o Windows exige o sino, mas quem dita o passo é o relógio
                 call(self.client, 13, (P,), self.bell)                                                  # SetEventHandle
             call(self.client, 14, (P, P), iid(TAP), ctypes.byref(self.tap))                             # GetService
             call(self.client, 10, ())                                                                   # Start
@@ -185,7 +197,8 @@ class Ears:
 
     def close(self):
         try:
-            call(self.client, 11, ())                                                                   # Stop
+            if self.client:
+                call(self.client, 11, ())                                                               # Stop
         except OSError:
             pass
         drop(self.tap)

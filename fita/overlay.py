@@ -87,6 +87,7 @@ class Panel:
         self.cv = tk.Canvas(self.win, width=self.w, height=self.h, bg=KEY if WIN else NIGHT, highlightthickness=0)
         self.cv.pack()
         self.shown, self.through, self.pos, self.last, self.raised, self.grab, self.moved = False, None, None, None, 0, None, False
+        self.tries = 0                                                            # quantas vezes ainda conferir se a janela ficou onde mandaram
         self.asked, self.settled, self.hover, self.veil = None, 0, False, None      # onde mandaram ele ficar, quando você soltou, se o mouse está em cima e o quanto o vidro cobre
 
     def pane(self, color):
@@ -118,8 +119,16 @@ class Panel:
                 pass
 
     def at(self, x, y, size=True):
+        self.tries = 8
         for p in self.panes:
             p.geometry(f"{self.w}x{self.h}+{x}+{y}" if size else f"+{x}+{y}")
+
+    def hold(self):
+        """Quando o tamanho muda, o Windows às vezes devolve a janela para o lugar antigo. Confere onde ela ficou e, se não foi no lugar certo, põe de novo."""
+        if self.tries and self.pos and not self.grab and any([p.winfo_x(), p.winfo_y()] != self.pos for p in self.panes):
+            left = self.tries - 1
+            self.at(*self.pos)
+            self.tries = left                             # um gerenciador de janelas que teima não prende a gente aqui
 
     def press(self, e):
         self.grab, self.moved = (e.x, e.y), False
@@ -162,13 +171,14 @@ class Panel:
         if not self.shown or want != self.asked and not self.grab and time.time() - self.settled > 3:
             self.asked, (x, y) = want, want
             # com mais de um monitor, a posição que você escolheu pode ser fora da tela principal, e tudo bem. Na principal, ele não passa da beirada
-            home = 0 <= x < sw and 0 <= y < sh
-            self.pos = [max(0, min(sw - self.w, x)), max(0, min(sh - self.h, y))] if home else [x, y] if pos and WIN else [max(0, min(sw - 40, x)), max(0, min(sh - 40, y))]
+            away = pos and WIN and not (0 <= x < sw and 0 <= y < sh)
+            self.pos = [x, y] if away else [max(0, min(sw - self.w, x)), max(0, min(sh - self.h, y))]
             self.at(*self.pos)
 
     def show(self, on, pos):
         if on:
             self.settle(pos)
+            self.hold()
             self.cover()
             self.click_through(not self.app.loose and self.name != "builds")          # antes de aparecer: assim ele nunca tira o foco do jogo
             if not self.shown:

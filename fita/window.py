@@ -100,9 +100,10 @@ class Window:
             u.GetClassNameW(h, kind, 64)
             u.GetWindowTextW(h, title, 64)
             if u.IsWindowVisible(h) and kind.value == "Chrome_WidgetWin_1" and title.value and (pid.value == self.proc.pid or title.value == "Nome Banido"):
-                found.append(h)
+                found.append((h, pid.value == self.proc.pid))
             return True
         u.EnumWindows(each(look), 0)
+        found = [h for h, own in found if own] or [h for h, _ in found]           # a do processo que abrimos; pelo título, só se ela não aparecer
         for h in found:
             if u.IsIconic(h):
                 u.ShowWindow(h, 4)                       # volta do jeito que estava, sem ativar

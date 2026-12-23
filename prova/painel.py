@@ -24,4 +24,4 @@ press(x-240,y+270); time.sleep(.05); free(); time.sleep(1); print('clicou de nov
 for size in (150,70):
     api('/api/settings',{'hud_size':size}); time.sleep(3); shot(f'6-tamanho-{size}'); print('tamanho',api('/api/overlay')['size'])
 api('/api/settings',{'hud_size':100}); api('/api/hud',{'edit':False}); time.sleep(1)
-api('/api/quit',{}); time.sleep(3); print('FIM')
+api('/api/quit',{}); time.sleep(3); subprocess.run(['taskkill','/F','/IM','msedge.exe'],capture_output=True); print('FIM')

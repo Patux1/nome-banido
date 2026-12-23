@@ -271,7 +271,7 @@ class Draft:
                     d["mates"], lanes = {r: c for r, c in ours.items() if c not in m1}, {r: c for r, c in theirs.items() if c not in m2}
                     mine = d["locked"] or d["hover"]
                     seats.now = {"me": role, "ours": dict(ours, **({role: mine} if mine else {})), "theirs": theirs}
-                    now.update(foe=lanes.get(role), duel=self.svc.diary.against(lanes.get(role)), mates=d["mates"], lanes={c: r for r, c in lanes.items()}, seats=seats.view(m1 | m2))
+                    now.update(foe=lanes.get(role), mates=d["mates"], lanes={c: r for r, c in lanes.items()}, seats=seats.view(m1 | m2))
             except RuntimeError as e:
                 now.update(error=str(e), busy=False)
             self.now, self._key = now, key
@@ -467,7 +467,10 @@ class Draft:
 
     def view(self):
         sent = self.sent and dict({k: v for k, v in self.sent.items() if k not in ("key", "mark")}, inside=self.inside)
-        return {"phase": self.phase, "draft": self.now if self.phase == "ChampSelect" else None, "sent": sent}
+        now = self.now if self.phase == "ChampSelect" else None
+        if now and now.get("foe"):
+            now = dict(now, duel=self.svc.diary.against(now["foe"]))            # lido na hora: você pode ter acabado de anotar
+        return {"phase": self.phase, "draft": now, "sent": sent}
 
 
 assert set(POSITION.values()) == set(ROLES)

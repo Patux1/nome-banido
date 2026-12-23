@@ -159,7 +159,10 @@ class App:
                     "role": eng.main_role(), "version": svc.st.version, "app": __version__, "windowed": bool(self.window), "away": self.db.away(), "together": together.state(), "film": svc.film.view(), "phase": svc.draft.phase, "overlay": self.overlay.view(), "elo_on": svc.gg.on, "elo_now": svc.elo(), "tilt": svc.diary.tilt(), "done": svc.done}
         if path == "/api/now":
             hud = svc.hud.view()
-            return dict(svc.draft.view(), ai=svc.ai.view(), hud=hud, game=svc.game.info if hud else None, scout=svc.scout.view() if hud else None, scene=self.scene if self.cfg.demo else None, focus=svc.focus())
+            game = svc.game.info if hud else None
+            if game and game.get("foe"):
+                game = dict(game, duel=svc.diary.against(game["foe"]))
+            return dict(svc.draft.view(), ai=svc.ai.view(), hud=hud, game=game, scout=svc.scout.view() if hud else None, scene=self.scene if self.cfg.demo else None, focus=svc.focus())
         if path == "/api/overlay":
             self.overlay.seen = time.time()
             return dict(panels.view(svc, self.overlay.edit), tab=self.overlay.tab)
@@ -313,7 +316,7 @@ class App:
             res = svc.picks.best(role, foe, ours, theirs, {*ours, *theirs, foe}, anyone=bool(b.get("anyone", True)), limit=max(1, min(30, int(b.get("limit") or 12))))
             return dict(res, role=role)
         if path == "/api/duels":                     # a sua anotação sobre um campeão
-            return svc.diary.write(int(b["champ"]), b.get("text"))
+            return svc.diary.write(int(b.get("champ") or 0), b.get("text"))
         if path == "/api/front":                     # a análise acabou de abrir: a janela aparece, sem tirar o teclado de ninguém
             return {"ok": bool(self.window and svc.free() and self.window.front())}
         if path == "/api/focus":

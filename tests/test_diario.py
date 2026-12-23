@@ -339,6 +339,42 @@ class TamanhoDosPaineis(unittest.TestCase):
             self.assertEqual(c["hud_size"], got)
         self.assertEqual(config.DEFAULTS["hud_size"], 100)
 
+    def panel(self, **kw):
+        """Um painel de 300 por 100 sem abrir janela, em um monitor de 1920 por 1080."""
+        p = overlay.Panel.__new__(overlay.Panel)
+        p.__dict__.update(dict(w=300, h=100, grab=None, shown=False, asked=None, settled=0, tries=0, pos=None, panes=[], default=lambda w, h: (1700, 1300), win=mock.Mock(winfo_screenwidth=lambda: 1920, winfo_screenheight=lambda: 1080)), **kw)
+        return p
+
+    @unittest.skipUnless(overlay, "precisa de tkinter")
+    def test_nunca_passa_da_beirada(self):
+        p = self.panel()
+        with mock.patch.object(overlay, "WIN", True):
+            for asked, got in ((None, [1620, 980]), ([1900, 1060], [1620, 980]), ([0, 0], [0, 0]), ([2500, 300], [2500, 300]), ([-900, 40], [-900, 40])):         # nos outros monitores, fica onde você pôs
+                p.settle(asked)
+                self.assertEqual(p.pos, got, asked)
+
+    @unittest.skipUnless(overlay, "precisa de tkinter")
+    def test_janela_que_volta_para_o_lugar_antigo(self):
+        """Quando o tamanho muda, o Windows às vezes perde a posição. O painel confere e põe de novo, sem teimar para sempre."""
+        real, calls, lose = [10, 20], [], [2]
+
+        def geometry(g):
+            calls.append(g)
+            if lose[0]:
+                lose[0] -= 1
+            else:
+                real[:] = [int(x) for x in re.findall(r"[+](-?\d+)", g)]
+        p = self.panel(panes=[mock.Mock(geometry=geometry, winfo_x=lambda: real[0], winfo_y=lambda: real[1])], pos=[500, 400])
+        p.at(500, 400)
+        for _ in range(6):
+            p.hold()
+        self.assertEqual((real, len(calls)), ([500, 400], 3))
+        lose[0], p.pos = 999, [600, 400]
+        p.at(600, 400)
+        for _ in range(60):
+            p.hold()
+        self.assertEqual(len(calls), 3 + 1 + 8)
+
     @unittest.skipUnless(overlay, "precisa de tkinter")
     def test_menu_cabe_todo_mundo(self):
         self.assertEqual(set(overlay.NAMES), set(config.IN_GAME))

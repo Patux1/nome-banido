@@ -33,10 +33,10 @@ const tiltLine = t => !t ? "" : t.hot ? tiltBox(t) : `<p class="note">Foi a ${t.
 document.addEventListener("click", e => { const b = e.target.closest?.("[data-calm]"); if (b) { calm.add(b.dataset.calm); b.closest(".tilt").remove(); } });
 
 // ---------- caderno de confrontos ----------
-const record = d => d.n ? `${tally(d.w, d.n - d.w) || games(d.n)}` : "nunca contra você na rota";
+const record = d => d.n ? `${tally(d.w, d.n - d.w) || games(d.n)}` : "ainda sem partidas contra ele na rota";
 const goldAt14 = d => d.gd == null ? "" : Math.abs(d.gd) < 50 ? "ouro igual aos 14 minutos" : `${nf(Math.abs(d.gd))} de ouro ${d.gd > 0 ? "na frente" : "atrás"} aos 14 minutos, em média`;
 /** O que você já tem sobre o rival, na seleção e na partida. */
-const duelBox = d => !d ? "" : `<section class="panel duel"><div class="headline"><h2>Você contra ${esc(cname(d.champ))}</h2><a href="#escolher/confrontos">Abrir o caderno</a></div>
+const duelBox = d => !d ? "" : `<section class="panel facing"><div class="headline"><h2>Você contra ${esc(cname(d.champ))}</h2><a href="#escolher/confrontos">Abrir o caderno</a></div>
     ${d.text ? `<p class="jot">${esc(d.text).replace(/\n/g, "<br>")}</p>` : ""}<p class="${d.text ? "dim" : ""}">${upper(record(d))}${d.gd == null ? "" : `, ${goldAt14(d)}`}.</p>
     ${d.games.length ? `<div class="row lastfew">${d.games.map(g => `<a href="#partida/${esc(g.id)}" title="${g.win ? "Vitória" : "Derrota"} de ${esc(cname(g.champ))}, ${ago(g.ts)}">${champ(g.champ, 30)}<i class="${g.win ? "w" : ""}">${g.win ? "V" : "D"}</i></a>`).join("")}</div>` : ""}</section>`;
 const jotBox = (d, label = "O que lembrar contra ele") => `<label class="field jotting"><span>${esc(label)} <em aria-live="polite"></em></span><textarea rows="2" maxlength="1200" data-jot="${d.champ}" placeholder="Ex.: não trocar no nível 2; guardar o salto para a corrente dele">${esc(d.text || "")}</textarea></label>`;
