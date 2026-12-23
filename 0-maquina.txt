@@ -1,0 +1,12 @@
+
+    Directory: C:\Users\runneradmin\AppData\Local\Programs\Nome Banido
+
+Mode                 LastWriteTime         Length Name
+----                 -------------         ------ ----
+d----          12/23/2026 11:31 AM                app
+d----          12/23/2026 11:31 AM                runtime
+-a---          12/23/2026 11:31 AM         259129 Desinstalar.exe
+-a---          12/23/2026 11:29 AM            939 LEIA-ME.txt
+-a---          12/23/2026 11:29 AM         168448 NomeBanido.exe
+
+

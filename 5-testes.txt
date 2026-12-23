@@ -1,0 +1,43 @@
+..........E.................................................----------------------------------------
+Exception occurred during processing of request from ('127.0.0.1', 50743)
+Traceback (most recent call last):
+  File "C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\socketserver.py", line 697, in process_request_thread
+    self.finish_request(request, client_address)
+  File "C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\socketserver.py", line 362, in finish_request
+    self.RequestHandlerClass(request, client_address, self)
+  File "C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\socketserver.py", line 766, in __init__
+    self.handle()
+  File "C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\http\server.py", line 436, in handle
+    self.handle_one_request()
+  File "C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\http\server.py", line 424, in handle_one_request
+    method()
+  File "D:\a\nome-banido\nome-banido\tests\test_fita.py", line 58, in go
+    self.wfile.write(body)
+  File "C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\socketserver.py", line 845, in write
+    self._sock.sendall(b)
+ConnectionAbortedError: [WinError 10053] An established connection was aborted by the software in your host machine
+----------------------------------------
+............................F.s.............................................................
+======================================================================
+ERROR: test_grava_e_fecha_quando_o_jogo_some (__main__.AoVivo.test_grava_e_fecha_quando_o_jogo_some)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\a\nome-banido\nome-banido\tests\test_fita.py", line 2076, in test_grava_e_fecha_quando_o_jogo_some
+    self.assertEqual((row["champ_key"], ended), ("ahri", [1]))
+                      ~~~^^^^^^^^^^^^^
+TypeError: 'NoneType' object is not subscriptable
+
+======================================================================
+FAIL: test_instalador_fecha_a_copia_aberta (__main__.Executavel.test_instalador_fecha_a_copia_aberta)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\a\nome-banido\nome-banido\tests\test_fita.py", line 1224, in test_instalador_fecha_a_copia_aberta
+    self.assertLess(time.time() - t, 6)
+AssertionError: 13.61583662033081 not less than 6
+
+----------------------------------------------------------------------
+Ran 152 tests in 101.640s
+
+FAILED (failures=1, errors=1, skipped=1)
+! partida BR1_9000000 não abriu, pulei: KeyError('participants')
+Janela fechada no meio da partida: termino de gravar e fecho depois.

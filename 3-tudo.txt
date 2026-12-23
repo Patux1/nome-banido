@@ -1,0 +1,6 @@
+caixa de som: mudo False volume 1.0
+normal (tudo menos este processo) | pedaços 179 | segundos 3.65 | pico gravado 9001 | medidor da caixa 0.275
+reserva (a caixa de som padrão) | pedaços 192 | segundos 3.97 | pico gravado 1 | medidor da caixa 0.275
+formato da caixa 0xfffe 2 canais 48000 Hz 32 bits
+caixa no formato dela | pedaços 397 | marcados como silêncio 0 | pico 0.0
+FIM
