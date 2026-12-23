@@ -1,0 +1,377 @@
+# Nome Banido
+
+<img src="web/icon.png" alt="Leão sem pernas serpenteando em forma de N" width="128">
+
+Coach pessoal de League of Legends que roda no seu PC. Ele:
+
+- lê o seu perfil e o seu histórico direto do cliente do LoL, **sem chave da Riot**;
+- busca a força dos campeões, builds, runas e confrontos no OP.GG, também sem chave;
+- monta uma build **sob medida para a partida**, inimigo por inimigo, com o motivo de cada item;
+- mostra os **melhores picks** entre os seus campeões ou entre todos, com o efeito de cada inimigo na escolha;
+- traz a **tier list de cada rota**, atualizada junto com o meta;
+- lista builds com taxa de vitória (estatísticas, pro players com o elo deles, monos) e importa a que você escolher: runas, itens e, se quiser, feitiços;
+- deixa **escolher e confirmar o campeão** sem ir para o cliente;
+- deixa **trocar qualquer campeão de rota** quando a detecção automática erra;
+- durante a partida, mostra painéis de farm, ouro, rota, próximo passo, objetivos e mais, que você move, tira e põe de volta segurando Tab, com o fundo transparente na medida que você quiser;
+- **abre junto com o LoL**, se você deixar;
+- tem um **coach que lê o mapa**: quem estava longe do Dragão, quem saiu da rota à toa e perdeu a torre, quem nunca ajudou, qual luta ganha não virou nada. Nas cinco posições, e você regula o quanto ele é minucioso;
+- **filma as suas partidas sozinho**, com o som do jogo, e no fim corta em vídeo os highlights e os seus erros. Não precisa abrir o replay;
+- monta um **quadro de highlights** com as suas melhores jogadas: sequência de abates, objetivo roubado, backdoor, um contra dois;
+- desenha a **trajetória do seu elo**, partida por partida e temporada por temporada;
+- mede cada fase do seu jogo, compara com os seus rivais e escolhe as três coisas que mais valem treino.
+
+Os seus dados ficam só na sua máquina, em `%LOCALAPPDATA%\Fita` (ou em `data/`, fora do Windows). O app já se chamou Fita, e essa pasta manteve o nome antigo para ninguém perder o histórico.
+
+## Começar
+
+1. Abra o `NomeBanido-Instalador-X.Y.Z.exe`. Ele instala só para o seu usuário, sem pedir administrador e **sem precisar de Python**: tudo o que o app usa vai dentro.
+2. Deixe o cliente do LoL aberto e conectado. O app encontra a sua conta sozinho e busca as suas últimas 40 ranqueadas.
+3. Para abrir depois: use o atalho da área de trabalho, ou aperte a tecla Windows e digite **nome banido**.
+
+O instalador fica na página de [versões](../../releases/latest). Depois da primeira vez, você não precisa voltar lá.
+
+O arquivo não tem assinatura digital paga, então na primeira vez o Windows pode dizer que não conhece o programa: clique em **Mais informações** e depois em **Executar assim mesmo**. Em PCs com o Controle Inteligente de Aplicativos ligado, ele pode nem oferecer esse botão.
+
+Não quer instalar? O `NomeBanido-portatil-X.Y.Z.zip` é a mesma coisa em uma pasta: extraia tudo e abra o `NomeBanido.exe`. O botão **Criar atalho**, em Ajustes, coloca essa cópia na área de trabalho e na busca do Windows. Para ver o app funcionando com dados inventados, sem abrir o jogo: `NomeBanido.exe --demo`.
+
+Ele abre em janela própria, sem navegador e sem janela preta. Por baixo usa o motor do Edge, que já vem no Windows, com perfil separado do seu. **Fechar a janela fecha o app**: para jogar com os painéis, é só minimizar. Se você fechar no meio da partida, ele termina de gravar antes de sair. Se algo der errado, as mensagens ficam em `%LOCALAPPDATA%\Fita\fita.log`. Se ele disser que o cliente está fechado com o cliente aberto, informe a pasta do LoL em **Ajustes**.
+
+Com o cliente fechado, você ainda vê tudo o que já foi guardado. O cliente às vezes só libera as últimas 20 partidas, mas o app guarda tudo o que já viu, então o histórico cresce com o uso.
+
+O meta se atualiza a cada 12 horas **enquanto o app estiver aberto**.
+
+**Atualização.** Com o app aberto, ele procura versão nova a cada dez minutos, baixa e avisa no alto da janela. Você clica em **Atualizar agora** e ele troca e reabre em poucos segundos, na mesma janela. O histórico e os ajustes continuam. No meio de uma partida, ele espera ela acabar. Se a versão nova não abrir no seu PC, a anterior volta sozinha. Em **Ajustes** dá para deixar ele se atualizar sem perguntar, ou não procurar. Quem usa versão anterior à 1.1.0 instala por cima uma última vez.
+
+**Abrir junto com o LoL.** O instalador pergunta na última tela, e o botão também está em Ajustes. Ligado, um vigia pequeno começa com o Windows e, a cada três segundos, olha se o cliente do LoL abriu. Abriu, ele abre o Nome Banido. É o próprio `NomeBanido.exe` com `--vigia`, sem Python carregado, e ele só lê a lista de programas abertos. Se você fechar o app com o LoL aberto, ele não volta até o LoL abrir de novo. Ele aparece como "Nome Banido" na aba de inicialização do Gerenciador de Tarefas, e desligar por lá também vale.
+
+## Onde fica cada coisa
+
+| Tela | O que tem |
+|---|---|
+| Início | o seu resumo, a trajetória de elo, as últimas partidas e o que treinar primeiro |
+| Ao vivo | bans, picks, rotas, feitiços, escolha de build, chance e plano da partida; no jogo, os números dos painéis e o Raio-X dos jogadores |
+| Simulador | qualquer draft montado à mão, sorteado ou copiado da seleção aberta, com a mesma conta da partida de verdade |
+| Campeões | recomendação pelo seu estilo, melhores picks, tier list, todas as builds do campeão, montador de conjunto, tabela da rota e ARAM |
+| Coach | nota por fase, três treinos, erros que se repetem, onde você estava em cada objetivo, o que mais pesa nos seus times e todas as estatísticas com tendência |
+| Partidas | cada jogo por dentro: os clipes da partida, o parecer, os seus erros, rota por rota, objetivos, lutas, números e perguntas ao coach |
+| Highlights | as suas melhores jogadas de todas as partidas, em vídeo, com filtro por tipo e campeão |
+| Meu estilo | os seus traços comparados com a rota e o quiz que ajusta as suas preferências |
+
+No modo demo, a tela **Ao vivo** tem um seletor de cena para ver banimento, escolha, partida e ARAM sem abrir o jogo.
+
+## De onde vem cada coisa
+
+| Dado | Fonte |
+|---|---|
+| Elo, maestria, partidas, linha do tempo | API local do cliente do LoL (`127.0.0.1`) |
+| Vida, ouro e placar durante a partida | Live Client Data API, que o jogo abre em `127.0.0.1:2999` |
+| Força, tier list, builds, runas, confrontos, monos e o elo dos pro players | [Servidor MCP oficial do OP.GG](https://github.com/opgginc/opgg-mcp) |
+| Como terminaram as suas temporadas passadas e o pico desta | o seu perfil público no OP.GG, pelo mesmo servidor |
+| Imagem da partida | a janela do LoL, pela captura de tela do próprio Windows |
+| Builds dos pro players em partida oficial | [Leaguepedia](https://lol.fandom.com), texto sob [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) |
+| Nomes, atributos e ícones | Data Dragon, da Riot |
+| Ícone de cada elo | CommunityDragon, que publica os arquivos do próprio cliente |
+
+Por que não o tracker.gg: a API pública dele não lista o LoL, e os termos de uso proíbem extrair dados das páginas.
+
+A Riot não dá suporte à API local do cliente e recomenda registrar o projeto no portal dela. Essa API pode mudar em um patch. Se isso acontecer, a parte das partidas para até alguém ajustar `fita/client.py`; o resto continua.
+
+## Na seleção de campeões
+
+A tela **Ao vivo** e um painel por cima do cliente acompanham a seleção:
+
+- **Bans:** o quanto cada inimigo atrapalha os seus campeões, vezes a chance de ele aparecer contra você. O que o seu time já mostrou fica de fora.
+- **Picks:** até cinco opções em duas listas, **Meus campeões** e **Qualquer campeão**. Veja abaixo como a nota é feita.
+- **Chance da partida:** soma cada rota, as duplas e a sua experiência, e mostra quanto cada pedaço puxou e a margem de erro. Só aparece com campeões dos dois lados.
+- **Plano:** com o campeão confirmado, quem leva vantagem na rota e no mano a mano, e qual time fica melhor conforme a partida dura.
+
+**Escolher e confirmar pelo app.** Na sua vez, uma barra no alto da tela mostra o tempo que falta. Escolha na lista de picks ou busque pelo nome: o seu time já vê o campeão no cliente. Depois clique em **Confirmar**. São sempre dois cliques seus: o app nunca escolhe, confirma, bane nem aceita partida sozinho. Antes da sua vez, dá para mostrar o campeão, mas não confirmar.
+
+Ao confirmar o campeão, a build padrão é enviada sozinha, e a lista para trocar aparece na tela e em um painel por cima do cliente. Enquanto você só mostra o campeão, o app já vai buscando os números dele, então na hora de confirmar a build costuma estar pronta. Se não estiver, a mais popular vai em um ou dois segundos, e a sob medida entra por cima assim que a conta fecha.
+
+### Filtro de elo
+
+O seletor **Elo** aparece no **Ao vivo**, em **Campeões** e no **Simulador**, e vale para o app inteiro. Dá para escolher um elo só (Ferro, Bronze, Prata, Ouro, Platina, Esmeralda ou Diamante) ou uma faixa, como Ouro+ ou Mestre+. O padrão é Esmeralda+, que é o do OP.GG.
+
+- **Nos picks, nos bans, na tier list e na chance da partida,** a força de cada campeão passa a ser a daquele elo. Na primeira vez que você usa um elo, o app baixa a ficha de todos os campeões nele, o que leva uns 20 segundos.
+- **O confronto direto** o OP.GG só divulga de Esmeralda para cima. O app usa esse confronto e ajusta pelo quanto cada um dos dois rende a mais ou a menos no elo escolhido.
+- **Nas builds,** a primeira das estatísticas passa a ser a mais popular daquele elo. O OP.GG divulga uma por elo, então as outras opções continuam de Esmeralda para cima, com isso escrito na tela. A sob medida também não muda, porque depende dos confrontos.
+
+### Trocar alguém de rota
+
+O cliente informa as rotas do seu time e o jogo informa as de todos depois que abre, mas os dois às vezes erram. O que falta é deduzido pelas rotas em que cada campeão costuma aparecer. Se a dedução errar, abra **Ao vivo**, clique em um campeão do quadro **Quem joga em cada rota** e depois em outro do mesmo time: os dois trocam. Vale para o seu time e para o deles, na seleção e na partida, e o rival, os picks, a build, a chance e os painéis passam a seguir a troca até o jogo acabar.
+
+### Como a nota de um pick é feita
+
+1. **Números:** a taxa do campeão contra o seu rival de rota, no OP.GG, mais o seu estilo e a sua experiência com ele. Na lista **Qualquer campeão**, a sua experiência fica de fora: é o melhor pick mesmo que você nunca tenha jogado com ele.
+2. **Cada outro inimigo:** se o campeão derrete o tanque deles, se é alvo fácil para quem pula na linha de trás, se atrapalha quem vive de ataque básico, se elimina o atirador em um combo. O OP.GG não mede isso, porque só cruza quem se enfrenta na rota, então são regras escritas à mão, com peso pequeno e teto.
+3. **O que falta no seu time:** dano mágico ou físico, linha de frente, iniciação, controle, proteção.
+
+Os pesos de estilo, força e experiência são seus, no Simulador. Os rostos embaixo de cada pick mostram a favor (+) ou contra (−) de quem ele joga; passe o mouse para ler o motivo.
+
+### Escolher a build
+
+| Grupo | O que é | De onde sai a taxa |
+|---|---|---|
+| Para esta partida | **Sob medida**: itens, bota e runas calculados contra o time deles, com o motivo de cada um. Com uma chave de IA, também a **Da IA** | OP.GG, no geral e contra o seu rival |
+| Pelas estatísticas | a mais popular, a de maior taxa de vitória, outras runas principais, a do seu elo e a do Mestre para cima | OP.GG |
+| Pro players | a última partida oficial de cada pro com o campeão: runas completas, itens, contra quem foi, o placar e o elo dele na solo/duo | Leaguepedia, sem taxa: é uma partida só |
+| Monos | jogadores do Diamante para cima que mais jogam com ele no Brasil, na Coreia e na Europa | as últimas 20 partidas de cada um |
+
+- **Pro players** e **Monos** ficam recolhidos, mostrando os três itens que mais se repetem entre eles. Clique para abrir a lista, com uma linha por jogador, e clique em um jogador para ver a build completa dele ao lado.
+- **Importar para o jogo** envia o que estiver marcado: runas, itens, feitiços. Dá para misturar as runas de uma com os itens de outra.
+- O que você importa na mão vale até o fim da seleção. O envio automático não passa por cima, a não ser que você tenha escolhido a sob medida ou a da IA, que se refazem conforme os inimigos aparecem.
+- Qual build é enviada sozinha: em Ajustes, ou pelo botão **Enviar sempre esta** dentro dela. O padrão é a sob medida.
+- **As taxas** somam os cinco confrontos mais comuns do campeão, de Esmeralda para cima, e a do seu rival aparece separada. O OP.GG não cruza runa com item, então são duas taxas. A de itens é sempre mais alta, porque só conta quem chegou a fechar os três.
+- **Maior taxa de vitória** desconta a sorte: 40 vitórias em 60 jogos não passam na frente de 2.080 em 4.000.
+- **Só item de ranqueada.** O Data Dragon marca como do Rift umas cópias que só existem em outros modos. O app barra todas.
+- **O elo dos pro players** vem do OP.GG, que liga o jogador à conta de fila dele. O app procura no servidor da liga em que ele joga e no da região de onde ele é, e só aceita se o apelido e o nome de batismo forem os da Leaguepedia: procurar "Faker" na Coreia, por exemplo, devolve outra pessoa que usa esse nome na fila. Se o OP.GG não conhece o jogador, valem as contas que a Leaguepedia lista, e se a conta principal está abaixo de Mestre, vale a melhor entre as que ele tem. Sem conta confirmada ou sem elo na temporada, fica sem ícone.
+
+### Como a sob medida pensa
+
+Ela não parte da build mais usada. Para cada partida, o app:
+
+1. **Lê os cinco inimigos:** a vida, a armadura e a resistência mágica que cada um costuma ter naquela altura, que tipo de dano causa, se vive de ataque básico, se elimina em um combo, se cura, se prende.
+2. **Faz a conta de cada item:** quanto ele aumenta o seu dano nesses cinco e quanto aumenta o tempo que você fica de pé contra o dano deles. O peso de cada lado depende do seu campeão: atirador vive de dano, tanque vive de ficar de pé.
+3. **Olha a rota primeiro:** no primeiro item, o seu rival pesa sete vezes mais que os outros, e no segundo, quase três. Do terceiro em diante vale o time inteiro, porque a rota não dura para sempre.
+4. **Confere com a realidade:** o que o OP.GG mostra do item naquela posição e naquele campeão entra na conta, mais forte nos primeiros itens.
+5. **Corta o que não serve:** contra um time que só causa dano físico, item que só dá resistência mágica nem entra na lista, e a tela explica por que o popular ficou de fora.
+
+A tela mostra o motivo de cada item, um quadro **Inimigo por inimigo** com os itens que respondem a cada um e os **Populares que ficaram de fora**. No meio da partida, **Refazer com a partida atual** respeita o que está na sua mochila e pesa mais quem está forte.
+
+É um modelo: usa atributos de verdade, mas não simula habilidade por habilidade. A conta está em `fita/tailor.py`, a leitura dos inimigos em `fita/foes.py` e as listas de quem cura, prende ou elimina alguém em `fita/kits.py`.
+
+### Feitiços
+
+**Trocar D e F** inverte os dois na seleção. Dá para usar os da build, e o Flash fica na tecla em que você já usa ele. Por padrão os feitiços não vão junto com o envio automático: ligue em Ajustes se quiser.
+
+### O que ele escreve no cliente
+
+Uma página de runas e um conjunto de itens com nome começando em **Nome Banido**, e os feitiços só quando você pede. As suas páginas e os seus conjuntos não são tocados, e a lista original de conjuntos fica guardada em `itens-antes-do-fita.json`, junto dos seus dados. No ARAM ele espera a troca de campeões assentar por 4 segundos.
+
+Ele nunca escolhe, bane nem aceita partida por conta própria. Em Arena, URF e modos especiais, ele fica de fora.
+
+## Tier list
+
+Em **Campeões**, a aba **Tier list** traz as cinco rotas lado a lado, do S+ ao D, com taxa de vitória, escolha, banimento e quanto cada campeão subiu ou desceu no patch. A nota é a do OP.GG, de Esmeralda para cima, e se atualiza com o meta. Os seus campeões aparecem marcados.
+
+## Painéis na partida
+
+| Painel | O que mostra | Como vem |
+|---|---|---|
+| Farm | quanto você está acima ou abaixo da meta, com a barra e o risco da meta. O til (~) é estimativa, porque o jogo só informa de 10 em 10 | só quando sai do normal |
+| Ouro | a diferença em itens entre os times e contra o seu rival, com a barra | só quando sai do normal |
+| Próximo passo | o próximo ponto de habilidade e quanto falta de ouro para o próximo item da build | sempre |
+| Objetivos | dragão, vastilarvas, Arauto, Barão, inibidor e torre do nexus, e quantos ainda têm o bônus do Barão ou do Ancião | sempre |
+| Sua rota | você contra o rival: farm, ouro em itens, nível e abates | com Tab |
+| Rota por rota | a diferença de ouro em itens de cada dupla | com Tab |
+| Dano deles | quanto é físico ou mágico, e quanto você reduz de cada um | com Tab |
+| Feitiços deles | os dois feitiços e a ultimate de cada inimigo, com o tempo de recarga de tabela | com Tab |
+
+**Segure Tab** para arrumar: os painéis se soltam, você arrasta para mover, passa o mouse e clica no × para tirar. O botão **Painéis**, que aparece no alto da tela, abre a lista para colocar de volta. Ele também sai do lugar, e fechado ocupa quase nada. A posição e a escolha ficam guardadas. Em Ajustes dá para dizer se cada um fica sempre na tela, só com Tab ou desligado, e para posicionar tudo fora da partida em **Escolher onde ficam**.
+
+**Transparência.** O fundo dos painéis deixa ver o jogo por trás, e o texto continua firme, porque são duas camadas separadas. A régua fica em Ajustes, de 0% (tampa tudo) a 90% (praticamente só o texto, com sombra). Vem em 34%.
+
+"Sair do normal" é estar 5 de farm acima ou abaixo da meta, ter mil de ouro de diferença entre os times ou 500 contra o seu rival. A meta é o seu ritmo ou o dos seus rivais de rota naquele minuto, o que for maior, ou a que você definir em Ajustes.
+
+O LoL precisa estar em **Sem borda** ou **Janela**. Os painéis são janelas comuns do Windows, sem injetar nada no jogo, e tudo sai do placar, da sua própria barra e dos avisos que o jogo dá para todo mundo.
+
+**Por que não existe um cronômetro dos feitiços inimigos.** As regras da Riot proíbem ferramentas que acompanhem a recarga de feitiço ou ultimate do inimigo, inclusive quando é o jogador que clica. O que o app mostra é a tabela, igual para todo mundo antes da partida começar. O próprio jogo resolve o resto: segure Tab, clique no feitiço do inimigo logo depois que ele usar, e o chat avisa o time.
+
+As mesmas regras proíbem mandar o jogador fazer algo, e nada disso existe aqui. A Riot não publica uma lista do que é aprovado: se quiser ser mais conservador, deixe os painéis em "Só com Tab apertado".
+
+## Raio-X dos jogadores
+
+Quando a partida abre, o app lê no seu cliente o elo, a maestria e as últimas 20 partidas de cada jogador e resume em palavras: "especialista", "vem de 4 derrotas seguidas", "raramente vai de selva". Quem escondeu o nome no jogo fica de fora, porque a Riot não permite analisar esses jogadores. Dá para desligar em Ajustes.
+
+## Coach
+
+### Uma partida por dentro
+
+Abra uma partida e o coach mostra:
+
+- **O parecer:** o que decidiu, a fase de rotas, os objetivos e a luta que mais pesou.
+- **O vídeo,** com todos os clipes daquela partida. Ele anda junto com a linha do tempo: arraste a linha e o vídeo vai para aquele minuto, toque o vídeo e a linha acompanha. Em **Mapa** você vê onde os dez estavam. Partida que não foi filmada só tem o mapa.
+- **Seus erros,** do mais caro para o mais barato, cada um com o clipe: passe o mouse para tocar, clique para abrir grande, com os lances na ordem.
+- **Rota por rota:** o que cada posição do seu time deixou passar e o que fez bem. Erro de colega vem com o que dava para **você** fazer a respeito, porque é só isso que está na sua mão.
+- **Objetivos e lutas:** em cada Dragão, Barão, Arauto e Vastilarvas, quem estava lá, quem estava longe e quem estava morto, se dava para disputar e se houve troca. Em cada luta, quantos eram de cada lado e o que veio depois.
+
+Ele cobra as cinco posições pelas mesmas perguntas, cada uma com a sua régua: quem faltou quando o objetivo caiu, e o que fazia; quem saiu da rota e voltou sem nada; quem nunca saiu dela enquanto o rival rodava o mapa; qual luta foi perdida porque faltava gente; qual foi ganha e não virou torre nem objetivo; quem ficou tempo demais depois de uma jogada boa; qual rota o caçador esqueceu; que objetivo ficou minutos em campo com o time na frente; qual torre caiu sem defesa e sem troca; quando a vantagem escapou. Objetivo entregue em troca de algo do mesmo valor não conta como erro.
+
+**Quão minucioso** ele é você escolhe na própria partida ou em Ajustes:
+
+| Nível | O que aparece |
+|---|---|
+| Só o que decidiu | o que mudou o resultado, e nada mais |
+| Equilibrado | o que mais pesou em cada posição |
+| Detalhado | também o que custou pouco, mas se repete |
+| Não perdoa nada | tudo o que foi registrado, até a luta de um abate só |
+
+O nível também vale para o tamanho e a profundidade do que a IA escreve.
+
+**O quanto dá para confiar.** Abate, torre e objetivo têm hora, lugar e autor exatos. A posição de cada jogador o LoL grava uma vez por minuto, e o app completa com os abates e objetivos em que a pessoa apareceu. Entre um ponto e outro, o caminho é estimado. Por isso "estava longe" só é dito quando nem correndo a pessoa chegaria, ou quando a estimativa passa muito do limite; na dúvida, a tela diz "podia estar a caminho" e o achado pesa menos.
+
+### A temporada
+
+Cada partida guardada vira até 39 medidas por jogador, separadas em início, meio, fim e jogo inteiro. A prioridade de treino é a distância entre você e o seu rival de rota, vezes o quanto aquele número anda junto com a vitória nas suas partidas. O que você já faz melhor que eles só entra se despenca quando você perde. **Treinar isso** guarda a meta, e cada partida nova mostra se você bateu.
+
+Com poucas partidas a conta é instável. Abaixo de 10, trate como pista.
+
+## Highlights
+
+O quadro junta as suas melhores jogadas de todas as partidas guardadas: abate duplo a penta kill, sequência sem morrer, abate solo, luta ganha com menos gente, um contra dois ou mais, ace, fim da sequência de alguém, objetivo roubado ou ganho na disputa, torre sozinho, backdoor e a luta que virou ou decidiu a partida. Quem joga de suporte entra pelas lutas em que esteve em todos os abates. A letra vai de C a S, e lances da mesma jogada viram um highlight só.
+
+Roubo de objetivo é certeza quando o app acompanhou a partida ao vivo, porque o jogo avisa. Nas outras, ele deduz por quem estava no lugar, e o texto diz isso.
+
+## Clipes em vídeo
+
+**Sozinhos.** Com o app aberto, ele filma cada partida de Summoner's Rift enquanto você joga. Quando a análise fica pronta, um ou dois minutos depois do fim, ele corta os highlights, os momentos dos seus erros e os lances que o parecer cita, e apaga o resto. Os vídeos ficam em `Vídeos\Nome Banido`, nas pastas `Highlights`, `Erros` e `Lances`, em `.mp4`, e tocam dentro do app.
+
+- **O que é filmado:** só a janela do LoL. É a mesma porta do Windows que o OBS e o Discord usam. Nada é injetado no jogo e nada sai do seu PC.
+- **O som** é só o do jogo: Discord, música e navegador ficam de fora, e o microfone nunca é gravado. Em **Ajustes**, dá para trocar para tudo que toca no PC, ou para nada. Separar o som de um programa é coisa do Windows 11 e de boa parte dos Windows 10 atualizados. Onde não dá, o clipe leva tudo que toca no PC, e **Ajustes** avisa.
+- **No Windows 10,** gravar uma janela pinta uma borda amarela em volta dela, então lá o app grava o pedaço da tela onde o jogo está, e só enquanto ele está na frente. Se você der Alt+Tab, a gravação para e volta quando você voltar.
+- **O peso:** quem comprime é a placa de vídeo (NVIDIA, AMD ou Intel). O app testa os jeitos de gravar e fica com o mais leve que funciona no seu PC. Se nenhum funcionar com a placa, ele usa o processador, em 720p. Se o jogo perder quadros, troque a qualidade em Ajustes ou desligue a gravação.
+- **O espaço:** uma partida ocupa por volta de 2 GB enquanto é gravada e volta a zero depois dos cortes. Os clipes têm um limite, de 10 GB no começo. Passou dele, saem primeiro os lances e os erros mais antigos e depois os highlights mais fracos.
+- **Testar a gravação,** em Ajustes, grava quatro segundos e mostra o resultado na hora. Vale fazer uma vez antes da primeira partida.
+- Se o app fechar no meio da partida, ele continua a mesma gravação quando abrir de novo.
+
+**De partida que não foi filmada.** Abra a jogada e clique em **Gravar em vídeo**: o app pede o replay ao cliente do LoL, abre, leva a câmera até o lance e usa o gravador do próprio jogo. **Assistir no replay** só abre e pula para o lance.
+
+- Precisa do cliente aberto e de nenhuma partida em andamento. Enquanto grava, não passe o mouse por cima do replay: isso solta a câmera.
+- Na primeira vez, o app pede para ligar o `EnableReplayApi=1` no `game.cfg` do LoL. É a opção da Riot que deixa um programa controlar o replay. Não vale para partida, e o arquivo original fica guardado como `game-antes-do-app.cfg`, junto dos seus dados.
+- **O LoL só abre replay do patch atual.** De partida de patch antigo dá para ver no mapa, não em vídeo.
+- O cliente aceita uns dez downloads de replay por hora.
+- O que você gravar à mão com o gravador do LoL também aparece no quadro, no filtro **Só com vídeo**.
+
+## Trajetória de elo
+
+O gráfico fica no **Início** e tem duas vistas.
+
+**Partidas.** Um passo por ranqueada. Depois de cada partida o app anota o elo e o PDL que o cliente mostra, e a linha cheia liga esses pontos. O que veio antes de o app começar a anotar é tracejado: é uma estimativa pelas vitórias e derrotas, com uns 20 PDL por partida, ajustada aos pontos conhecidos. Com umas partidas medidas, ela passa a usar a sua média. Clique em um ponto para abrir a partida.
+
+**Temporadas.** Como cada temporada terminou e até onde você chegou nela, tirado do seu perfil público no OP.GG. Se ele ainda não conhece a sua conta, o app mostra o endereço do seu perfil: abra uma vez e a vista aparece.
+
+O app só mostra o elo e o PDL oficiais. Ele não calcula MMR.
+
+## Durante a partida
+
+Deixe o app aberto e jogue. Além de filmar, ele guarda a cada 2 segundos vida, ouro, nível, farm e quem está vivo, sem ler a memória do jogo. Quando a partida acaba, ele busca a linha do tempo (abates, posições, torres, objetivos), cruza tudo e só então mostra os erros.
+
+## O que ele não vê
+
+- Mira, habilidade errada, combo e posicionamento fino dentro da luta. Nenhuma dessas informações existe nas fontes.
+- Posição exata o tempo todo. A de abate é precisa; a dos jogadores vem só uma vez por minuto, e o caminho entre elas é estimado.
+- Sentinelas e habilidades uma a uma. O cliente só dá o total de visão, então ele não sabe onde estava a visão de ninguém.
+- Compras de item minuto a minuto. O cliente só entrega o inventário final, então não dá para julgar a ordem das compras.
+- Rota oficial no histórico. O cliente não informa, então ela é deduzida por Golpear, posição e farm. Troca de rota no começo pode confundir.
+- Intenção. "Pego longe do time" quer dizer que nenhum aliado matou nem morreu por perto em 12 segundos. Se você estava de isca, a regra não sabe.
+- Acampamentos da selva, ultimate dos aliados e vantagem nível a nível. O jogo não entrega esses dados para apps assim, e os dois primeiros ele mesmo já mostra na tela.
+- Confronto por elo. O OP.GG separa por elo a força dos campeões e a build mais popular, e o filtro usa as duas coisas, mas os confrontos vêm só de Esmeralda para cima.
+- As runas completas dos monos. O OP.GG só abre a principal e a segunda árvore, então o resto da página é o mais usado com essa combinação, e a tela avisa.
+
+## Como a recomendação por estilo é feita
+
+| Parte | De onde vem |
+|---|---|
+| Seu estilo | nove traços seus, comparados com quem joga na mesma rota nas suas partidas, contra o estilo do campeão. O estilo do campeão parte da classe dele e se ajusta com quem jogou com ele contra você ou ao seu lado |
+| Força | taxa de vitória no OP.GG, de Esmeralda para cima ou no elo que você filtrou. Com rival escolhido, usa o confronto direto |
+| Sua experiência | a maestria e o seu próprio resultado com o campeão. A curva de maestria vem de [um estudo de 1 milhão de partidas](https://www.itero.gg/articles/mastery-a-statistical-summary), e as suas partidas só pesam de verdade depois de umas dezenas |
+
+Pesos por prioridade: `MODES`, em `fita/stats.py`. No draft valem os seus, ajustados no Simulador. Ponto de partida de cada classe: `CLASS_STYLE`, em `fita/stats.py`. Regras de erro e limites: `fita/review.py` e `fita/reader.py`.
+
+## IA (opcional)
+
+A sob medida, os picks e a análise das partidas já pensam sozinhos, sem chave. Com uma chave sua em Ajustes, entra também um modelo de linguagem, e ele trabalha sem você pedir:
+
+- monta a build **Da IA** quando você confirma o campeão e refaz quando o time deles fecha ou o rival muda, até três vezes por partida;
+- escreve um **plano de jogo** para a rota, o meio da partida e as lutas, com o inimigo mais perigoso para você e itens de reserva;
+- comenta a partida assim que ela entra no histórico, no nível de detalhe que você escolheu;
+- **responde perguntas**: sobre uma partida, na aba **Pergunte ao coach**, ou sobre as últimas vinte, na tela **Coach**.
+
+Para isso ela recebe o dossiê inteiro: placar, objetivos com a posição de cada um do seu time, lutas, leitura rota por rota, os seus erros e os números. E tem uma cartilha de macro para cada posição, com a ordem de separar o que é fato do que é hipótese.
+
+Para a build, ele recebe os dois times, a leitura de cada inimigo, as suas partidas com o campeão, o texto dos itens e das runas e a conta da sob medida, e pode discordar dela. A escolha sai de uma lista fechada de runas e itens usados de verdade, e o app confere a resposta antes de mostrar.
+
+- **Gemini:** a chave sai em [aistudio.google.com/apikey](https://aistudio.google.com/apikey) e tem cota gratuita. No plano gratuito, o Google pode usar o que recebe para melhorar os produtos dele. O modelo mais novo vive lotado: quando ele recusa, o app passa sozinho para os outros do Gemini, e a tela diz qual respondeu.
+- **Claude:** chave da API, cobrada por uso, à parte da assinatura do app. Com as duas chaves, quem responde é o Claude. Como ele é pago, só entra sozinho se você marcar essa opção em Ajustes.
+
+Daqui saem só campeões, itens e números. **Copiar o dossiê** serve para colar a partida em qualquer conversa, sem chave.
+
+## Opções
+
+No executável, as mesmas opções valem para `NomeBanido.exe`.
+
+```
+python app.py                abre a janela, com as mensagens no terminal
+python app.py --demo         dados inventados
+python app.py --browser      abre no navegador em vez da janela
+python app.py --lan          abre também pelo celular na mesma rede (só em uma rede sua: não tem senha, quem abrir pode mexer)
+python app.py --port 9000    outra porta
+python app.py --quit         fecha a cópia que estiver aberta
+python -m unittest discover tests
+```
+
+## Rodar pelo código
+
+Precisa de [Python](https://www.python.org/downloads/) 3.9 ou mais novo e de mais nada: o app não usa biblioteca de fora. Para filmar, precisa também do FFmpeg 8 ou mais novo no PATH. No Windows, `iniciar.bat` abre o app e `iniciar-demo.bat` abre com dados inventados. 
+
+**Publicar uma versão.** Mude o número em `fita/__init__.py`, escreva o que mudou em `NOVIDADES.md` e suba na `main`. O GitHub testa, monta e publica sozinho (`.github/workflows/publicar.yml`), e o app de todo mundo avisa em até dez minutos. Se um teste falhar, nada é publicado. Para montar no seu PC, no Linux: `bash windows/montar.sh`.
+
+## Estrutura
+
+```
+NomeBanido.pyw      abre sem janela preta (é o que o executável e o atalho usam)
+windows/            executável, instalador e versão portátil
+Fita.pyw            nome antigo, só para o atalho velho continuar funcionando
+app.py              servidor local e rotas
+fita/window.py      janela própria e atalho
+fita/together.py    abrir junto com o LoL
+fita/client.py      cliente do LoL: perfil, histórico, linha do tempo
+fita/opgg.py        meta, builds, confrontos e elo dos pro players
+fita/static.py      campeões, itens, runas e habilidades (Data Dragon)
+fita/extract.py     partida bruta -> números por jogador
+fita/stats.py       estilo e recomendação
+fita/seats.py       quem joga em cada rota, e as trocas feitas na mão
+fita/foes.py        leitura de cada inimigo: vida, resistências, tipo de dano
+fita/tailor.py      build sob medida contra o time deles
+fita/picks.py       melhores picks contra cada inimigo e para o seu time
+fita/builds.py      opções de build com taxa de vitória
+fita/pros.py        builds dos pro players e dos monos
+fita/ai.py          build, plano e texto feitos por IA, com chave sua
+fita/review.py      análise pós-jogo: os seus erros e os números
+fita/reader.py      leitura do mapa: as cinco posições, objetivos, lutas e parecer
+fita/tracks.py      onde cada um dos dez estava, e o quanto dá para confiar
+fita/highlights.py  acha e pontua as melhores jogadas
+fita/stage.py       recorta o trecho que o mapa anima
+fita/film.py        filma a partida e corta os clipes
+fita/sound.py       grava o som do jogo, em um processo à parte
+fita/update.py      procura, confere e prepara a versão nova
+fita/clips.py       lista os vídeos e grava a partir do replay
+fita/ladder.py      trajetória do elo
+fita/lab.py         chance da partida, bans, plano, conjunto, tier list e itens de resposta
+fita/kits.py        o que cada campeão traz: cura, escudo, entrada, combo, controle, tipo de dano
+fita/macro.py       coach: medidas por fase, prioridade de treino e metas
+fita/draft.py       seleção de campeões, feitiços e envio da build
+fita/aram.py        builds de ARAM
+fita/game.py        prepara plano e build quando a partida abre
+fita/scout.py       Raio-X dos jogadores
+fita/hud.py         números dos painéis
+fita/panels.py      o que cada painel recebe
+fita/overlay.py     janelas por cima do jogo
+fita/pix.py         ícones dos painéis
+fita/live.py        leitura da partida ao vivo
+fita/coach.py       dossiê da partida e instruções da IA
+fita/service.py     sincronização e agendamento
+fita/config.py      ajustes e onde ficam os dados
+fita/db.py          banco local (SQLite)
+fita/demo.py        gerador de dados inventados
+web/                interface (logo em logo.svg, escolha do campeão em lock.js, minimapa e clipes em stage.js, gráfico do elo em elo.js)
+```
+
+## O que vai junto
+
+O executável leva o [Python](https://www.python.org/) e o [FFmpeg](https://ffmpeg.org/), que filma a partida e corta os clipes. O FFmpeg é a compilação "essentials" do [gyan.dev](https://www.gyan.dev/ffmpeg/builds/), sem mudança nenhuma, sob a licença GPL versão 3. As licenças dos dois ficam na pasta `runtime`. As letras são Marcellus e Source Sans 3, sob a SIL Open Font License.
+
+Nome Banido isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
+
+Em português: o Nome Banido não é endossado pela Riot Games, nem pelo OP.GG ou pela Leaguepedia, e não reflete as opiniões deles. É um projeto de uso pessoal: antes de abrir para outras pessoas, precisa de registro e aprovação no portal da Riot.
