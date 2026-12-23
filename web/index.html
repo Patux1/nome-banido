@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="pt-BR" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="google" content="notranslate">
+<meta name="theme-color" content="#0B1013">
+<title>Nome Banido</title>
+<link rel="icon" type="image/png" sizes="64x64" href="/icon-64.png?leao">
+<link rel="icon" type="image/png" sizes="256x256" href="/icon.png?leao">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="mast">
+  <a class="brand" href="#inicio" title="Nome Banido"><img src="/logo.svg" alt="" width="34" height="34">Nome Banido</a>
+  <nav aria-label="Seções">
+    <a href="#inicio">Início</a>
+    <a href="#agora">Ao vivo</a>
+    <a href="#draft">Simulador</a>
+    <a href="#escolher">Campeões</a>
+    <a href="#coach">Coach</a>
+    <a href="#partidas">Partidas</a>
+    <a href="#highlights">Highlights</a>
+    <a href="#estilo">Meu estilo</a>
+    <a href="#ajustes">Ajustes</a>
+  </nav>
+  <div class="player"><p id="who"></p><p id="status" role="status"></p></div>
+</header>
+<div id="news" role="status" hidden></div>
+<p id="demo" hidden>Modo demo: jogador, partidas e estatísticas são inventados.</p>
+<main id="main" tabindex="-1"></main>
+<dialog id="picker"></dialog>
+<dialog id="stage" aria-label="Clipe"></dialog>
+<div id="filming" class="panel" role="status" hidden></div>
+<div id="toast" role="alert" hidden></div>
+<script src="/lab.js"></script>
+<script src="/builds.js"></script>
+<script src="/stage.js"></script>
+<script src="/match.js"></script>
+<script src="/elo.js"></script>
+<script src="/lock.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,45 @@
+# Subiu na main com número de versão novo em fita/__init__.py? Testa, monta e publica. O app de todo mundo vê a versão nova e avisa.
+name: Publicar versão
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+concurrency:
+  group: publicar
+jobs:
+  publicar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Baixar o código
+        run: |
+          git init -q . && git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          git fetch -q --depth 1 origin "$GITHUB_SHA" && git checkout -q FETCH_HEAD
+      - name: Ver se a versão é nova
+        id: v
+        run: |
+          v=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' fita/__init__.py)
+          echo "v=$v" >> "$GITHUB_OUTPUT"
+          if gh release view "v$v" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then echo "A $v já está publicada. Para publicar outra, mude o número em fita/__init__.py."; else echo "nova=1" >> "$GITHUB_OUTPUT"; fi
+      - name: Instalar as ferramentas
+        if: steps.v.outputs.nova
+        run: |
+          sudo apt-get update -q && sudo apt-get install -qy gcc-mingw-w64-x86-64 nsis ffmpeg > /dev/null
+          curl -LsSf https://astral.sh/uv/0.11.32/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Testar
+        if: steps.v.outputs.nova
+        run: |
+          uv python install -q 3.13
+          for t in fita mesa mapa filme novo; do uv run -q --no-project --python 3.13 python -B "tests/test_$t.py" > "/tmp/$t.txt" 2>&1 & p="${p:-} $t:$!"; done
+          for x in $p; do wait "${x#*:}" && echo "${x%:*}: passou" || { grep -v ResourceWarning "/tmp/${x%:*}.txt" | tail -60; ruim=1; }; done
+          [ -z "${ruim:-}" ]
+      - name: Montar
+        if: steps.v.outputs.nova
+        run: bash windows/montar.sh "$GITHUB_REPOSITORY"
+      - name: Publicar
+        if: steps.v.outputs.nova
+        run: gh release create "v${{ steps.v.outputs.v }}" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Nome Banido ${{ steps.v.outputs.v }}" --notes-file saida/notas.md saida/*.exe saida/*.zip saida/versao.json

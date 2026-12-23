@@ -1,0 +1,753 @@
+"""Painéis por cima do jogo. Processo separado, só com o tkinter que já vem no Python.
+
+São janelas comuns do Windows, sempre no topo e que deixam o clique passar. Não injeta nada no LoL nem lê memória. Por isso o
+jogo precisa estar em "Sem borda" ou "Janela": em tela cheia exclusiva o Windows não desenha nada por cima.
+
+Segurando Tab os painéis destravam: arraste para mover, clique no x para tirar. O menu Painéis traz de volta, e também sai do lugar:
+fechado é um botão pequeno, aberto é a lista inteira.
+"""
+import base64
+import ctypes
+import json
+import os
+import queue
+import sys
+import threading
+import time
+import tkinter as tk
+import tkinter.font as tkfont
+import urllib.request
+from ctypes import wintypes
+
+WIN = sys.platform == "win32"
+if WIN:
+    user32 = ctypes.windll.user32
+    user32.GetForegroundWindow.restype = wintypes.HWND
+    user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    user32.GetAsyncKeyState.restype = ctypes.c_short
+    user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND] + [ctypes.c_int] * 4 + [ctypes.c_uint]
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)
+    except (AttributeError, OSError):
+        pass
+
+KEY = "#010203"                     # cor que o Windows trata como buraco: é por onde o jogo aparece
+PHYS, MAGIC = "#D9A074", "#A9A2DD"
+NIGHT, LINE, HOT, SUN, INK, DIM, UP, DOWN = "#0D1317", "#2C373E", "#3D1D1C", "#CDB277", "#F1ECDF", "#BDB9AC", "#9FCFE1", "#EBA89F"
+TRACK, CHIP, SHADE = "#46535B", "#1D272D", "#05080A"
+SOLID = {"builds": .9, "picks": .9, "menu": .92}                      # os que ficam por cima do cliente ou são de clicar: vidro sempre mais fechado
+GAME, CLIENT = "League of Legends (TM) Client", "League of Legends"
+OBJ = {"dragao": "#D9935F", "anciao": "#8FC3D6", "barao": "#A48BD6", "arauto": "#B78FCB", "larvas": "#9A86BE", "torre": "#CDB277"}
+# nome de cada painel no menu de arrumar, na ordem
+NAMES = {"farm": "Farm", "gold": "Ouro", "lane": "Sua rota", "plan": "Próximo passo", "objs": "Objetivos", "rows": "Rota por rota", "dmg": "Dano deles", "foes": "Feitiços deles"}
+HELP = ("Arraste qualquer um, até este menu.", "Tire no x e coloque de volta aqui.")
+SAMPLE = {"t": 1330, "farm": {"cs": 64, "goal": 73, "exact": False, "pm": 6.2, "diff": -9, "ready": True}, "gold": {"team": 1850, "ours": 14200, "theirs": 12350, "lane": -300, "foe": "Zed"},
+          "lane": {"me": 103, "foe": 238, "name": "Zed", "rows": [["Farm", 64, 71], ["Ouro em itens", 3100, 3400], ["Nível", 9, 10], ["Abates", 3, 2]]},
+          "picks": [{"champ": 103, "name": "Ahri", "score": 74, "why": "54,5% contra Zed"}, {"champ": 61, "name": "Orianna", "score": 66, "why": "você venceu 4 de 6 com ela"},
+                    {"champ": 90, "name": "Malzahar", "score": 61, "why": "22 mil de maestria"}],
+          "builds": {"champ": 0, "name": "Ahri", "rows": [{"id": "medida", "title": "Sob medida", "rune": "Eletrocutar", "key": 8112, "items": [6655, 4645, 3157], "wr": .531, "path": .571, "on": False},
+                     {"id": "popular", "title": "Mais popular", "rune": "Eletrocutar", "key": 8112, "items": [6655, 4645, 3089], "wr": .508, "path": .543, "on": True},
+                     {"id": "vence", "title": "Maior taxa de vitória", "rune": "Cometa Arcano", "key": 8229, "items": [3118, 4645, 3157], "wr": .524, "path": .617, "on": False}], "ids": [14, 4]},
+          "plan": {"skill": {"key": "Q", "free": True}, "item": {"list": [{"id": 4645, "name": "Chama Sombria", "miss": 640, "cost": 3200}]}},
+          "objs": {"next": [{"key": "dragao", "name": "Dragão", "at": 1412, "wait": 300}, {"key": "barao", "name": "Barão", "at": 1650, "wait": 360}], "down": [], "buff": {"key": "barao", "name": "Barão", "ours": True, "until": 1470, "long": 180, "holders": 4}, "drakes": [2, 1]},
+          "rows": [{"a": a, "b": b, "x": x, "y": y, "d": d, "me": m} for a, b, x, y, d, m in (("Darius", "Garen", 122, 86, -500, False), ("Vi", "Lee Sin", 254, 64, 800, False), ("Ahri", "Zed", 103, 238, 650, True),
+                                                                        ("Jinx", "Caitlyn", 222, 51, -1450, False), ("Lulu", "Soraka", 117, 16, 0, False))],
+          "dmg": {"fis": 68, "hold": [43, 31]},
+          "foes": [{"champ": c, "name": n, "spells": s, "ult": u} for c, n, s, u in ((86, "Garen", [[4, 300], [14, 180]], "120/100/80"), (64, "Lee Sin", [[4, 300], [11, 90]], "110/85/60"),
+                                                                       (238, "Zed", [[4, 300], [14, 180]], "120/110/100"), (51, "Caitlyn", [[4, 300], [7, 240]], "90/75/60"), (16, "Soraka", [[4, 300], [3, 240]], "150/135/120"))]}
+clock = lambda s: f"{max(0, int(s)) // 60}:{max(0, int(s)) % 60:02d}"
+
+
+def signed(n):
+    return ("+" if n > 0 else "−" if n < 0 else "") + f"{abs(n):,}".replace(",", ".")
+
+
+def tone(v):
+    return UP if v > 0 else DOWN if v < 0 else INK
+
+
+class Panel:
+    """Um painel são duas janelas no mesmo lugar. A de baixo é o vidro: só a cor de fundo, com a transparência que você escolheu.
+    A de cima é o conteúdo, com o fundo recortado: assim o jogo aparece por trás e o texto continua firme."""
+    def __init__(self, app, name, w, h, default):
+        self.app, self.name, self.w, self.h, self.default = app, name, int(w * app.k), int(h * app.k), default
+        self.glass, self.win = self.pane(NIGHT) if WIN else None, self.pane(KEY if WIN else NIGHT)       # só o Windows sabe recortar uma cor
+        self.panes = [p for p in (self.glass, self.win) if p]
+        try:
+            if WIN:
+                self.win.attributes("-transparentcolor", KEY)
+        except tk.TclError:
+            pass
+        self.cv = tk.Canvas(self.win, width=self.w, height=self.h, bg=KEY if WIN else NIGHT, highlightthickness=0)
+        self.cv.pack()
+        self.shown, self.through, self.pos, self.last, self.raised, self.grab, self.moved = False, None, None, None, 0, None, False
+        self.asked, self.settled, self.hover, self.veil = None, 0, False, None      # onde mandaram ele ficar, quando você soltou, se o mouse está em cima e o quanto o vidro cobre
+
+    def pane(self, color):
+        win = tk.Toplevel(self.app.root, bg=color)
+        win.withdraw()
+        win.overrideredirect(True)
+        win.attributes("-topmost", True)
+        for event, do in (("<Button-1>", self.press), ("<B1-Motion>", self.drag), ("<ButtonRelease-1>", self.drop)):
+            win.bind(event, do)
+        return win
+
+    def feel(self):
+        """O mouse está em cima? É pela posição, porque o que é recortado na janela de cima não avisa. Com o Tab apertado, aparece o x."""
+        x, y = self.win.winfo_pointerxy() if self.app.loose else (-1, -1)
+        on = bool(self.app.loose and self.pos and self.pos[0] <= x < self.pos[0] + self.w and self.pos[1] <= y < self.pos[1] + self.h)
+        if on != self.hover:
+            self.hover = on
+            for p in self.panes:
+                p.config(cursor=self.HAND if on else "")
+
+    def cover(self):
+        """Acerta a transparência do vidro. Lista de clicar é sempre mais fechada."""
+        a = max(SOLID.get(self.name, 0), 1 - self.app.clear / 100, .05)          # nunca zero: com zero, o Windows deixa o clique passar
+        if a != self.veil:
+            self.veil = a
+            try:
+                (self.glass or self.win).attributes("-alpha", a if WIN else max(a, .5))
+            except tk.TclError:
+                pass
+
+    def at(self, x, y, size=True):
+        for p in self.panes:
+            p.geometry(f"{self.w}x{self.h}+{x}+{y}" if size else f"+{x}+{y}")
+
+    def press(self, e):
+        self.grab, self.moved = (e.x, e.y), False
+        x, y = e.x / self.app.k, e.y / self.app.k
+        if self.app.loose:
+            if x >= self.w / self.app.k - 28 and y <= 28 and self.name in NAMES:       # o x do canto
+                self.grab = None
+                self.app.put(self.name, False)
+        elif self.name == "builds":                                                    # o único painel que aceita clique sem segurar nada, e só na seleção
+            self.app.choose(x, y)
+
+    def drag(self, e):
+        if self.app.loose and self.grab:
+            self.moved = True
+            self.pos = [self.win.winfo_x() + e.x - self.grab[0], self.win.winfo_y() + e.y - self.grab[1]]
+            self.at(*self.pos, size=False)
+
+    def drop(self, _):
+        if self.moved and self.pos:
+            self.settled = time.time()                    # o app leva um instante para saber: até lá, ninguém puxa ele de volta
+            self.app.send("/api/hud", {"pos": {self.name: self.pos}})
+        self.grab, self.moved = None, False
+
+    HAND = "fleur"                       # o cursor quando dá para arrastar
+
+    def click_through(self, on):
+        if not WIN or self.through == on:
+            return
+        for p in self.panes:
+            p.update_idletasks()
+            hwnd = int(p.wm_frame(), 16)
+            style = user32.GetWindowLongW(hwnd, -20) | 0x80000 | 0x80 | 0x8000000     # layered, sem botão na barra, nunca pega foco
+            user32.SetWindowLongW(hwnd, -20, style | 0x20 if on else style & ~0x20)
+        self.through = on
+
+    def settle(self, pos):
+        """Põe a janela no lugar que você escolheu, ou no de costume."""
+        sw, sh = self.win.winfo_screenwidth(), self.win.winfo_screenheight()
+        want = list(pos or self.default(sw, sh))
+        if not self.shown or want != self.asked and not self.grab and time.time() - self.settled > 3:
+            self.asked, (x, y) = want, want
+            # com mais de um monitor, a posição que você escolheu pode ser fora da tela principal, e tudo bem
+            self.pos = [x, y] if pos and WIN else [max(0, min(sw - 40, x)), max(0, min(sh - 40, y))]
+            self.at(*self.pos)
+
+    def show(self, on, pos):
+        if on:
+            self.settle(pos)
+            self.cover()
+            self.click_through(not self.app.loose and self.name != "builds")          # antes de aparecer: assim ele nunca tira o foco do jogo
+            if not self.shown:
+                for p in self.panes:
+                    p.deiconify()
+                self.win.update_idletasks()
+            self.feel()
+            if WIN and (not self.shown or time.time() - self.raised > 1):          # o jogo às vezes passa por cima; reafirmar uma vez por segundo basta
+                self.raised = time.time()
+                top = int(self.win.wm_frame(), 16)
+                user32.SetWindowPos(top, -1, 0, 0, 0, 0, 0x13)
+                user32.SetWindowPos(int(self.glass.wm_frame(), 16), top, 0, 0, 0, 0, 0x13)       # o vidro logo atrás do texto: nunca passa na frente, nem por um instante
+        elif self.shown:
+            for p in reversed(self.panes):
+                p.withdraw()
+            self.hover = False
+        self.shown = on
+
+    def resize(self, h, w=None):
+        h, w = int(h * self.app.k), int(w * self.app.k) if w else self.w
+        if (h, w) != (self.h, self.w):
+            self.h, self.w = h, w
+            self.cv.config(height=h, width=w)
+            if self.shown:
+                for p in self.panes:
+                    p.geometry(f"{self.w}x{h}")
+
+    def paint(self, data, draw, size=None, hot=False):
+        close, shade = self.app.loose and self.hover and self.name in NAMES, self.app.clear > 45
+        key = json.dumps([data, self.app.loose, self.app.fresh, hot, close, shade])
+        if key == self.last:
+            return
+        self.last = key
+        if size:
+            self.resize(size)
+        self.cv.delete("all")
+        (self.glass or self.cv).config(bg=HOT if hot else NIGHT)
+        self.app.shade = shade and self.name not in SOLID             # quanto mais transparente, mais o texto precisa de sombra
+        draw(self.cv, data)
+        k = self.app.k
+        if self.app.loose or hot:
+            self.cv.create_rectangle(0, 0, self.w - 1, self.h - 1, outline=SUN if self.app.loose else DOWN)
+        if close:
+            w = self.w / k
+            self.cv.create_rectangle((w - 24) * k, 4 * k, (w - 4) * k, 24 * k, fill=NIGHT, outline=DOWN)
+            for a, b in ((-4, 4), (4, -4)):
+                self.cv.create_line((w - 14 - 4) * k, (14 + a) * k, (w - 14 + 4) * k, (14 + b) * k, fill=DOWN, width=1.6 * k)
+
+
+class Menu(Panel):
+    """O menu de arrumar, que só existe com o Tab apertado. Fechado é um botão pequeno; clicou, abre a lista. Arrastou, muda de lugar.
+    O que fica guardado é o lugar do botão: a lista abre em volta dele, para baixo, ou para cima quando ele está no pé da tela."""
+    SHUT, WIDE, HEAD, TALL, HAND = 118, 312, 30, 204, "hand2"
+
+    def __init__(self, app, default):
+        super().__init__(app, "menu", self.SHUT, self.HEAD, default)
+        self.spot, self.open, self.up = None, False, False       # o lugar do botão, se a lista está aberta e se ela abre para cima
+
+    def settle(self, pos):
+        if self.grab:                                             # no meio do arraste, quem manda é a sua mão
+            return
+        k, sw, sh = self.app.k, self.win.winfo_screenwidth(), self.win.winfo_screenheight()
+        if self.spot is None or time.time() - self.settled > 3:
+            self.spot = list(pos or self.default(sw, sh))
+        (x, y), home = self.spot, 0 <= self.spot[0] < sw and 0 <= self.spot[1] < sh
+        if home or not WIN:                                       # no monitor principal nunca some pela beirada. Nos outros, fica onde você pôs
+            x, y = max(0, min(sw - self.SHUT * k, x)), max(0, min(sh - self.HEAD * k, y))
+        self.up = home and y + self.TALL * k > sh and y + self.HEAD * k > self.TALL * k
+        w, h = (self.WIDE, self.TALL) if self.open else (self.SHUT, self.HEAD)
+        if self.open:
+            x -= (self.WIDE - self.SHUT) / 2 * k
+            x, y = max(0, min(sw - self.WIDE * k, x)) if home else x, y - (self.TALL - self.HEAD) * k if self.up else y
+        now, size = [int(x), int(y)], (int(w * k), int(h * k))
+        if now != self.pos or size != (self.w, self.h) or not self.shown:
+            self.pos, (self.w, self.h) = now, size
+            self.cv.config(width=self.w, height=self.h)
+            self.at(*now)
+
+    def press(self, e):
+        self.grab, self.moved = (e.x, e.y), False
+
+    def drag(self, e):
+        if not self.grab or not self.moved and abs(e.x - self.grab[0]) + abs(e.y - self.grab[1]) < 6 * self.app.k:
+            return                                                # mão que treme no clique não é arraste
+        super().drag(e)
+        if self.moved:
+            k = self.app.k
+            self.spot = [int(self.pos[0] + (self.WIDE - self.SHUT) / 2 * k * self.open), int(self.pos[1] + (self.TALL - self.HEAD) * k * (self.up and self.open))]
+
+    def drop(self, e):
+        if self.moved:
+            self.settled = time.time()
+            self.app.send("/api/hud", {"pos": {self.name: self.spot}})
+        elif self.grab:
+            x, y, list_at = e.x / self.app.k, e.y / self.app.k, 0 if self.up else self.HEAD
+            if self.open and 0 <= y - list_at < self.TALL - self.HEAD:
+                self.app.toggle(x, y - list_at)
+            else:
+                self.app.unfold(not self.open)
+        self.grab, self.moved = None, False
+
+
+class Overlay:
+    def __init__(self, url):
+        self.url, self.edit, self.loose, self.lost, self.data, self.fresh = url, False, False, 0, {}, 0
+        self.clear, self.shade = 34, False                    # transparência do vidro, em %, e se o texto leva sombra
+        self.root = tk.Tk()
+        self.root.withdraw()
+        have = set(tkfont.families())
+        fam = next((f for f in ("Segoe UI Variable Display", "Segoe UI", "Open Sans", "DejaVu Sans") if f in have), "TkDefaultFont")
+        self.f = {"huge": (fam, 20, "bold"), "big": (fam, 16, "bold"), "mid": (fam, 12, "bold"), "small": (fam, 10), "bold": (fam, 10, "bold"), "tiny": (fam, 9)}
+        self.rulers, self.pics, self.asked, self.arrived, self.wanted = {}, {}, set(), queue.Queue(), queue.Queue()
+        k = self.root.winfo_fpixels("1i") / 96                # acompanha a escala do Windows
+        self.k = k
+        left, right = lambda y: lambda w, h: (int(w * .012), int(h * .4 + y * k)), lambda y, size: lambda w, h: (int(w * .988 - size * k), int(h * .14 + y * k))
+        self.panels = {
+            "farm": Panel(self, "farm", 236, 84, left(0)), "gold": Panel(self, "gold", 236, 104, left(92)), "plan": Panel(self, "plan", 236, 66, left(204)),
+            "lane": Panel(self, "lane", 236, 128, left(278)), "rows": Panel(self, "rows", 250, 154, left(-162)),
+            "objs": Panel(self, "objs", 216, 64, right(0, 216)), "dmg": Panel(self, "dmg", 216, 82, self.under(216, "objs")), "foes": Panel(self, "foes", 262, 190, self.under(262, "objs", "dmg")),
+            "builds": Panel(self, "builds", 344, 200, lambda w, h: (int(w * .012), int(h * .06))), "picks": Panel(self, "picks", 320, 166, lambda w, h: (int(w * .012), int(h * .06))),
+            "menu": Menu(self, lambda w, h: (int((w - Menu.SHUT * k) / 2), int(h * .012)))}               # no alto e no meio: longe do placar do Tab
+        self.behind_since, self.flash, self.near, self.mine, self.ahead = None, 0, {}, {}, ""
+        self.folded, self.busy, self.whose = False, None, None
+        for _ in range(4):
+            threading.Thread(target=self.load, daemon=True).start()
+        self.root.after(50, self.poll)
+        self.root.after(80, self.tick)
+
+    def under(self, size, *names):
+        """Logo abaixo de outros painéis da direita, que mudam de altura no meio da partida."""
+        def spot(w, h):
+            y = int(h * .14)
+            for n in names:
+                p = self.panels[n]
+                if p.shown and not (self.data.get("pos") or {}).get(n):
+                    y += p.h + int(8 * self.k)
+            return int(w * .988 - size * self.k), y
+        return spot
+
+    # --- conversa com o app -----------------------------------------------------------------
+    def fetch(self, path, body=None, timeout=2, raw=False):
+        req = urllib.request.Request(self.url + path, json.dumps(body).encode() if body is not None else None, {"X-Fita": "1", "Content-Type": "application/json"})
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=timeout) as r:
+            return r.read() if raw else json.loads(r.read())
+
+    def send(self, path, body):
+        """Manda sem travar o desenho."""
+        def go():
+            try:
+                self.fetch(path, body)
+            except (OSError, ValueError):
+                pass
+        threading.Thread(target=go, daemon=True).start()
+
+    def poll(self):
+        try:
+            self.data, self.lost = self.fetch("/api/overlay"), 0
+        except (OSError, ValueError):
+            self.lost += 1
+            if self.lost > 12:                       # o app fechou: vai junto
+                self.root.destroy()
+                return
+        self.root.after(800, self.poll)
+
+    def load(self):
+        """Busca os ícones em segundo plano. Quem cria a imagem é a janela, na vez dela."""
+        while True:
+            key = self.wanted.get()
+            try:
+                self.arrived.put((key, self.fetch(f"/img/{key[0]}/{key[1]}/{key[2]}.png", timeout=15, raw=True)))
+            except (OSError, ValueError):
+                self.arrived.put((key, None))
+
+    def icon(self, cv, x, y, kind, key, size, off=False):
+        """Um ícone com o canto de cima em (x, y). Enquanto não chega, fica o espaço dele."""
+        px = round(size * self.k)
+        at = (kind, key, px)
+        if self.pics.get(at):
+            cv.create_image(x * self.k, y * self.k, image=self.pics[at], anchor="nw")
+            return
+        if at not in self.asked and key:
+            self.asked.add(at)
+            self.wanted.put(at)
+        cv.create_rectangle(x * self.k, y * self.k, (x + size) * self.k, (y + size) * self.k, fill=CHIP, outline=LINE)
+
+    # --- quem aparece -------------------------------------------------------------------------------
+    def front(self):
+        """Que janela está na frente: o jogo, o cliente ou outra coisa. Clicar num painel não conta como sair do jogo."""
+        if not WIN:
+            return GAME if self.data.get("playing") else CLIENT
+        hwnd, owner = user32.GetForegroundWindow(), wintypes.DWORD()
+        if hwnd and not any(p.grab for p in self.panels.values()):                 # nada some no meio de um arraste, nem no meio de uma troca de janela
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+            if owner.value != os.getpid():
+                buf = ctypes.create_unicode_buffer(80)
+                user32.GetWindowTextW(hwnd, buf, 80)
+                self.ahead = buf.value
+        return self.ahead
+
+    @staticmethod
+    def held(key):
+        return bool(WIN and user32.GetAsyncKeyState(key) & 0x8000)
+
+    def off_track(self, name, src):
+        """Farm e ouro só aparecem quando saem do normal, e só somem quando voltam de verdade: assim não piscam."""
+        v = src[name]
+        far = abs(v["diff"]) / 5 if name == "farm" else max(abs(v["team"]) / 1000, abs(v.get("lane") or 0) / 500)
+        self.near[name] = far >= (.5 if self.near.get(name) else 1)
+        return self.near[name]
+
+    def tick(self):
+        d, o = self.data, dict(self.data.get("opts", {}), **{k: v for k, (v, at) in self.mine.items() if time.time() - at < 2})
+        try:
+            while True:
+                key, raw = self.arrived.get_nowait()
+                if raw:
+                    self.pics[key] = tk.PhotoImage(master=self.root, data=base64.b64encode(raw))
+                    self.fresh += 1
+        except (queue.Empty, tk.TclError):
+            pass
+        self.edit, self.clear = bool(d.get("edit")), d.get("glass", self.clear)
+        tab = self.held(9) and not self.held(18) or bool(d.get("tab"))             # Alt+Tab é trocar de janela, não arrumar painel
+        ahead = self.front()
+        play = bool(d.get("playing")) and (ahead == GAME or not WIN)
+        pick = not d.get("playing") and ahead == CLIENT and bool(d.get("picks") or d.get("builds"))
+        dragging = any(p.grab and p.moved for p in self.panels.values())
+        self.loose = self.edit or dragging or tab and (play or pick)
+        src = SAMPLE if self.edit else d
+        want = {}
+        for name in NAMES:
+            v, how = src.get(name), o.get(name)
+            ok = bool(v) and (name != "farm" or v["ready"]) and how != "nao" and (self.edit or play)
+            want[name] = ok and (self.loose or how == "sempre" or how == "auto" and self.off_track(name, src))
+        out = self.edit or not d.get("playing")
+        want["builds"] = out and o.get("builds") != "nao" and bool(src.get("builds"))
+        want["picks"] = out and o.get("picks") != "nao" and bool(src.get("picks")) and not want["builds"]
+        want["menu"] = self.loose and (self.edit or play)
+        self.panels["menu"].open = self.unfolded()
+        if want["builds"] and src["builds"]["champ"] != self.whose:             # campeão novo: a lista abre inteira de novo
+            self.whose, self.folded = src["builds"]["champ"], False
+        pos = d.get("pos", {})
+        for name, p in self.panels.items():
+            p.show(bool(want[name]), pos.get(name))
+            if not want[name]:
+                continue
+            v = src.get(name)
+            if name == "farm":
+                p.paint(v, self.draw_farm, hot=self.alarm(v))
+            elif name == "gold":
+                p.paint(v, self.draw_gold, 104 if v.get("lane") is not None else 82)
+            elif name == "plan":
+                p.paint(v, self.draw_plan, 66 if len((v.get("item") or {}).get("list") or []) < 2 else 80)
+            elif name == "objs":                                                # o relógio anda sozinho: o segundo atual entra no que decide redesenhar
+                n = len(v["next"][:3]) + len(v["down"][:2]) + bool(v.get("buff"))
+                p.paint([v, int(src["t"])], self.draw_objs, 40 + 28 * n)
+            elif name == "rows":
+                p.paint(v, self.draw_rows, 16 + 28 * len(v))
+            elif name == "foes":
+                p.paint(v, self.draw_foes, 34 + 32 * len(v))
+            elif name == "lane":
+                p.paint(v, self.draw_lane, 50 + 21 * len(v["rows"]))
+            elif name == "builds":
+                p.paint([v, self.folded, self.busy], self.draw_builds, self.HEAD if self.folded else self.HEAD + self.ROW * len(v["rows"][:9]) + self.FOOT)
+            elif name == "picks":
+                p.paint(v, self.draw_picks, 16 + 50 * len(v[:3]))
+            elif name == "menu":
+                p.paint([o, p.open, p.up], self.draw_menu)
+            else:
+                p.paint(v, getattr(self, "draw_" + name))
+        self.root.after(60 if self.loose else 90, self.tick)
+
+    def alarm(self, f):
+        """Acende por 5 segundos quando o farm cai 10 abaixo da meta, e de novo a cada 2 minutos."""
+        now = time.time()
+        if f["diff"] > -10:
+            self.behind_since = None
+        elif now - self.flash > (60 if self.behind_since is None else 120):
+            self.behind_since, self.flash = now, now
+        else:
+            self.behind_since = self.behind_since or now
+        return self.behind_since is not None and now - self.flash < 5
+
+    # --- arrumar com Tab ---------------------------------------------------------------------------------
+    def put(self, name, on):
+        """Tira ou põe um painel. A escolha fica guardada."""
+        self.mine[name] = ((self.data.get("usual") or {}).get(name, "sempre") if on else "nao", time.time())      # vale já, sem esperar o app confirmar
+        self.send("/api/hud", {"show": {name: on}})
+
+    def unfolded(self):
+        """A lista está aberta? Vale o que você acabou de clicar, antes mesmo de o app confirmar."""
+        now = self.mine.get("menu")
+        return now[0] if now and time.time() - now[1] < 2 else bool(self.data.get("menu"))
+
+    def unfold(self, on):
+        self.mine["menu"] = (on, time.time())
+        self.send("/api/hud", {"menu": on})
+
+    @staticmethod
+    def chips():
+        """Onde fica cada botão da lista, em duas colunas: [(nome, x, y, largura)]."""
+        return [(name, 12 + 147 * (n % 2), 8 + 30 * (n // 2), 141) for n, name in enumerate(NAMES)]
+
+    def draw_menu(self, cv, data):
+        """O cabeçalho é o próprio botão. A lista fica embaixo dele, ou em cima se o menu está no pé da tela."""
+        opts, wide, up = data
+        k, w, y = self.k, Menu.WIDE if wide else Menu.SHUT, Menu.TALL - Menu.HEAD if up and wide else 0
+        for n in range(6):                                                    # os pontinhos de quem se arrasta
+            a, b = 12 + 5 * (n % 2), y + 9 + 5 * (n // 2)
+            cv.create_rectangle(a * k, b * k, (a + 2) * k, (b + 2) * k, fill=DIM, outline="")
+        self.text(cv, 28, y + 15, "Painéis", "bold", INK)
+        a, b, tip = w - 18, y + 15, -2.5 if wide == up else 2.5               # a seta aponta para onde a lista vai
+        cv.create_line((a - 5) * k, (b + tip) * k, a * k, (b - tip) * k, (a + 5) * k, (b + tip) * k, fill=SUN, width=1.8 * k)
+        if not wide:
+            return
+        top = 0 if up else Menu.HEAD
+        cv.create_line(0, (y or top) * k, w * k, (y or top) * k, fill=LINE)
+        for name, x, y, w in self.chips():
+            on, y = opts.get(name) != "nao", y + top
+            self.box(cv, x, y, w, 24, CHIP if on else NIGHT, LINE)
+            if on:
+                cv.create_line((x + 9) * k, (y + 12) * k, (x + 12.5) * k, (y + 16) * k, (x + 18.5) * k, (y + 8) * k, fill=SUN, width=1.8 * k)
+            else:
+                for a, b in (((9, 12), (19, 12)), ((14, 7), (14, 17))):
+                    cv.create_line((x + a[0]) * k, (y + a[1]) * k, (x + b[0]) * k, (y + b[1]) * k, fill=DIM, width=1.6 * k)
+            self.text(cv, x + 26, y + 12, self.fit(NAMES[name], "small", w - 32), "small", INK if on else DIM)
+        for n, line in enumerate(HELP):
+            self.text(cv, 14, top + 136 + 17 * n, line, "tiny", DIM)
+
+    def toggle(self, px, py):
+        """Um clique na lista: `py` conta a partir do alto dela."""
+        for name, x, y, w in self.chips():
+            if x <= px <= x + w and y <= py <= y + 24:
+                now = self.mine.get(name)
+                self.put(name, (now[0] if now and time.time() - now[1] < 2 else self.data.get("opts", {}).get(name)) == "nao")
+
+    # --- peças de desenho ------------------------------------------------------------------------------------
+    def text(self, cv, x, y, s, font, fill, anchor="w"):
+        if self.shade:
+            for dx, dy in ((1, 1), (-1, 1), (0, 0)):
+                cv.create_text(x * self.k + dx, y * self.k + dy, text=s, font=self.f[font], fill=SHADE, anchor=anchor)
+        return cv.create_text(x * self.k, y * self.k, text=s, font=self.f[font], fill=fill, anchor=anchor)
+
+    def ruler(self, font):
+        return self.rulers.setdefault(font, tkfont.Font(font=self.f[font]))
+
+    def wide(self, s, font):
+        return self.ruler(font).measure(s) / self.k
+
+    def fit(self, s, font, width):
+        """Corta com reticências o que não cabe na largura."""
+        f = self.ruler(font)
+        while len(s) > 1 and f.measure(s) > width * self.k:
+            s = s[:-2].rstrip() + "…"
+        return s
+
+    def say(self, cv, x, y, room, *texts):
+        """A primeira frase que couber no espaço, da mais completa para a mais curta."""
+        self.text(cv, x, y, next((t for t in texts if self.wide(t, "small") <= room), ""), "small", INK)
+
+    def box(self, cv, x, y, w, h, fill, line):
+        k = self.k
+        cv.create_rectangle(x * k, y * k, (x + w) * k, (y + h) * k, fill=fill, outline=line)
+
+    def bar(self, cv, x, y, w, share, color, thick=4):
+        """Barra que enche da esquerda. `share` de 0 a 1."""
+        k = self.k
+        cv.create_line(x * k, y * k, (x + w) * k, y * k, fill=TRACK, width=thick * k)
+        if share > .01:
+            cv.create_line(x * k, y * k, (x + max(1, w * min(1, share))) * k, y * k, fill=color, width=thick * k)
+
+    def tug(self, cv, x, y, w, share, thick=4):
+        """Barra que puxa do meio: para a direita quando você está na frente, para a esquerda quando está atrás. `share` de -1 a 1."""
+        k, mid = self.k, x + w / 2
+        cv.create_line(x * k, y * k, (x + w) * k, y * k, fill=TRACK, width=thick * k)
+        if abs(share) > .01:
+            cv.create_line(mid * k, y * k, (mid + w / 2 * max(-1, min(1, share))) * k, y * k, fill=UP if share > 0 else DOWN, width=thick * k)
+        cv.create_line(mid * k, (y - thick / 2 - 3) * k, mid * k, (y + thick / 2 + 3) * k, fill=INK, width=1.4 * k)
+
+    # --- os painéis --------------------------------------------------------------------------------------------------
+    def draw_farm(self, cv, f):
+        """A diferença grande, a conta do lado e a barra com o risco da meta."""
+        n, words = f["diff"], ("na meta",) if abs(f["diff"]) < 2 else ("abaixo da meta", "abaixo") if f["diff"] < 0 else ("acima da meta", "acima")
+        color = DOWN if n <= -2 else UP if n >= 2 else INK
+        self.text(cv, 14, 16, "Farm", "small", DIM)
+        self.text(cv, 222, 16, f"{f['pm']:.1f} por minuto".replace(".", ","), "small", DIM, "e")
+        s = signed(n) if n else "0"
+        self.text(cv, 14, 41, s, "huge", color)
+        count, x = f"{'' if f['exact'] else '~'}{f['cs']} de {f['goal']}", 14 + self.wide(s, "huge") + 7
+        self.say(cv, x, 44, 222 - self.wide(count, "bold") - 8 - x, *words)
+        self.text(cv, 222, 44, count, "bold", INK, "e")
+        top = max(f["goal"] * 1.25, f["cs"], 1)
+        self.bar(cv, 14, 67, 208, f["cs"] / top, color if color != INK else SUN)
+        x = (14 + 208 * f["goal"] / top) * self.k
+        cv.create_line(x, 61 * self.k, x, 73 * self.k, fill=INK, width=2 * self.k)
+
+    def draw_gold(self, cv, g):
+        """Seu time contra o deles em ouro de itens, e você contra o rival."""
+        n, k1 = g["team"], lambda v: f"{v / 1000:.1f}".replace(".", ",")
+        self.text(cv, 14, 16, "Ouro em itens", "small", DIM)
+        self.text(cv, 222, 16, f"{k1(g['ours'])} x {k1(g['theirs'])} mil", "small", DIM, "e")
+        s = signed(n) if n else "0"
+        self.text(cv, 14, 41, s, "huge", tone(n))
+        x = 14 + self.wide(s, "huge") + 7
+        self.say(cv, x, 44, 222 - x, *(("seu time na frente", "na frente") if n > 0 else ("seu time atrás", "atrás") if n < 0 else ("times iguais",)))
+        self.tug(cv, 14, 67, 208, n / max(5000, abs(n) * 1.1))
+        if g.get("lane") is not None:
+            self.text(cv, 14, 88, self.fit(f"Você contra {g.get('foe') or 'seu rival'}", "small", 130), "small", DIM)
+            self.text(cv, 222, 88, signed(g["lane"]) if g["lane"] else "0", "bold", tone(g["lane"]), "e")
+
+    def draw_lane(self, cv, d):
+        """Você contra o rival da rota: cada linha é uma barra dividida entre os dois."""
+        self.icon(cv, 14, 10, "champ", d["me"], 28)
+        self.icon(cv, 194, 10, "champ", d["foe"], 28)
+        self.text(cv, 118, 24, self.fit(f"Você contra {d['name']}", "bold", 140), "bold", INK, "center")
+        for n, (label, a, b) in enumerate(d["rows"]):
+            y, show = 54 + 21 * n, lambda v: f"{v:,}".replace(",", ".")
+            self.text(cv, 14, y, show(a), "small", UP if a > b else INK if a == b else DIM)
+            self.text(cv, 222, y, show(b), "small", DOWN if b > a else INK if a == b else DIM, "e")
+            self.text(cv, 118, y - 3, label, "tiny", DIM, "center")
+            share = a / (a + b) if a + b else .5
+            k = self.k
+            cv.create_line(66 * k, (y + 7) * k, (66 + 104 * share) * k, (y + 7) * k, fill=UP, width=3 * k)
+            cv.create_line((66 + 104 * share) * k, (y + 7) * k, 170 * k, (y + 7) * k, fill=DOWN, width=3 * k)
+
+    def draw_plan(self, cv, d):
+        """Próxima habilidade da ordem e próximo item do caminho, com a barra de quanto do ouro você já tem. A tecla acende quando tem ponto sobrando."""
+        s, it, x, k = d.get("skill"), d.get("item"), 14, self.k
+        if s:
+            cv.create_rectangle(13 * k, 14 * k, 51 * k, 52 * k, fill=SUN if s["free"] else "", outline=SUN, width=1.4 * k)
+            self.text(cv, 32, 33, s["key"], "big", "#15120A" if s["free"] else SUN, "center")
+            x = 62
+        rows = it["list"][:2] if it else []
+        for n, i in enumerate(rows):
+            one = len(rows) == 1
+            y, size = (14 if one else 8 + 34 * n), 38 if one else 28
+            self.icon(cv, x, y, "item", i["id"], size)
+            tx, room = x + size + 9, 222 - x - size - 9
+            text = f"faltam {signed(i['miss'])[1:]}" if i["miss"] else "já dá para comprar"
+            if one:
+                self.text(cv, tx, y + 7, self.fit(i["name"], "small", room), "small", INK)
+                self.text(cv, tx, y + 22, text, "tiny", DIM if i["miss"] else UP)
+            else:
+                self.text(cv, tx, y + 8, self.fit(i["name"], "tiny", room - 74), "tiny", INK)
+                self.text(cv, 222, y + 8, text, "tiny", DIM if i["miss"] else UP, "e")
+            cost = i.get("cost") or 1
+            self.bar(cv, tx, y + size - (3 if one else 5), room, 1 - i["miss"] / cost, SUN if i["miss"] else UP, 3)
+        if not rows and s:
+            self.text(cv, x, 33, "próximo ponto de habilidade", "small", DIM)
+
+    def draw_objs(self, cv, data):
+        o, t = data
+        y, k = 12, self.k
+        def line(color, name, right, tint, share=None):
+            nonlocal y
+            cv.create_polygon(20 * k, (y + 2) * k, 26 * k, (y + 8) * k, 20 * k, (y + 14) * k, 14 * k, (y + 8) * k, fill=color, outline="")
+            self.text(cv, 34, y + 8, self.fit(name, "small", 120 if right else 170), "small", tint)
+            self.text(cv, 202, y + 8, right, "bold", tint, "e")
+            if share is not None:
+                self.bar(cv, 34, y + 20, 168, share, color, 2)
+            y += 28
+        if o.get("buff"):
+            b = o["buff"]
+            line(OBJ.get(b.get("key"), OBJ["barao"]), f"{b['name']}: {b['holders']} {'de vocês' if b['ours'] else 'deles'}", clock(b["until"] - t), UP if b["ours"] else DOWN, (b["until"] - t) / (b.get("long") or 180))
+        for x in o["next"][:3]:
+            left = x["at"] - t
+            line(OBJ.get(x["key"], DIM), x["name"], "no mapa" if left <= 0 else clock(left), INK, 1 if left <= 0 else 1 - min(1, left / (x.get("wait") or 300)))
+        for x in o["down"][:2]:
+            line(OBJ["torre"], x["name"] + " volta", clock(x["at"] - t), DIM)
+        self.text(cv, 14, y + 8, "Dragões", "small", DIM)
+        for n in range(8):                                                      # quatro de cada lado, acesos conforme cada time pega
+            on = n < o["drakes"][0] if n < 4 else n - 4 < o["drakes"][1]
+            x = 84 + 14 * n + (10 if n > 3 else 0)
+            cv.create_oval(x * k, (y + 4) * k, (x + 9) * k, (y + 13) * k, fill=(UP if n < 4 else DOWN) if on else TRACK, outline="")
+
+    def draw_rows(self, cv, rows):
+        top = max(2000, *(abs(r["d"]) for r in rows))
+        for n, r in enumerate(rows):
+            y = 8 + 28 * n
+            if r.get("me"):
+                cv.create_rectangle(12.5 * self.k, (y - 1.5) * self.k, 39.5 * self.k, (y + 25.5) * self.k, outline=SUN, width=1.4 * self.k)
+            self.icon(cv, 14, y, "champ", r.get("x"), 24)
+            self.icon(cv, 212, y, "champ", r.get("y"), 24)
+            self.tug(cv, 48, y + 18, 154, r["d"] / top, 3)
+            self.text(cv, 125, y + 5, signed(r["d"]) if r["d"] else "0", "tiny", tone(r["d"]), "center")
+
+    def draw_dmg(self, cv, d):
+        """De que tipo é o dano deles, e quanto de cada um as suas resistências seguram."""
+        k, cut = self.k, 17 + 182 * d["fis"] / 100
+        self.text(cv, 14, 16, "Dano deles", "small", DIM)
+        self.text(cv, 14, 36, f"{d['fis']}% físico", "bold", PHYS)
+        self.text(cv, 202, 36, f"{100 - d['fis']}% mágico", "bold", MAGIC, "e")
+        if d["fis"] < 100:
+            cv.create_line(max(17, cut) * k, 51 * k, 199 * k, 51 * k, fill=MAGIC, width=4 * k)
+        if d["fis"] > 0:
+            cv.create_line(17 * k, 51 * k, min(199, cut) * k, 51 * k, fill=PHYS, width=4 * k)
+        self.text(cv, 14, 68, f"você reduz {d['hold'][0]}%", "tiny", DIM)
+        self.text(cv, 202, 68, f"você reduz {d['hold'][1]}%", "tiny", DIM, "e")
+
+    def draw_foes(self, cv, rows):
+        """Quanto cada feitiço e ultimate demora para voltar, de tabela. Não conta tempo de ninguém: a Riot não deixa."""
+        self.text(cv, 14, 16, "Tempo de recarga, sem aceleração", "small", DIM)
+        for n, r in enumerate(rows):
+            y = 30 + 32 * n
+            self.icon(cv, 14, y, "champ", r["champ"], 26)
+            for m, (key, cd) in enumerate(r["spells"][:2]):
+                x = 50 + 58 * m
+                self.icon(cv, x, y + 2, "spell", key, 22)
+                self.text(cv, x + 27, y + 13, clock(cd) if cd else "?", "tiny", INK)
+            if r.get("ult"):
+                self.text(cv, 168, y + 13, "R", "bold", SUN)
+                self.text(cv, 181, y + 13, self.fit(r["ult"], "tiny", 72), "tiny", DIM)
+
+    def draw_picks(self, cv, picks):
+        for i, p in enumerate(picks[:3]):
+            y = 10 + i * 50
+            self.icon(cv, 14, y, "champ", p.get("champ"), 38)
+            self.text(cv, 62, y + 10, self.fit(p["name"], "mid", 190), "mid", INK)
+            if p["score"] is not None:
+                self.text(cv, 306, y + 10, str(round(p["score"])), "mid", SUN, "e")
+            self.text(cv, 62, y + 29, self.fit(p["why"], "small", 244), "small", DIM)
+
+    HEAD, ROW, FOOT = 40, 46, 44
+
+    def draw_builds(self, cv, data):
+        """As opções de build com a taxa de cada uma. Clicou, mandou."""
+        (d, folded, busy), k = data, self.k
+        self.text(cv, 14, 20, self.fit(f"Builds de {d['name']}", "mid", 240), "mid", INK)
+        self.text(cv, 330, 20, "abrir" if folded else "recolher", "small", DIM, "e")
+        if folded:
+            return
+        rate = lambda v: "" if v is None else f"{v:.1%}".replace(".", ",")
+        rows = d["rows"][:9]
+        for n, r in enumerate(rows):
+            y = self.HEAD + n * self.ROW
+            if r["on"] or busy == r["id"]:
+                cv.create_rectangle(6 * k, y * k, 338 * k, (y + self.ROW - 3) * k, fill=CHIP, outline="")
+            self.icon(cv, 14, y + 5, "rune", r.get("key"), 32)
+            room = 184 if r["wr"] is not None else 276
+            self.text(cv, 54, y + 12, self.fit(r["title"], "bold", room), "bold", SUN if r["on"] else INK)
+            if busy == r["id"]:
+                self.text(cv, 54, y + 30, "enviando", "small", DIM)
+            else:
+                for m, i in enumerate((r.get("items") or [])[:4]):
+                    self.icon(cv, 54 + 21 * m, y + 21, "item", i, 18)
+                if r.get("note"):
+                    x = 60 + 21 * len((r.get("items") or [])[:4])
+                    self.text(cv, x, y + 30, self.fit(r["note"], "tiny", 330 - x), "tiny", DIM)
+            if r["wr"] is not None:
+                self.text(cv, 330, y + 12, f"runas {rate(r['wr'])}", "small", INK, "e")
+            if r["path"] is not None:
+                self.text(cv, 330, y + 30, f"itens {rate(r['path'])}", "small", DIM, "e")
+        y = self.HEAD + len(rows) * self.ROW + 7
+        self.box(cv, 14, y, 116, 28, NIGHT, SUN)
+        self.text(cv, 71, y + 14, "trocando" if busy == "swap" else "Trocar D e F", "small", INK, "center")
+        ids = d.get("ids") or []
+        for m, i in enumerate(ids[:2]):
+            x = 236 + 50 * m
+            self.text(cv, x, y + 14, "DF"[m], "bold", DIM)
+            self.icon(cv, x + 13, y + 2, "spell", i, 24)
+
+    def choose(self, x, y):
+        """Um clique no painel de builds: recolher, mandar uma opção ou trocar os feitiços."""
+        d = self.data.get("builds")
+        if not d or self.busy:
+            return
+        if y < self.HEAD:
+            self.folded = not self.folded
+            return
+        rows = d["rows"][:9]
+        n = int((y - self.HEAD) // self.ROW)
+        if n < len(rows):
+            self.busy, body = rows[n]["id"], ("/api/send", {"champ": d["champ"], "role": d["role"], "enemy": d["enemy"], "foes": d["foes"], "id": rows[n]["id"]})
+        elif x <= 134:
+            self.busy, body = "swap", ("/api/spells", {"swap": True})
+        else:
+            return
+
+        def go():
+            try:
+                self.fetch(*body, timeout=20)
+            except (OSError, ValueError):
+                pass                                          # o que deu errado aparece na janela do app
+            self.busy = None
+        threading.Thread(target=go, daemon=True).start()
+
+
+if __name__ == "__main__":
+    Overlay(sys.argv[1]).root.mainloop()
