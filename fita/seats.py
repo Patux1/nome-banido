@@ -1,8 +1,8 @@
 """Quem joga em qual rota.
 
-O cliente diz a rota do seu time e o jogo diz a de todo mundo depois que abre, mas às vezes os dois erram ou calam. O que falta é
-deduzido pelas rotas em que cada campeão costuma aparecer no OP.GG. E quando a dedução erra, você troca na mão: a troca vale até a
-partida acabar, e rival, build, chance, picks e painéis passam a seguir ela.
+O cliente diz a rota do seu time desde o começo e, a partir da temporada de 2027, a dos inimigos nos últimos segundos da seleção. O jogo diz
+a de todo mundo depois que abre. Até lá, o que falta é deduzido pelas rotas em que cada campeão costuma aparecer no OP.GG. E quando alguém
+erra, você troca na mão: a troca vale até a partida acabar, e rival, build, chance, picks e painéis passam a seguir ela.
 """
 from .extract import ROLES
 
@@ -16,10 +16,17 @@ class Seats:
         """Partida nova: começa do zero."""
         self.auto()
         self.now = {"me": None, "ours": {}, "theirs": {}}      # como ficou da última vez que alguém perguntou
+        self.said = {}                                         # {campeão: rota} dos inimigos, quando o cliente mostrar
 
     def auto(self):
         """Desfaz as trocas."""
         self.fix = {"me": None, "ours": {}, "theirs": {}}      # o que você trocou: sua rota e {campeão: rota} de cada lado
+
+    def hear(self, lanes):
+        """O cliente mostrou a rota dos inimigos. Vale mais que a dedução e que a troca feita antes, que era palpite. Trocar de novo depois disso ainda vale."""
+        if lanes and not self.said:
+            self.fix["theirs"] = {}
+        self.said = lanes or self.said
 
     @property
     def touched(self):
@@ -27,10 +34,10 @@ class Seats:
 
     def place(self, champs, side, known=None, taken=()):
         """({rota: campeão}, {quem está num lugar incerto}). `known`: a rota que o cliente ou o jogo disse. `taken`: rotas já ocupadas.
-        Primeiro vale o que você trocou, depois o que eles disseram, e por fim a dedução."""
+        Primeiro vale o que você trocou, depois o que o jogo disse, depois o que o cliente disse, e por fim a dedução."""
         champs, out = [c for c in dict.fromkeys(champs) if c], {}
         free = lambda r: r in ROLES and r not in out and r not in taken
-        for says in (self.fix[side], known or {}):
+        for says in (self.fix[side], known or {}, self.said if side == "theirs" else {}):
             for c in champs:
                 if c not in out.values() and free(says.get(c)):
                     out[says[c]] = c
@@ -79,4 +86,4 @@ class Seats:
         return out
 
     def view(self, maybe=()):
-        return {"me": self.now["me"], "ours": self.now["ours"], "theirs": self.now["theirs"], "maybe": sorted(maybe), "touched": self.touched}
+        return {"me": self.now["me"], "ours": self.now["ours"], "theirs": self.now["theirs"], "maybe": sorted(maybe), "touched": self.touched, "told": bool(self.said)}

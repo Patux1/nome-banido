@@ -31,7 +31,7 @@ from fita.stats import DIM_NAMES, DIMS
 WEB = Path(__file__).resolve().parent / "web"
 
 
-FREE_IN_DEMO = {"prefs", "elo", "coach_level", "hud_picks", "hud_builds", "hud_glass", "film", "film_quality", "film_sound", "film_space", "film_told", "farm_goal", "auto_build", "auto_pick", "send_spells", "scout", "pool", "weights", "min_pick", "focus", *config.PANELS_WHEN}
+FREE_IN_DEMO = {"prefs", "elo", "coach_level", "hud_picks", "hud_builds", "hud_glass", "hud_size", "film", "film_quality", "film_sound", "film_space", "film_told", "farm_goal", "auto_build", "auto_pick", "send_spells", "scout", "open_review", "pool", "weights", "min_pick", "focus", *config.PANELS_WHEN}
 
 
 class Overlay:
@@ -118,6 +118,8 @@ class App:
         if self.db.get("meta_at") and self.db.get("rows_version") == service.REPORT_VERSION:
             if not self.db.one("SELECT 1 FROM elo LIMIT 1"):
                 d.fake_elo(self.db, self.db.get("owner"))
+            if not self.db.one("SELECT 1 FROM guesses LIMIT 1"):
+                d.fake_diary(self.db)
             return
         print("Montando os dados de demonstração (uns segundos)...")
         for t in ("live", "mine", "parts", "cache", "kv"):       # sobrou de uma versão antiga: começa do zero
@@ -132,6 +134,7 @@ class App:
         self.svc.link_live()
         self.svc.reanalyze(True)
         d.fake_elo(self.db, self.db.get("owner"))
+        d.fake_diary(self.db)
 
     # --- rotas -------------------------------------------------------------------
     def watched(self):
@@ -153,10 +156,10 @@ class App:
             return {"update": self.update.view(), "config": self.cfg.public(), "demo": self.cfg.demo, "jobs": {k: j.view() for k, j in svc.jobs.items()},
                     "live": self.watched(), "client_open": svc.client_open, "meta_at": self.db.get("meta_at"), "riot_id": self.db.get("riot_id"),
                     "rank": self.db.get("rank") or [], "mine": self.db.one("SELECT COUNT(*) n FROM mine")["n"],
-                    "role": eng.main_role(), "version": svc.st.version, "app": __version__, "windowed": bool(self.window), "together": together.state(), "film": svc.film.view(), "phase": svc.draft.phase, "overlay": self.overlay.view(), "elo_on": svc.gg.on}
+                    "role": eng.main_role(), "version": svc.st.version, "app": __version__, "windowed": bool(self.window), "away": self.db.away(), "together": together.state(), "film": svc.film.view(), "phase": svc.draft.phase, "overlay": self.overlay.view(), "elo_on": svc.gg.on, "elo_now": svc.elo(), "tilt": svc.diary.tilt(), "done": svc.done}
         if path == "/api/now":
             hud = svc.hud.view()
-            return dict(svc.draft.view(), ai=svc.ai.view(), hud=hud, game=svc.game.info if hud else None, scout=svc.scout.view() if hud else None, scene=self.scene if self.cfg.demo else None)
+            return dict(svc.draft.view(), ai=svc.ai.view(), hud=hud, game=svc.game.info if hud else None, scout=svc.scout.view() if hud else None, scene=self.scene if self.cfg.demo else None, focus=svc.focus())
         if path == "/api/overlay":
             self.overlay.seen = time.time()
             return dict(panels.view(svc, self.overlay.edit), tab=self.overlay.tab)
@@ -206,6 +209,10 @@ class App:
             out = svc.coach(role, num("champ"))
             out["mates"] = [dict(x, title=GENERIC.get(x["code"], x["title"])) for x in out["mates"]]
             return out
+        if path == "/api/duels":                     # o caderno de confrontos
+            return svc.diary.book()
+        if path == "/api/trust":                     # a previsão do draft contra o resultado
+            return svc.diary.trust()
         if path == "/api/matches":
             out = []
             for r in self.db.all("SELECT match_id,ts,queue FROM mine ORDER BY ts DESC"):
@@ -225,7 +232,7 @@ class App:
             if not rep:
                 raise KeyError("Essa partida não está no banco.")
             row = self.db.one("SELECT ts,coach FROM mine WHERE match_id=?", one("id"))
-            return dict(rep, id=one("id"), ts=row["ts"], coach=row["coach"], **svc.deep(one("id")))
+            return dict(rep, id=one("id"), ts=row["ts"], coach=row["coach"], said=svc.diary.said(one("id")), tilt=svc.diary.tilt(one("id")), duel=svc.diary.against(rep["opp"]), **svc.deep(one("id")))
         if path == "/api/style":
             return self.style(role)
         raise KeyError("Rota desconhecida.")
@@ -305,6 +312,10 @@ class App:
             foe = int(b.get("foe") or 0) or None
             res = svc.picks.best(role, foe, ours, theirs, {*ours, *theirs, foe}, anyone=bool(b.get("anyone", True)), limit=max(1, min(30, int(b.get("limit") or 12))))
             return dict(res, role=role)
+        if path == "/api/duels":                     # a sua anotação sobre um campeão
+            return svc.diary.write(int(b["champ"]), b.get("text"))
+        if path == "/api/front":                     # a análise acabou de abrir: a janela aparece, sem tirar o teclado de ninguém
+            return {"ok": bool(self.window and svc.free() and self.window.front())}
         if path == "/api/focus":
             if not b.get("key"):
                 self.cfg.update({"focus": {}})

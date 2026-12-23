@@ -15,6 +15,7 @@ const nf = (v, d = 0) => v == null ? "sem dado" : v.toLocaleString("pt-BR", { mi
 const pct = v => nf(v * 100, 1) + "%";
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 const sign = v => (v > 0 ? "+" : v < 0 ? "−" : "") + nf(Math.abs(v));
+const patchName = v => { const [a, b] = String(v || "").split("."); return b == null ? "" : `${a >= 15 && a < 25 ? +a + 10 : a}.${b}`; };       // o jogo se chama de 17.1 por dentro, e a Riot chama de 27.1
 const games = n => `${nf(n)} ${n === 1 ? "jogo" : "jogos"}`;
 const ago = ts => {
   const h = (Date.now() - ts) / 36e5;
@@ -59,11 +60,12 @@ const seg = (name, opts, cur) => `<div class="seg ${/role/.test(name) ? "icons" 
 // ---------- filtro de elo: um só, vale para builds, picks e tier list ----------
 const ELO_LIST = { "Faixas": ["", "all", "ibsg", "gold_plus", "platinum_plus", "diamond_plus", "master_plus"], "Um elo só": ["iron", "bronze", "silver", "gold", "platinum", "emerald", "diamond"] };
 const bandOf = id => D.elos.find(e => e[0] === (id || "")) || D.elos[0];
-const eloSays = () => { const j = S.jobs.elo; return !S.config.elo || S.elo_on === S.config.elo && !j.error ? "" : j.running ? `baixando${j.total ? `, ${j.done} de ${j.total}` : ""}` : j.error ? "não baixou agora" : ""; };
+const eloSays = () => { const j = S.jobs.elo, e = S.elo_now; return e && (S.elo_on !== e || j.error) && (j.running || j.error) ? j.running ? `baixando${j.total ? `, ${j.done} de ${j.total}` : ""}` : "não baixou agora" : e && !S.config.elo ? "por enquanto, todos" : ""; };
+const eloWhy = () => S.jobs.elo.error || (S.elo_now && !S.config.elo ? "A temporada acabou de começar e quase ninguém chegou em Esmeralda, então os números são de todos os elos até ela encher." : "");
 function eloPick() {
   const now = S.config.elo || "", r = S.rank.find(x => x.queueType === "RANKED_SOLO_5x5")?.tier || "", mine = APEX.includes(r) ? "master_plus" : r.toLowerCase();
   const opt = id => `<option value="${id}" ${id === now ? "selected" : ""}>${esc(bandOf(id)[1])}${id && id === mine ? " (o seu)" : ""}</option>`;
-  return `<label class="field elopick"><span>Elo <em data-elosays>${eloSays()}</em></span><select data-elo aria-label="De que elo vêm os números">${Object.entries(ELO_LIST).map(([t, l]) => `<optgroup label="${t}">${l.map(opt).join("")}</optgroup>`).join("")}</select></label>`;
+  return `<label class="field elopick"><span>Elo <em data-elosays title="${esc(eloWhy())}">${eloSays()}</em></span><select data-elo aria-label="De que elo vêm os números">${Object.entries(ELO_LIST).map(([t, l]) => `<optgroup label="${t}">${l.map(opt).join("")}</optgroup>`).join("")}</select></label>`;
 }
 let eloOpen = 0;                                // a lista está aberta: a seleção de campeões não pode redesenhar por cima dela
 document.addEventListener("pointerdown", e => { if (e.target.closest?.("[data-elo]")) eloOpen = Date.now(); });
@@ -81,11 +83,12 @@ async function refresh() {
   S = await api("/api/state");
   if (born && S.app !== born) return location.reload();       // o app acabou de se atualizar por baixo da janela
   born = S.app; drawNews();
+  if (!D || D.version !== S.version) D = await api("/api/static");
+  lookDone();
   if (S.phase === "ChampSelect" && phase !== "ChampSelect" && phase !== null && !location.hash.startsWith("#agora")) location.hash = "#agora";
   phase = S.phase || "";
-  if (!D || D.version !== S.version) D = await api("/api/static");
   $("#demo").hidden = !S.demo;
-  document.querySelectorAll("[data-elosays]").forEach(x => { x.textContent = eloSays(); x.title = S.jobs.elo.error || ""; });
+  document.querySelectorAll("[data-elosays]").forEach(x => { x.textContent = eloSays(); x.title = eloWhy(); });
   const { sync, meta, reread, elo: byElo } = S.jobs, rank = S.rank.find(r => r.queueType === "RANKED_SOLO_5x5");
   const elo = rank ? `${rankName(rank)}, ${rank.leaguePoints} PDL` : "";
   $("#who").textContent = S.riot_id ? S.riot_id.split("#")[0] : "";
@@ -135,10 +138,10 @@ function hurry() { let n = 0; const go = async () => { try { await refresh(); } 
 const UPDATE_SAY = () => { const u = S.update; return !u.able ? "" : u.state === "procurando" ? "Procurando." : u.state === "baixando" ? `Baixando a ${esc(u.version)}, ${u.pct}%.` : u.state === "pronta" ? `A ${esc(u.version)} está baixada, pronta para entrar.` : u.state === "marcada" ? `A ${esc(u.version)} entra assim que ${WAITING[u.why] || "der"}.` : u.state === "trocando" ? "Atualizando." : u.error ? esc(u.error) : u.at ? `Você está na mais nova. Procurei ${ago(u.at * 1000)}.` : "Procuro sozinho a cada dez minutos."; };
 
 // ---------- escolher ----------
-const TABS = { "": "Para você", melhores: "Melhores picks", tier: "Tier list", conjunto: "Meu conjunto", tabela: "Tabela", aram: "ARAM" };
+const TABS = { "": "Para você", melhores: "Melhores picks", tier: "Tier list", conjunto: "Meu conjunto", tabela: "Tabela", confrontos: "Confrontos", aram: "ARAM" };
 async function viewPick(tabName = "") {
   const head = `<h1>Campeões</h1><div class="tabs">${Object.entries(TABS).map(([k, t]) => `<a href="#escolher${k ? "/" + k : ""}" ${k === tabName ? 'aria-current="page"' : ""}>${t}</a>`).join("")}</div>`;
-  if (tabName) { main.innerHTML = head + '<div id="out"></div>'; return ({ melhores: viewBest, tier: viewTiers, conjunto: viewPool, tabela: viewTable, aram: viewAram }[tabName] || viewTiers)(); }
+  if (tabName) { main.innerHTML = head + '<div id="out"></div>'; return ({ melhores: viewBest, tier: viewTiers, conjunto: viewPool, tabela: viewTable, confrontos: viewDuels, aram: viewAram }[tabName] || viewTiers)(); }
   pick.role ||= S.role;
   const names = Object.entries(D.champs).sort((a, b) => a[1].name.localeCompare(b[1].name, "pt-BR"));
   main.innerHTML = head + `
@@ -269,7 +272,7 @@ function seatsBox(s) {
     const id = s[side][r], me = side === "ours" && r === s.me, at = `${side}.${r}`;
     return `<button class="seat ${me ? "me" : ""}" data-seat="${at}" aria-pressed="${seat === at}" title="${id ? esc(cname(id)) : me ? "Você" : "Vazio"}, ${ROLE[r]}${maybe.has(id) ? ", rota incerta" : ""}">${id ? champ(id, 42) : `<span class="pic" style="--s:42px">${me ? "você" : ""}</span>`}${maybe.has(id) ? "<i>?</i>" : ""}</button>`;
   };
-  return `<section class="seats"><div class="headline"><h2>Quem joga em cada rota</h2><span class="help">${seat ? "Agora clique em outro do mesmo time para trocar os dois." : s.touched ? '<button class="linkish" data-unseat>Voltar ao automático</button>' : "Rota errada? Clique em dois do mesmo time para trocar."}</span></div>
+  return `<section class="seats"><div class="headline"><h2>Quem joga em cada rota</h2><span class="help">${seat ? "Agora clique em outro do mesmo time para trocar os dois." : s.touched ? '<button class="linkish" data-unseat>Voltar ao automático</button>' : `${s.told ? "O LoL confirmou a rota deles." : "Rota errada?"} Clique em dois do mesmo time para trocar.`}</span></div>
     <div class="seatgrid"><span></span>${Object.keys(ROLE).map(r => `<span class="dim">${ROLES_UI[r].split("</svg>")[0]}</svg><small>${ROLE[r]}</small></span>`).join("")}
       <b class="up">Seu time</b>${Object.keys(ROLE).map(r => cell("ours", r)).join("")}<b class="down">Eles</b>${Object.keys(ROLE).map(r => cell("theirs", r)).join("")}</div></section>`;
 }
@@ -290,7 +293,7 @@ async function tickNow() {
     nowKey = key;
     if (Date.now() - eloOpen < 9000) { nowKey = null; nowTimer = setTimeout(tickNow, 700); return; }
     const held = [picker.el, locker.el].some(x => x.contains(document.activeElement)) ? document.activeElement : null;
-    main.innerHTML = (S.demo ? `<div class="bar" style="margin:0 0 18px"><div class="field"><span>Cena do modo demo</span>${seg("scene", SCENES, n.scene)}</div></div>` : "") + (n.hud ? inGame(n) : n.draft ? inDraft(n) : idle(n));
+    main.innerHTML = (S.demo ? `<div class="bar" style="margin:0 0 18px"><div class="field"><span>Cena do modo demo</span>${seg("scene", SCENES, n.scene)}</div></div>` : "") + (n.hud ? inGame(n) : n.draft ? inDraft(n) : idle(n)).replace("</h1>", "</h1>" + (n.hud || n.draft && !n.draft.other ? focusLine(n.focus) : ""));
     const slot = $("#bpslot"), d = n.draft, g = n.game;
     if (slot) picker.show(slot, n.hud ? { champ: g.champ, role: g.role, enemy: g.foe, foes: Object.values(g.theirs || {}), where: "partida", sent: n.sent, ai: n.ai }
       : { champ: d.locked, role: d.role, enemy: d.foe, foes: d.enemies, where: "selecao", spells: d.spells, sent: n.sent, ai: n.ai });
@@ -299,6 +302,7 @@ async function tickNow() {
   }
   nowTimer = setTimeout(tickNow, 1300);
 }
+const focusLine = f => !f ? "" : `<p class="training"><b>Seu treino</b><span>${esc(f.title)}. <span class="dim">${esc(f.line)}</span></span></p>`;
 const SCENES = { ban: "Banimento", picks: "Escolha", travado: "Confirmado", jogo: "Partida", aram: "Seleção de ARAM", aramjogo: "Partida de ARAM" };
 const spellBar = d => d.spells?.every(Boolean) ? `<div class="panel spellbar"><h3>Seus feitiços</h3>${keysBox(d.spells)}</div>` : "";
 const idle = n => `<h1>${{ Matchmaking: "Procurando partida", ReadyCheck: "Partida encontrada", Lobby: "No saguão", GameStart: "Carregando a partida", InProgress: "Partida em andamento", EndOfGame: "Partida encerrada", WaitingForStats: "Partida encerrada", PreEndOfGame: "Partida encerrada" }[n.phase] || "Nada acontecendo agora"}</h1>
@@ -322,13 +326,13 @@ function inDraft(n) {
     <p class="dim" style="margin-top:6px">Você joga ${AT[d.role]}${d.guessed_role ? " (o cliente não informou, então vale a sua rota mais jogada)" : ""}${d.foe ? `. Rival provável: ${esc(cname(d.foe))}.` : ". O rival da sua rota ainda não apareceu."}</p>
     ${d.error ? `<p class="down" style="margin-top:12px">${esc(d.error)}</p>` : ""}${d.turn && !d.locked ? '<div id="lockslot"></div>' : ""}
     <div class="table">${seatsBox(d.seats)}<section class="aside">${faces(d.bans, "Banidos")}${d.spells?.every(Boolean) ? `<div><p class="dim">Seus feitiços</p><div style="margin-top:6px">${keysBox(d.spells)}</div></div>` : ""}</section></div>
-    ${d.locked ? `<p class="said">${n.sent && n.sent.champ === d.locked ? esc(sentText(n.sent)) : S.config.auto_build ? "Enviando a build padrão." : "O envio automático está desligado em Ajustes. Escolha uma e importe."}</p><div id="bpslot" class="panel bpslot"></div><div class="cols"><div class="stack">${planBox(d.plan)}${curveBox(d.plan?.curve)}${notesBox(d.plan?.notes)}</div><div class="stack">${chanceBox(d.chance)}${partsBox(d.chance)}</div></div>`
+    ${d.locked ? `<p class="said">${n.sent && n.sent.champ === d.locked ? esc(sentText(n.sent)) : S.config.auto_build ? "Enviando a build padrão." : "O envio automático está desligado em Ajustes. Escolha uma e importe."}</p><div id="bpslot" class="panel bpslot"></div><div class="cols"><div class="stack">${duelBox(d.duel)}${spareBox(d.spare)}${planBox(d.plan)}${curveBox(d.plan?.curve)}${notesBox(d.plan?.notes)}</div><div class="stack">${chanceBox(d.chance)}${partsBox(d.chance)}</div></div>`
     : `<div class="cols" style="margin-top:16px"><div>${first ? bansBox(d.ban_ideas, "Banimentos que mais ajudam você", '<p class="help">Considera quanto cada um atrapalha os seus campeões e a chance de ele aparecer contra você. Quem o seu time já mostrou fica de fora.</p>') + '<h2 style="margin:22px 0 10px">Seus melhores picks</h2>' : ""}
       <div class="bar whobar">${seg("who", { meus: "Meus campeões", todos: "Qualquer campeão" }, anyPick ? "todos" : "meus")}${eloPick()}</div>
       ${d.busy ? '<p class="dim" style="margin-bottom:12px" role="status">Refazendo a conta com quem está na mesa agora.</p>' : ""}
       ${anyPick ? `<p class="dim" style="margin-bottom:12px">Os mais fortes para esta partida, sem contar se você já joga com eles.</p>` : d.from_pool ? "" : `<p style="margin-bottom:12px">Nenhum dos seus campeões está livre nessa rota, então estes são os mais fortes da rota.</p>`}
       <ol class="picks">${(anyPick ? d.any : d.picks).map(c => pickCard({ ...c, on: d.turn && c.champ === d.hover }, takeBtn(d, c.champ) + `<button class="btn" data-send="${c.champ}" data-role="${d.role}" data-foe="${d.foe || ""}">Enviar build</button>`)).join("")}</ol></div>
-      <div class="stack">${chanceBox(d.chance, "O draft até aqui")}${partsBox(d.chance)}</div></div>`}`;
+      <div class="stack">${duelBox(d.duel)}${chanceBox(d.chance, "O draft até aqui")}${partsBox(d.chance)}</div></div>`}`;
 }
 const TONE = { forte: "up", fraco: "down", info: "dim" };
 function scoutBox(s) {
@@ -358,7 +362,7 @@ function inGame(n) {
   const head = `<h1>${n.hud.rift ? "Partida" : "ARAM"} em andamento, ${clock(t)}</h1><p class="dim" style="margin-top:6px">Os mesmos números dos painéis, para quem usa uma segunda tela.</p>`;
   if (!n.hud.rift) return `${head}<div class="big">${gold}<div class="stack">${next}${mix}</div></div>${m.aram ? `<div style="margin-top:16px">${aramSheet(m.aram)}</div>` : ""}<div style="margin-top:16px">${scoutBox(n.scout)}</div>`;
   return `${head}${m.error ? `<p class="down" style="margin-top:12px">${esc(m.error)}</p>` : ""}${m.seats ? `<div class="table">${seatsBox(m.seats)}</div>` : ""}<div class="big"><div class="stack">${farm || ""}${next}</div>${gold}</div>
-    <div class="cols" style="margin-top:16px"><div class="stack">${m.needs ? answersBox(m.answers, m.needs) : ""}${m.plan ? planBox(m.plan) + curveBox(m.plan.curve) : ""}</div>
+    <div class="cols" style="margin-top:16px"><div class="stack">${duelBox(m.duel)}${spareBox(m.spare)}${m.needs ? answersBox(m.answers, m.needs) : ""}${m.plan ? planBox(m.plan) + curveBox(m.plan.curve) : ""}</div>
       <div class="stack">${objs}${mix}${m.chance ? chanceBox(m.chance, "Como o draft saiu") : ""}${m.plan ? notesBox(m.plan.notes) : ""}</div></div>
     ${m.champ && m.role ? '<div id="bpslot" class="panel bpslot"></div>' : ""}
     <div style="margin-top:16px">${scoutBox(n.scout)}</div>`;
@@ -389,7 +393,7 @@ async function viewHome() {
   const wins = l.filter(g => g.win).length, by = {}, e = v.errors[0], n = v.reviewed;
   l.forEach(g => { const c = by[g.champ] ||= { id: g.champ, n: 0, w: 0, k: [0, 0, 0] }; c.n++; c.w += g.win; g.kda.forEach((x, i) => c.k[i] += x); });
   const pool = Object.values(by).sort((a, b) => b.n - a.n).slice(0, 5), kda = k => nf((k[0] + k[2]) / Math.max(1, k[1]), 1);
-  main.innerHTML = `${S.film?.able && S.film.on && !S.config.film_told ? `<div class="note" id="told"><p>As suas partidas são filmadas, agora com som: só a janela e o som do LoL. Discord, música e microfone ficam de fora, e fica tudo no seu PC. No fim sobram os clipes dos highlights e dos erros, e o resto é apagado.</p><span class="row"><button class="btn main" data-told="1">Combinado</button><button class="btn" data-told="">Não filmar</button></span></div>` : ""}<section class="hero">${champ(pool[0].id, 58)}
+  main.innerHTML = `${S.film?.able && S.film.on && !S.config.film_told ? `<div class="note" id="told"><p>As suas partidas são filmadas, agora com som: só a janela e o som do LoL. Discord, música e microfone ficam de fora, e fica tudo no seu PC. No fim sobram os clipes dos highlights e dos erros, e o resto é apagado.</p><span class="row"><button class="btn main" data-told="1">Combinado</button><button class="btn" data-told="">Não filmar</button></span></div>` : ""}${tiltBox(S.tilt)}<section class="hero">${champ(pool[0].id, 58)}
       <div><h1>${esc((S.riot_id || "").split("#")[0])}</h1><p class="rank">${rank ? `<b>${rankName(rank)}</b>, ${rank.leaguePoints} PDL <span class="dim num">${rank.wins} vitórias e ${rank.losses} derrotas</span>` : '<span class="dim">Sem elo na solo/duo</span>'}</p></div>
       <div class="form"><span class="dim">Últimas partidas, a mais nova à direita</span><div class="streak" role="img" aria-label="${l.slice(0, 10).reverse().map(g => g.win ? "vitória" : "derrota").join(", ")}">${l.slice(0, 10).reverse().map(g => `<i class="${g.win ? "w" : ""}">${g.win ? "V" : "D"}</i>`).join("")}</div></div></section>
     <dl class="stats num"><div><dt>Vitórias em ${l.length} jogos</dt><dd>${nf(wins / l.length * 100)}%</dd></div><div><dt>KDA</dt><dd>${kda([0, 1, 2].map(i => l.reduce((a, g) => a + g.kda[i], 0)))}</dd></div>
@@ -398,7 +402,7 @@ async function viewHome() {
     <div class="cols"><div class="stack"><section class="panel"><div class="headline"><h2>Últimas partidas</h2><a href="#partidas">Ver todas</a></div><div class="games short" style="margin:0">${l.slice(0, 6).map(gameRow).join("")}</div></section>
         <section class="panel"><div class="headline"><h2>Seus campeões</h2><a href="#escolher">Encontrar outro</a></div><ul class="mini">${pool.map(c => `<li>${champ(c.id, 40)}<span><b>${esc(cname(c.id))}</b><small>${games(c.n)}</small></span><span class="num"><b>${nf(c.w / c.n * 100)}%</b><small>${kda(c.k)} de KDA</small></span></li>`).join("")}</ul></section></div>
       <div class="stack">${k.top?.length ? `<section class="panel"><div class="headline"><h2>${k.focus ? "Em treino" : "Treinar primeiro"}</h2><a href="#coach">Abrir o coach</a></div>${k.focus ? `<h3>${esc(k.focus.title)}</h3><p class="dim" style="margin:4px 0 10px">${k.focus.games.length ? `Na meta em ${k.focus.games.filter(g => g[1]).length} de ${k.focus.games.length} partidas desde que você começou.` : "A próxima partida já conta."}</p>` : `<ol class="top3">${k.top.map(t => `<li>${esc(t.title)}</li>`).join("")}</ol>`}</section>` : ""}
-        ${e ? `<section class="panel"><h2>O que mais custa caro</h2><h3>${esc(e.title)}</h3><p class="dim" style="margin:4px 0 10px">Aconteceu em ${e.hits.length} das últimas ${n} partidas.</p>
+        ${e ? `<section class="panel"><h2>O que mais custa caro</h2><h3>${esc(e.title)}</h3><p class="dim" style="margin:4px 0 10px">Aconteceu em ${e.hits.length} das últimas ${n} partidas${e.cost ? `, e custou uns ${nf(e.cost)} de ouro somando todas` : ""}.</p>
           <div class="reel" role="img" aria-label="${e.hits.length} de ${n} partidas">${Array.from({ length: n }, (_, i) => `<i class="${e.hits.includes(n - 1 - i) ? "hit" : ""}"></i>`).join("")}</div><p style="margin-top:12px">${esc(e.drill)}</p></section>` : ""}
         ${top ? `<section class="panel"><div class="headline"><h2>Sua melhor jogada recente</h2><a href="#highlights">Ver todas</a></div><div class="lastbest">${clipBox(boardClip(top))}<div><h3>${esc(top.title)}</h3><p class="dim">${esc(top.text)}</p><small class="dim">${esc(cname(top.champ))}, ${ago(top.ts)}</small></div></div></section>` : ""}</div></div>`;
   wireClips(); eloBox();
@@ -435,8 +439,8 @@ async function viewStyle(sub) {
 // ---------- ajustes ----------
 const AUTO_NAME = { medida: "Sob medida (acompanha o time deles)", ia: "Da IA (até ela responder, vai a sob medida)", popular: "Mais popular", vence: "Maior taxa de vitória", elo: "Mais popular no meu elo", mestre: "Mais popular do Mestre para cima" };
 // os mesmos nomes do menu que aparece no jogo com o Tab apertado
-const PANELS = [["farm", "Farm", "o seu contra a meta"], ["gold", "Ouro", "seu time contra o deles, em itens"], ["lane", "Sua rota", "você contra o rival"], ["plan", "Próximo passo", "habilidade e item"],
-  ["objs", "Objetivos", "dragão, Barão e quem está com o bônus"], ["rows", "Rota por rota", "ouro em itens de cada dupla"], ["dmg", "Dano deles", "físico ou mágico"], ["foes", "Feitiços deles", "tempo de recarga de tabela"]];
+const PANELS = [["farm", "Farm", "o seu contra a meta"], ["gold", "Ouro", "seu time contra o deles, em itens"], ["lane", "Sua rota", "você contra o rival"], ["plan", "Próximo passo", "habilidade e item"], ["kit", "Sua build", "os seis itens e as respostas prontas"],
+  ["objs", "Objetivos", "dragão, Barão e quem está com o bônus"], ["rows", "Rota por rota", "ouro em itens de cada dupla"], ["dmg", "Dano deles", "físico ou mágico"], ["foes", "Feitiços deles", "tempo de recarga de tabela"], ["focus", "Seu treino", "o que você escolheu treinar no Coach"]];
 
 async function viewSettings() {
   const c = S.config, dis = S.demo ? "disabled" : "", aiAuto = c.ai_auto ?? c.ai !== "Claude"; main.onclick = null;
@@ -453,18 +457,19 @@ async function viewSettings() {
       <div class="checks"><label><input type="checkbox" name="auto_build" ${c.auto_build ? "checked" : ""}> Enviar runas e itens quando eu confirmar o campeão</label><label><input type="checkbox" name="send_spells" ${c.send_spells ? "checked" : ""}> Trocar também os feitiços</label></div>
       <label class="field"><span>Qual build é enviada sozinha</span><select name="auto_pick">${Object.entries(AUTO_NAME).map(([k, t]) => `<option value="${k}" ${k === c.auto_pick ? "selected" : ""}>${t}</option>`).join("")}</select></label>
       <p class="help">Vale para quando você confirma o campeão sem escolher uma build. Se você importar outra, ela não é substituída. O Flash fica sempre na tecla que você costuma usar.</p>
-      <div class="checks"><label><input type="checkbox" name="hud_picks" ${c.hud_picks ? "checked" : ""}> Painel de picks durante a seleção</label><label><input type="checkbox" name="hud_builds" ${c.hud_builds ? "checked" : ""}> Painel de builds ao confirmar o campeão</label><label><input type="checkbox" name="scout" ${c.scout ? "checked" : ""}> Raio-X dos jogadores quando a partida abre</label></div>
+      <div class="checks"><label><input type="checkbox" name="hud_picks" ${c.hud_picks ? "checked" : ""}> Painel de picks durante a seleção</label><label><input type="checkbox" name="hud_builds" ${c.hud_builds ? "checked" : ""}> Painel de builds ao confirmar o campeão</label><label><input type="checkbox" name="scout" ${c.scout ? "checked" : ""}> Raio-X dos jogadores quando a partida abre</label><label><input type="checkbox" name="open_review" ${c.open_review ? "checked" : ""}> Abrir a análise sozinha quando a partida acabar</label></div>
       <label class="field"><span>Meta de farm por minuto (com 0, vale o seu ritmo normal ou o dos rivais, o que for maior)</span><input name="farm_goal" inputmode="decimal" value="${String(c.farm_goal).replace(".", ",")}"></label></fieldset>
     <fieldset><legend>Painéis da partida</legend>
       <p class="help">Na partida, segure Tab para soltar os painéis: arraste para mover e clique no × para tirar. O botão Painéis, no alto da tela, abre a lista para colocar de volta, e também sai do lugar. Farm e ouro sabem aparecer sozinhos: 5 de farm acima ou abaixo da meta, mil de ouro entre os times ou 500 contra o seu rival.</p>
       <label class="field"><span>Transparência do fundo<small>o texto continua firme. Para ver o efeito na hora, clique em Escolher onde ficam e mexa aqui</small></span><span class="slide"><input type="range" name="hud_glass" min="0" max="90" step="2" value="${c.hud_glass}"><output class="num">${c.hud_glass}%</output></span></label>
+      <label class="field"><span>Tamanho<small>de 70% a 150%, letras e ícones juntos. Vale também para os painéis da seleção</small></span><span class="slide"><input type="range" name="hud_size" min="70" max="150" step="5" value="${c.hud_size}"><output class="num">${c.hud_size}%</output></span></label>
       <div class="when">${PANELS.map(([k, l, more]) => `<label class="field"><span>${l}<small>${more}</small></span><select name="hud_${k}">${[...(k === "farm" || k === "gold" ? [["auto", "Só quando sai do normal"]] : []), ["sempre", "Sempre na tela"], ["tab", "Só com Tab apertado"], ["nao", "Desligado"]].map(([v, t]) => `<option value="${v}" ${v === c["hud_" + k] ? "selected" : ""}>${t}</option>`).join("")}</select></label>`).join("")}</div></fieldset>
     <fieldset ${dis}><legend>Clipes</legend>
       <div class="checks"><label><input type="checkbox" name="film" ${c.film ? "checked" : ""}> Filmar as minhas partidas e cortar os clipes sozinho</label></div>
       <p class="help">Grava só a janela do LoL, com a placa de vídeo. O microfone nunca é gravado. Quando a partida acaba, sobram os highlights e os seus erros, e o resto é apagado. Fica tudo no seu PC. Vale para as filas marcadas em Suas partidas. Se o jogo perder quadros, use a qualidade leve ou desligue.</p>
       <div class="when"><label class="field"><span>Qualidade</span><select name="film_quality">${[["leve", "Leve: 720p, 30 quadros"], ["boa", "Boa: 1080p, 30 quadros"], ["alta", "Alta: 1080p, 60 quadros"]].map(([k, t]) => `<option value="${k}" ${k === c.film_quality ? "selected" : ""}>${t}</option>`).join("")}</select></label>
         <label class="field"><span>Som</span><select name="film_sound">${[["jogo", "Só o do jogo"], ["tudo", "Tudo que toca no PC, com Discord e música"], ["nao", "Sem som"]].map(([k, t]) => `<option value="${k}" ${k === c.film_sound ? "selected" : ""}>${t}</option>`).join("")}</select></label>
-        <label class="field"><span>Espaço máximo, em GB</span><input type="number" name="film_space" min="1" max="500" value="${c.film_space}"></label></div>
+        <label class="field"><span>Espaço máximo por conta, em GB</span><input type="number" name="film_space" min="1" max="500" value="${c.film_space}"></label></div>
       <p class="help">Passou do espaço, saem primeiro os lances e os erros mais antigos, e depois os highlights mais fracos.</p></fieldset>
     <fieldset ${dis}><legend>Meta</legend>
       <label class="field"><span>Atualizar a cada quantas horas</span><input type="number" name="meta_hours" min="1" max="168" value="${c.meta_hours}"></label></fieldset>
@@ -475,7 +480,7 @@ async function viewSettings() {
       <p class="help">A do Gemini é gratuita em <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>. No plano gratuito, o Google pode usar o que recebe para melhorar os produtos dele. Daqui saem só campeões, itens e números, nada da sua conta. Com as duas chaves, quem responde é o Claude, e como ele é cobrado por uso, só entra sozinho se você marcar a opção acima.</p></fieldset>
     <div class="stay"><button class="btn main">Salvar ajustes</button></div></form>
     <div class="side-col">
-      <section><h2>Situação</h2><p style="margin:10px 0">Cliente do LoL: <b>${S.demo ? "de mentira" : S.client_open ? "conectado" : "fechado"}</b><br>${S.riot_id ? `Conta: <b>${esc(S.riot_id)}</b><br>` : ""}Partidas guardadas: <b>${S.mine}</b><br>Versão: <b>${esc(S.app)}</b>${S.meta_at ? `<br>Meta atualizado: ${ago(S.meta_at * 1000)}` : ""}</p>
+      <section><h2>Situação</h2><p style="margin:10px 0">Cliente do LoL: <b>${S.demo ? "de mentira" : S.client_open ? "conectado" : "fechado"}</b><br>${S.riot_id ? `Conta: <b>${esc(S.riot_id)}</b><br>` : ""}Partidas guardadas: <b>${S.mine}</b><br>${S.away?.length ? `Outras contas guardadas: ${S.away.map(([who, n]) => `<b>${esc(who)}</b> (${nf(n)} ${n === 1 ? "partida" : "partidas"})`).join(", ")}<br>` : ""}Versão: <b>${esc(S.app)}</b>${S.meta_at ? `<br>Meta atualizado: ${ago(S.meta_at * 1000)}` : ""}</p>
         ${[S.jobs.sync, S.jobs.meta].filter(j => j.error).map(j => `<p class="down" style="margin-bottom:10px">${esc(j.error)}</p>`).join("")}
         <div class="row"><button class="btn" id="sync" ${dis}>Buscar minhas partidas</button><button class="btn" id="meta" ${dis}>Atualizar o meta</button></div></section>
       ${S.update.able ? `<section><h2>Atualização</h2><p id="upsay" style="margin:8px 0 10px">${UPDATE_SAY()}</p>
@@ -497,12 +502,14 @@ async function viewSettings() {
     if (!S.demo) b.queues = f.getAll("queues");
     delete b.ai_auto;
     if (!S.demo && f.has("ai_auto") !== aiAuto) b.ai_auto = f.has("ai_auto");       // sem mexer, segue o padrão de cada IA
-    for (const k of ["auto_build", "send_spells", "hud_picks", "hud_builds", "scout"]) b[k] = f.has(k);
+    for (const k of ["auto_build", "send_spells", "hud_picks", "hud_builds", "scout", "open_review"]) b[k] = f.has(k);
     if (!S.demo) b.film = f.has("film");
     try { await api("/api/settings", b); toast("Ajustes salvos."); await refresh(); viewSettings(); } catch (x) { toast(x.message); }
   };
-  const glass = $("[name=hud_glass]"); let late;
-  glass.oninput = () => { glass.nextElementSibling.textContent = glass.value + "%"; clearTimeout(late); late = setTimeout(() => api("/api/settings", { hud_glass: +glass.value }).then(() => S.config.hud_glass = +glass.value).catch(x => toast(x.message)), 250); };
+  for (const k of ["hud_glass", "hud_size"]) {            // os dois valem na hora, para você ver o efeito nos painéis enquanto arrasta
+    const box = $(`[name=${k}]`); let late;
+    box.oninput = () => { box.nextElementSibling.textContent = box.value + "%"; clearTimeout(late); late = setTimeout(() => api("/api/settings", { [k]: +box.value }).then(() => S.config[k] = +box.value).catch(x => toast(x.message)), 250); };
+  }
   const go = (id, p) => $(id).onclick = async () => { try { const r = await api(p, {}); toast(r.started ? "Começou. O andamento aparece no canto inferior." : "Isso já está em andamento."); refresh(); } catch (x) { toast(x.message); } };
   go("#sync", "/api/sync"); go("#meta", "/api/meta");
   for (const x of document.querySelectorAll("[data-forget]")) x.onclick = async () => { try { await api("/api/settings", { [x.dataset.forget]: null }); toast("Chave apagada."); await refresh(); viewSettings(); } catch (e) { toast(e.message); } };

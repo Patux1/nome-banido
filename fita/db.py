@@ -23,8 +23,14 @@ CREATE TABLE IF NOT EXISTS clips(
   id INTEGER PRIMARY KEY, match_id TEXT, a REAL, b REAL, file TEXT, title TEXT, made INTEGER, kind TEXT, cuts TEXT, score REAL);
 CREATE TABLE IF NOT EXISTS elo(
   who TEXT, queue TEXT, ts INTEGER, src TEXT, tier TEXT, div TEXT, lp INTEGER, wins INTEGER, losses INTEGER, PRIMARY KEY(who, queue, ts));
+CREATE TABLE IF NOT EXISTS notes(champ INTEGER PRIMARY KEY, text TEXT, at INTEGER);
+CREATE TABLE IF NOT EXISTS guesses(
+  at INTEGER PRIMARY KEY, champ INTEGER, role TEXT, foe INTEGER, p REAL, margin REAL, match_id TEXT, win INTEGER, who TEXT);
 """
-LATER = {"clips": {"kind": "TEXT", "cuts": "TEXT", "score": "REAL"}}         # colunas que chegaram depois da tabela
+LATER = {"clips": {"kind": "TEXT", "cuts": "TEXT", "score": "REAL", "who": "TEXT"}}         # colunas que chegaram depois da tabela
+# o que é da conta que está jogando. Quando outra entra, isto vai para uma tabela away_ do mesmo formato, com a dona anotada, e volta quando ela voltar
+HERS = ("mine", "parts", "live")
+KEPT = ("riot_id", "rank", "mastery", "skipped", "rows_version", "report_stamp")
 
 
 def pack(obj):
@@ -47,6 +53,11 @@ class DB:
                 for name, kind in cols.items():
                     if name not in have:
                         self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")
+            for t in HERS:
+                self.conn.execute(f"CREATE TABLE IF NOT EXISTS away_{t} AS SELECT '' AS owner, * FROM {t} WHERE 0")
+                self.conn.execute(f"CREATE INDEX IF NOT EXISTS ix_away_{t} ON away_{t}(owner)")
+                for c in set(self.cols(t)) - set(self.cols(f"away_{t}")):          # a tabela ganhou coluna em versão nova: a das contas guardadas ganha também
+                    self.conn.execute(f"ALTER TABLE away_{t} ADD COLUMN {c}")
             self.conn.commit()
 
     @property
@@ -78,6 +89,51 @@ class DB:
             cur = self.conn.execute(sql, args)
             self.conn.commit()
             return cur
+
+    # --- troca de conta -------------------------------------------------------------
+    def cols(self, table):
+        return [r["name"] for r in self.conn.execute(f"PRAGMA table_info({table})")]
+
+    def change(self, old, new, riot_id=None, more=None):
+        """Sai uma conta e entra outra, de uma vez só: ou troca tudo, ou não troca nada. `more` é o que mais guardar da que sai.
+        Devolve o que estava guardado da que entra. Se ela já jogou com o app aberto antes de a gente perceber a troca, essa partida fica com ela."""
+        marks, pick = ",".join("?" * len(KEPT)), {"mine": ("1", ()), "parts": ("source='mine'", ()), "live": ("riot_id IS NOT ?", (riot_id,))}
+        with self.write:
+            c = self.conn
+            try:
+                c.execute("BEGIN IMMEDIATE")
+                if old:
+                    for t, (which, args) in pick.items():
+                        l = ",".join(self.cols(t))
+                        c.execute(f"DELETE FROM away_{t} WHERE owner=?", (old,))
+                        c.execute(f"INSERT INTO away_{t}(owner,{l}) SELECT ?,{l} FROM {t} WHERE {which}", (old, *args))
+                    kv = {r["k"]: json.loads(r["v"]) for r in c.execute(f"SELECT k,v FROM kv WHERE k IN ({marks})", KEPT)}
+                    c.execute("INSERT OR REPLACE INTO kv VALUES(?,?)", ("away:" + old, json.dumps(dict(kv, more=more), ensure_ascii=False)))
+                c.execute("DELETE FROM mine")
+                c.execute("DELETE FROM parts")
+                c.execute(f"DELETE FROM live WHERE {pick['live'][0]}", pick["live"][1])
+                c.execute(f"DELETE FROM kv WHERE k IN ({marks})", KEPT)
+                for t in HERS:
+                    l = ",".join(self.cols(t))
+                    c.execute(f"INSERT OR IGNORE INTO {t}({l}) SELECT {l} FROM away_{t} WHERE owner=?", (new,))
+                    c.execute(f"DELETE FROM away_{t} WHERE owner=?", (new,))
+                row = c.execute("SELECT v FROM kv WHERE k=?", ("away:" + new,)).fetchone()
+                back = json.loads(row["v"]) if row else {}
+                for k in KEPT:
+                    if back.get(k) is not None:
+                        c.execute("INSERT OR REPLACE INTO kv VALUES(?,?)", (k, json.dumps(back[k], ensure_ascii=False)))
+                c.execute("DELETE FROM kv WHERE k=?", ("away:" + new,))
+                c.execute("INSERT OR REPLACE INTO kv VALUES('owner',?)", (json.dumps(new),))
+                c.commit()
+                return back
+            except Exception:
+                c.rollback()
+                raise
+
+    def away(self):
+        """As outras contas guardadas: [(Riot ID, quantas partidas)]."""
+        n = {r["owner"]: r["n"] for r in self.all("SELECT owner, COUNT(*) n FROM away_mine GROUP BY owner")}
+        return [(json.loads(r["v"]).get("riot_id") or "Conta sem nome", n.get(r["k"][5:], 0)) for r in self.all("SELECT k,v FROM kv WHERE k LIKE 'away:%' ORDER BY k")]
 
     def get(self, key, default=None):
         row = self.one("SELECT v FROM kv WHERE k=?", key)

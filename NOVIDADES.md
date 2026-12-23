@@ -2,6 +2,22 @@
 
 O que está aqui aparece no aviso de versão nova, dentro do app. Uma linha por item, na linguagem de quem joga.
 
+## 1.1.2
+
+- Cada erro da análise agora vale o ouro que custou, com o preço na tela.
+- A análise abre sozinha no fim da partida. Na fila ou na seleção, ela só avisa.
+- Painel novo com a build inteira e respostas prontas, como "Se Zed ficar forte: Zhonya".
+- Caderno de confrontos em Campeões: o seu histórico contra cada rival e as suas anotações, que voltam na próxima seleção.
+- O Coach confere se a previsão do draft acerta, e o que você está treinando aparece na seleção e no jogo.
+- Aviso de pausa depois de três derrotas seguidas, e painéis de 70% a 150% do tamanho.
+
+## 1.1.1
+
+- Trocou de conta? O histórico, os clipes e o treino de cada uma ficam guardados e voltam quando ela volta.
+- Pronto para o 27.1: Terminus e os outros itens refeitos com os valores de cada patch, e as runas Cleptomancia e Titanato.
+- A partir do 27.1, o app lê a rota dos inimigos no fim da seleção e refaz a build na hora.
+- O gráfico de elo só usa o que a Riot mostra, sem estimativa, e separa uma temporada da outra.
+
 ## 1.1.0
 
 - Dá para escolher e confirmar o campeão pelo app, na tela Ao vivo.

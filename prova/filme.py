@@ -8,7 +8,7 @@ import test_fita as base
 from fita import demo,film,sound
 from fita.config import Config
 from fita.service import Service
-print('Windows',sys.getwindowsversion(),flush=True); db,st=base.fresh('prova'); s=Service(Config(),db,demo.FakeClient(),demo.fake_opgg,demo.static); f=s.film; f.home=Path(os.environ['TEMP'])/'gravando'
+print('Windows',sys.getwindowsversion(),flush=True); db,st=base.fresh('prova'); s=Service(Config(),db,demo.FakeClient(),demo.fake_opgg,demo.static); f=s.film; f.home=Path(os.environ['TEMP'])/('gravando-'+sys.argv[1])
 s.cfg.values.update(film=True,film_sound=sys.argv[1]); print('janela do jogo:',film.window(),'dono:',sound.owner((film.window() or [0])[0]),flush=True)
 assert s.run_now('sync') is None; row=s.db.one("SELECT match_id, champ, ts, duration FROM mine ORDER BY ts DESC LIMIT 1"); key=next(k for k,v in s.st.by_id.items() if v==row['champ'])
 with mock.patch.object(film,'SHORT',2):

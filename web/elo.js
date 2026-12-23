@@ -1,5 +1,5 @@
 "use strict";
-// A trajetória do elo. Cada partida é um passo; linha cheia é o elo que o LoL mostrou, tracejada é conta feita pelas vitórias e derrotas.
+// A trajetória do elo. Cada ponto é um elo que a Riot mostrou. Entre dois pontos não há conta nenhuma, só a linha que liga os dois.
 const ELO = { data: null, tab: "", queue: "RANKED_SOLO_5x5", past: null };
 const RUNGS = ["IRON", "BRONZE", "SILVER", "GOLD", "PLATINUM", "EMERALD", "DIAMOND"], STEPS = ["IV", "III", "II", "I"];
 const rankText = (p, lp = true) => `${TIER[p.tier]}${p.div ? " " + p.div : ""}${lp ? `, ${p.lp} PDL` : ""}`;
@@ -21,13 +21,15 @@ function eloDraw() {
   const box = $("#elo"), d = ELO.data, past = ELO.past?.list || [], tab = ELO.tab || (d.points.length > 3 || !past.length ? "games" : "past");
   box.innerHTML = `<div class="headline"><h2>Trajetória de elo</h2>${past.length ? `<div class="seg" role="group" aria-label="Período">${[["games", "Partidas"], ["past", "Temporadas"]].map(([k, t]) => `<button data-tab="${k}" aria-pressed="${k === tab}">${t}</button>`).join("")}</div>` : ""}${d.queues.length > 1 && tab === "games" ? `<div class="seg" role="group" aria-label="Fila">${d.queues.map(q => `<button data-queue="${q}" aria-pressed="${q === ELO.queue}">${q === "RANKED_FLEX_SR" ? "Flex" : "Solo/duo"}</button>`).join("")}</div>` : ""}</div>
     ${tab === "past" ? pastSay(past) : eloSay(d)}<div class="eloplot"></div>
-    ${tab === "past" ? '<p class="help keys"><span class="k dot">Como a temporada terminou</span><span class="k hollow">O ponto mais alto dela</span></p>' : `<p class="help keys"><span class="k dot">Elo mostrado pelo LoL</span>${d.points.some(p => !p.real) ? '<span class="k dash">Estimativa pelas vitórias e derrotas</span>' : ""}<span class="k win">Vitória</span><span class="k loss">Derrota</span></p>${ELO.past?.link ? `<p class="help">As temporadas passadas vêm do OP.GG, e ele ainda não conhece a sua conta. <a href="${esc(ELO.past.link)}" target="_blank" rel="noreferrer">Abra o seu perfil lá</a> uma vez, e elas aparecem aqui.</p>` : ""}`}`;
+    ${tab === "past" ? '<p class="help keys"><span class="k dot">Como a temporada terminou</span><span class="k hollow">O ponto mais alto dela</span></p>' : `<p class="help keys"><span class="k dot">Elo mostrado pela Riot</span><span class="k win">Vitória</span><span class="k loss">Derrota</span></p>${ELO.past?.link ? `<p class="help">As temporadas passadas vêm do OP.GG, e ele ainda não conhece a sua conta. <a href="${esc(ELO.past.link)}" target="_blank" rel="noreferrer">Abra o seu perfil lá</a> uma vez, e elas aparecem aqui.</p>` : ""}`}`;
   box.onclick = e => { const b = e.target.closest("[data-tab],[data-queue]"); if (!b) return; if (b.dataset.tab) { ELO.tab = b.dataset.tab; eloDraw(); } else { ELO.queue = b.dataset.queue; eloBox(); } };
   (tab === "past" ? pastPlot : eloPlot)($(".eloplot", box), tab === "past" ? past : d.points);
 }
+const tally = (w, l) => [w && `${nf(w)} ${w > 1 ? "vitórias" : "vitória"}`, l && `${nf(l)} ${l > 1 ? "derrotas" : "derrota"}`].filter(Boolean).join(" e "), seasonOf = p => new Date(p.ts * 1000).getFullYear();
 function eloSay(d) {
-  const p = d.points, a = p[0], b = p.at(-1), n = p.filter(x => x.match).length, up = b.v - a.v, peak = ELO.past?.peak;
-  const move = n < 2 ? "A linha cresce a cada ranqueada que você jogar com o app aberto." : Math.abs(up) < 5 ? `Em ${games(n)}, você ficou no mesmo lugar: ${rankText(b)}.` : `Em ${games(n)}, você ${up > 0 ? "subiu" : "caiu"} ${a.real && b.real ? "" : "cerca de "}${nf(Math.abs(up))} PDL${rankText(a, false) === rankText(b, false) ? ` e está em ${rankText(b)}` : `, de ${rankText(a, a.real)} para ${rankText(b)}`}.`;
+  // a conta é só da temporada de agora: na virada todo mundo volta lá para baixo, e isso não é queda
+  const k = Math.max(0, d.points.findLastIndex(p => p.new)), p = d.points.slice(k), a = p[0], b = p.at(-1), n = p.slice(1).reduce((t, x) => t + x.won + x.lost, 0), up = b.v - a.v, peak = ELO.past?.peak;
+  const move = !n ? "A linha cresce a cada ranqueada que você jogar com o app aberto." : `${k ? `Na temporada de ${seasonOf(a)}, em` : "Em"} ${games(n)}, você ` + (Math.abs(up) < 5 ? `ficou no mesmo lugar: ${rankText(b)}.` : `${up > 0 ? "subiu" : "caiu"} ${nf(Math.abs(up))} PDL${rankText(a, false) === rankText(b, false) ? ` e está em ${rankText(b)}` : `, de ${rankText(a)} para ${rankText(b)}`}.`);
   return `<p>${move}${peak && ELO.queue === "RANKED_SOLO_5x5" ? ` O seu pico nesta temporada foi ${rankText(peak)}, em ${fullDay(peak.ts)}` + (peak.v <= b.v ? ", e você já passou dele." : ".") : ""}</p>`;
 }
 function pastSay(l) {
@@ -45,18 +47,20 @@ function eloScale(box, vals, H, foot, side) {
 }
 function eloPlot(box, pts) {
   const H = 300, s = eloScale(box, pts.map(p => p.v), H, 66, 84), n = pts.length, gap = (s.R - s.L) / Math.max(1, n - 1), x = i => n < 2 ? (s.L + s.R) / 2 : s.L + i * gap, rail = H - 38, bar = Math.max(2, Math.min(8, gap - 2)), r = Math.max(2, Math.min(4.5, gap / 4));
-  const seg = (i, real) => `M${x(i - 1).toFixed(1)} ${s.y(pts[i - 1].v).toFixed(1)}L${x(i).toFixed(1)} ${s.y(pts[i].v).toFixed(1)}`;
-  let solid = "", dash = "", dates = "", free = -99, day = "";
-  for (let i = 1; i < n; i++) if (!pts[i].cut) pts[i - 1].real && pts[i].real ? solid += seg(i) : dash += seg(i);
+  const turn = pts.map((p, i) => p.new && i ? x(i) - gap / 2 : 0).filter(Boolean);
+  let line = "", dates = "", free = -99, day = "";
+  for (let i = 1; i < n; i++) if (!pts[i].new) line += `M${x(i - 1).toFixed(1)} ${s.y(pts[i - 1].v).toFixed(1)}L${x(i).toFixed(1)} ${s.y(pts[i].v).toFixed(1)}`;
   pts.forEach((p, i) => { const d = shortDay(p.ts); if (d === day) return; day = d; if (x(i) - free < 62 || x(i) > s.R + 40) return; free = x(i); dates += `<text x="${x(i).toFixed(1)}" y="${H - 3}" text-anchor="middle">${d}</text>`; });
   const last = pts.at(-1), ly = Math.max(s.top + 10, Math.min(s.bot - 18, s.y(last.v)));
   box.innerHTML = `<svg viewBox="0 0 ${s.W} ${H}" height="${H}" tabindex="0" role="img" aria-label="Elo depois de cada partida. ${esc(rankText(pts[0]))} no começo, ${esc(rankText(last))} agora.">${s.grid}
-    <path d="${dash}" fill="none" stroke="var(--gold)" stroke-opacity=".75" stroke-width="1.5" stroke-dasharray="3 4"/><path d="${solid}" fill="none" stroke="var(--gold)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-    ${pts.map((p, i) => p.real && gap > 5 ? `<circle cx="${x(i).toFixed(1)}" cy="${s.y(p.v).toFixed(1)}" r="${r}" fill="var(--gold)" stroke="var(--panel)" stroke-width="1.5"/>` : "").join("")}
-    <circle cx="${x(n - 1).toFixed(1)}" cy="${s.y(last.v).toFixed(1)}" r="6" ${last.real ? 'fill="var(--gold)" stroke="var(--panel)" stroke-width="2"' : 'fill="var(--panel)" stroke="var(--gold)" stroke-width="1.5"'}/><text class="now" x="${(x(n - 1) + 15).toFixed(1)}" y="${ly.toFixed(1)}">${esc(rankText(last, false))}</text><text x="${(x(n - 1) + 15).toFixed(1)}" y="${(ly + 18).toFixed(1)}">${last.real ? "" : "cerca de "}${last.lp}${last.real ? " PDL" : ""}</text>
-    <line x1="${s.L - 10}" x2="${s.R + 6}" y1="${rail}" y2="${rail}" stroke="var(--line)"/>${pts.map((p, i) => p.win == null ? "" : `<rect x="${(x(i) - bar / 2).toFixed(1)}" y="${p.win ? rail - 10 : rail + 1}" width="${bar.toFixed(1)}" height="9" fill="var(--${p.win ? "up" : "down"})"/>`).join("")}
+    ${turn.map(k => `<line x1="${k.toFixed(1)}" x2="${k.toFixed(1)}" y1="${s.top}" y2="${rail + 10}" stroke="var(--ink)" stroke-opacity=".35"/>`).join("")}${pts.map((p, i) => p.new && i ? `<text x="${(x(i) - gap / 2 + (x(i) > s.W * .6 ? -8 : 8)).toFixed(1)}" y="${s.top + 10}" text-anchor="${x(i) > s.W * .6 ? "end" : "start"}">Temporada de ${seasonOf(p)}</text>` : "").join("")}<path d="${line}" fill="none" stroke="var(--gold)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    ${pts.map((p, i) => gap > 5 ? `<circle cx="${x(i).toFixed(1)}" cy="${s.y(p.v).toFixed(1)}" r="${r}" fill="var(--gold)" stroke="var(--panel)" stroke-width="1.5"/>` : "").join("")}
+    <circle cx="${x(n - 1).toFixed(1)}" cy="${s.y(last.v).toFixed(1)}" r="6" fill="var(--gold)" stroke="var(--panel)" stroke-width="2"/><text class="now" x="${(x(n - 1) + 15).toFixed(1)}" y="${ly.toFixed(1)}">${esc(rankText(last, false))}</text><text x="${(x(n - 1) + 15).toFixed(1)}" y="${(ly + 18).toFixed(1)}">${last.lp} PDL</text>
+    <line x1="${s.L - 10}" x2="${s.R + 6}" y1="${rail}" y2="${rail}" stroke="var(--line)"/>${pts.map((p, i) => (i ? [[p.won, rail - 10, "up"], [p.lost, rail + 1, "down"]] : [[p.win === 1, rail - 10, "up"], [p.win === 0, rail + 1, "down"]]).map(([k, y, c]) => k ? `<rect x="${(x(i) - bar / 2).toFixed(1)}" y="${y}" width="${bar.toFixed(1)}" height="9" fill="var(--${c})"/>` : "").join("")).join("")}
     ${dates}<g class="cross" hidden><line y1="${s.top}" y2="${rail + 10}" stroke="var(--ink)" stroke-opacity=".5"/><circle r="6" fill="none" stroke="var(--ink)" stroke-width="1.5"/></g></svg><div class="eltip" hidden></div>`;
-  eloHover(box, pts, x, s, p => p.match ? `<b>${p.win ? "Vitória" : "Derrota"} de ${esc(cname(p.champ))}</b>${p.gain ? ` <span class="${p.gain > 0 ? "up" : "down"}">${sign(p.gain)} PDL</span>` : ""}<br>${p.real ? esc(rankText(p)) : `Cerca de ${esc(rankText(p))}`}<br><small>${shortDay(p.ts)}${p.real ? "" : ", estimativa"}</small>` : `<b>${esc(rankText(p))}</b><br><small>${shortDay(p.ts)}, anotado sem partida</small>`,
+  const move = p => p.delta ? ` <span class="${p.delta > 0 ? "up" : "down"}">${sign(p.delta)} PDL</span>` : "";
+  const what = p => p.new ? `<b>Começo da temporada de ${seasonOf(p)}</b><br>` : p.match ? `<b>${p.win ? "Vitória" : "Derrota"} de ${esc(cname(p.champ))}</b>${move(p)}<br>` : p !== pts[0] && p.won + p.lost ? `<b>${tally(p.won, p.lost)}</b>${move(p)}<br>` : "";
+  eloHover(box, pts, x, s, p => `${what(p)}${esc(rankText(p))}<br><small>${shortDay(p.ts)}</small>`,
     p => { if (p.match) location.hash = "#partida/" + p.match; });
 }
 function pastPlot(box, past) {

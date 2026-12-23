@@ -28,12 +28,13 @@ WIN = sys.platform == "win32"
 GAME = "League of Legends (TM) Client"
 QUALITY = {"leve": (720, 30, 3.5), "boa": (1080, 30, 7), "alta": (1080, 60, 11)}         # altura, quadros por segundo e milhões de bits por segundo
 LOW = 0x4000 if WIN else 0                              # prioridade abaixo do normal: o jogo passa na frente
-MINE = "kind IN ('high','erro','lance')"               # os clipes que saem sozinhos da gravação
+MINE = "kind IN ('high','erro','lance') AND (who IS NULL OR who=?)"      # os clipes que saem sozinhos da gravação, da conta que está aberta
 LONG = 5400                                             # nenhum pedaço passa de uma hora e meia, nem que tudo dê errado
 MARGIN, SHORT = 1.5, 300                               # folga em volta do lance, partida curta demais para guardar
 MOST, TALK = 3, 90                                      # por erro: quantos momentos, e quantos segundos somados
 ROOM = 4 << 30                                          # espaço livre no disco para começar a gravar
 OLD = 6 * 3600                                          # gravação que não casou com partida nenhuma até aqui é de fila que o app não analisa
+AWAY = 7 * 86400                                        # a de outra conta espera a dona voltar por uma semana. Depois disso, o espaço vale mais
 
 
 def engine():
@@ -294,20 +295,20 @@ class Film:
         if not (self.cfg["film"] and self.able) or g["gameData"].get("gameMode") != "CLASSIC":
             return
         try:
-            self._feed(x["s"]["t"], champ_key(x["me"]), time.time())
+            self._feed(x["s"]["t"], champ_key(x["me"]), time.time(), x.get("riot_id"))
         except Exception:                               # filmar é um extra: se der errado, os painéis e a análise seguem
             traceback.print_exc()
 
-    def _feed(self, t, champ, wall):
+    def _feed(self, t, champ, wall, who=None):
         with self.lock:
             r = self.now
-            if r and (r["champ"] != champ or r["marks"] and t < r["marks"][-1][1] - 5):          # outro campeão, ou o relógio voltou: é outra partida
+            if r and (r["champ"] != champ or r.get("who") != who or r["marks"] and t < r["marks"][-1][1] - 5):          # outro campeão, ou o relógio voltou: é outra partida
                 self.end()
             if not self.now:
                 if self.gave and self.gave[0] == champ and t >= self.gave[1]:
                     self.gave = champ, t                # desisti desta partida, e ela ainda é a mesma
                     return
-                self.begin(int(wall - t), champ, t)
+                self.begin(int(wall - t), champ, t, who)
             if self.now:
                 if not self.now["marks"] or t > self.now["marks"][-1][1]:
                     self.now["marks"].append([round(wall, 2), t])
@@ -325,7 +326,7 @@ class Film:
             return True
         return q is None or q in self.cfg["queues"]
 
-    def begin(self, started, champ, t=0):
+    def begin(self, started, champ, t=0, who=None):
         self.why, self.gave = "", None
         self.home.mkdir(parents=True, exist_ok=True)
         if shutil.disk_usage(self.home).free < ROOM:
@@ -333,7 +334,7 @@ class Film:
             return
         # o app fechou e abriu no meio da partida? Continua a mesma gravação, em mais um pedaço
         same = next((r for r in self.reels() if r["champ"] == champ and abs(r["started"] - started) < 120 and r["marks"] and r["marks"][-1][1] <= t), None)
-        self.now, self.seen, self.falls = same or {"started": started, "champ": champ, "parts": [], "marks": []}, time.time(), 0
+        self.now, self.seen, self.falls = same or {"started": started, "champ": champ, "who": who, "parts": [], "marks": []}, time.time(), 0
         self.worker = threading.Thread(target=self.follow, args=(self.now,), daemon=True)
         self.worker.start()
         self.ear = None
@@ -502,6 +503,11 @@ class Film:
                 out.append(r)
         return out
 
+    def ours(self, reel):
+        """A gravação é da conta que está aberta? Quem diz é o próprio jogo, pelo Riot ID de quem estava jogando."""
+        me = self.svc.db.get("riot_id")
+        return not reel.get("who") or not me or reel["who"].lower() == me.lower()
+
     def harvest(self):
         """Casa cada gravação com a partida dela e corta os clipes. Chamado sempre que o histórico é lido."""
         if self.cutting or not engine():
@@ -522,6 +528,10 @@ class Film:
             try:
                 for r in todo:
                     if self.now and self.now["started"] == r["started"]:          # o app reabriu no meio dela, e a câmera voltou
+                        continue
+                    if not self.ours(r):                 # você trocou de conta antes de os clipes saírem: ela espera a dona voltar
+                        if not r["parts"] or time.time() - r["started"] > AWAY:
+                            self.drop(r)
                         continue
                     row = self.svc.db.one("SELECT match_id, champ, ts FROM mine WHERE champ=? AND ABS(ts/1000-?)<300 ORDER BY ABS(ts/1000-?) LIMIT 1", self.svc.st.by_id.get(r["champ"]), r["started"], r["started"])
                     if row and r["parts"]:
@@ -614,7 +624,7 @@ class Film:
                 continue
             if self.dub(tapes, dest, spans):
                 self.heard = tapes[-1][3]
-            self.svc.db.run("INSERT INTO clips(match_id,a,b,file,title,made,kind,cuts,score) VALUES(?,?,?,?,?,?,?,?,?)", row["match_id"], cuts[0][0], cuts[-1][1], str(dest), w["title"], int(time.time()), w["kind"], json.dumps(cuts), w["score"])
+            self.svc.db.run("INSERT INTO clips(match_id,a,b,file,title,made,kind,cuts,score,who) VALUES(?,?,?,?,?,?,?,?,?,?)", row["match_id"], cuts[0][0], cuts[-1][1], str(dest), w["title"], int(time.time()), w["kind"], json.dumps(cuts), w["score"], self.svc.db.get("owner"))
             made += 1
         return made
 
@@ -671,7 +681,7 @@ class Film:
         if not fresh and time.time() - self.sized[0] < 30:
             return self.sized[1]
         size = n = 0
-        for r in self.svc.db.all(f"SELECT file FROM clips WHERE {MINE}"):
+        for r in self.svc.db.all(f"SELECT file FROM clips WHERE {MINE}", self.svc.db.get("owner")):
             try:
                 size += os.path.getsize(r["file"])
                 n += 1
@@ -681,8 +691,8 @@ class Film:
         return size
 
     def trim(self):
-        """Passou do espaço que você deixou? Saem primeiro os erros mais antigos, depois os highlights mais fracos. O que você gravou na mão nunca sai."""
-        rows = self.svc.db.all(f"SELECT id, file FROM clips WHERE {MINE} ORDER BY kind='high', kind='erro', CASE WHEN kind='high' THEN score ELSE 0 END, id")
+        """Passou do espaço que você deixou para esta conta? Saem primeiro os erros mais antigos, depois os highlights mais fracos. O que você gravou na mão nunca sai."""
+        rows = self.svc.db.all(f"SELECT id, file FROM clips WHERE {MINE} ORDER BY kind='high', kind='erro', CASE WHEN kind='high' THEN score ELSE 0 END, id", self.svc.db.get("owner"))
         size, top = self.used(True), self.cfg["film_space"] * 1e9
         for r in rows:
             if size <= top:

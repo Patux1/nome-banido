@@ -270,6 +270,40 @@ class Gravacao(unittest.TestCase):
         f.trim()
         self.assertEqual([r["title"] for r in s.db.all("SELECT title FROM clips ORDER BY id")], ["Abate duplo", "gravado na mão"])
 
+    def test_gravacao_espera_a_conta_dela(self):
+        """Você jogou, trocou de conta antes de os clipes saírem, e voltou depois."""
+        s = self.make("contas")
+        self.assertIsNone(s.run_now("sync"))
+        row = s.db.one("SELECT match_id, champ, ts FROM mine ORDER BY ts DESC LIMIT 1")
+        f, t0, key = s.film, row["ts"] / 1000 + 40, next(k for k, v in s.st.by_id.items() if v == row["champ"])
+        f.home.mkdir(parents=True)
+        subprocess.run([FFMPEG, "-loglevel", "error", *SCENE.split(), "-t", "20", "-c:v", "libx264", "-preset", "ultrafast", "-g", "15", str(f.home / f"{int(t0)}-1.mkv")], check=True)
+        reel = {"started": int(t0), "champ": key, "who": "Demo#BAN", "marks": [[t0 + t, t] for t in range(0, 21, 2)], "parts": [{"file": str(f.home / f"{int(t0)}-1.mkv"), "zero": t0, "len": 20, "done": True}]}
+        (f.home / f"{int(t0)}.json").write_text(json.dumps(reel))
+        rep = {"high": [{"title": "Abate duplo", "cuts": [[5, 9]], "score": 40}]}
+
+        def harvest(who, puuid):
+            s.db.set("riot_id", who)
+            s.db.set("owner", puuid)
+            with mock.patch.object(s, "report", lambda mid: rep):
+                f.harvest()
+                while f.cutting:
+                    time.sleep(.05)
+            return len(f.reels()), len(s.clips.list())
+        with mock.patch.object(film, "OLD", -10 ** 9):                          # mesmo velha, ela não é desta conta: fica
+            self.assertEqual(harvest("Smurf#BAN", "outra"), (1, 0))
+        self.assertEqual(harvest("demo#ban", "eu"), (0, 1))                     # voltou: sai o clipe, e ele é dela
+        self.assertEqual(s.db.one("SELECT who FROM clips")["who"], "eu")
+        self.assertEqual(harvest("Smurf#BAN", "outra"), (0, 0))
+        f.sized = (0, 0, 0)
+        self.assertEqual(f.used(True), 0)                                       # e não conta no espaço da outra
+        s.cfg.values["film_space"] = 0
+        f.trim()
+        self.assertTrue(Path(s.db.one("SELECT file FROM clips")["file"]).is_file())
+        (f.home / "5-1.mkv").write_bytes(b"x")
+        (f.home / "5.json").write_text(json.dumps({"started": 5, "champ": key, "who": "Demo#BAN", "marks": [[5, 0]], "parts": [{"file": str(f.home / "5-1.mkv"), "zero": 5}]}))
+        self.assertEqual(harvest("Smurf#BAN", "outra")[0], 0)                   # uma semana esperando: libera o espaço
+
     def test_liga_e_desliga_com_a_partida(self):
         os.environ["FITA_FILM"] = "-re " + SCENE
         s = self.make("ligar")
@@ -476,7 +510,7 @@ class Trajetoria(unittest.TestCase):
         ladder.note(self.db, "eu", [{"queueType": "RANKED_SOLO_5x5", "tier": "NONE", "rank": "NA", "leaguePoints": 0}, {"queueType": "RANKED_TFT", "tier": "GOLD", "rank": "I", "leaguePoints": 5}], 500)
         self.assertEqual([r["ts"] for r in self.db.all("SELECT ts FROM elo ORDER BY ts")], [100, 400])
 
-    def test_partida_medida_e_estimada(self):
+    def test_so_ponto_oficial(self):
         self.game(1, 1000, 1)
         self.game(2, 2000, 0)
         self.elo(2100, "GOLD", "IV", 50, 10, 11)               # primeiro elo conhecido
@@ -488,13 +522,17 @@ class Trajetoria(unittest.TestCase):
         self.elo(6100, "GOLD", "III", 8, 13, 12)
         self.game(7, 7000, 1)                                  # acabou agora, o cliente ainda não mostrou
         p = ladder.path(self.svc)["points"]
-        self.assertEqual([x["match"] for x in p], [f"BR1_{n}" for n in range(1, 8)])
-        self.assertEqual([x["real"] for x in p], [False, True, True, False, False, True, False])
-        self.assertEqual([x["gain"] for x in p], [None, None, 22, None, None, None, None])
-        self.assertEqual((p[1]["v"], p[2]["v"], p[5]["v"]), (1250, 1272, 1308))      # nos pontos conhecidos, o elo é o do LoL, sem arredondar
-        self.assertEqual(p[0]["v"], 1270)                      # perdeu a seguinte, então antes dela estava mais alto
-        self.assertTrue(p[2]["v"] < p[3]["v"] and p[4]["v"] < p[3]["v"])
-        self.assertFalse(any(x["cut"] for x in p))
+        self.assertEqual([x["v"] for x in p], [1250, 1272, 1308])             # só o que o LoL mostrou: nada antes, nada no meio e nada depois
+        self.assertEqual([(x["match"], x["delta"]) for x in p], [("BR1_2", None), ("BR1_3", 22), (None, 36)])
+        self.assertEqual([(x["won"], x["lost"]) for x in p], [(0, 1), (1, 0), (2, 1)])
+        self.assertFalse(any(x["new"] for x in p))
+
+    def test_partida_que_o_app_nao_viu_entra_na_conta(self):
+        self.elo(1000, "GOLD", "IV", 50, 10, 10)
+        self.game(1, 2000, 1)
+        self.elo(2100, "GOLD", "IV", 60, 12, 11)               # o cliente contou três, o app só viu uma
+        p = ladder.path(self.svc)["points"][1]
+        self.assertEqual((p["won"], p["lost"], p["match"], p["delta"]), (2, 1, None, 10))
 
     def test_virada_de_temporada_nao_vira_derrota(self):
         self.elo(1000, "PLATINUM", "II", 30, 80, 70)
@@ -503,10 +541,20 @@ class Trajetoria(unittest.TestCase):
         self.game(2, 3000, 1)
         self.elo(3100, "GOLD", "IV", 40, 2, 0)
         p = ladder.path(self.svc)["points"]
-        self.assertEqual([x["cut"] for x in p], [False, True, False])
-        self.assertEqual(p[1]["v"], 1200)
-        self.assertIsNone(p[1]["gain"])
-        self.assertEqual(p[2]["gain"], 40)
+        self.assertEqual([x["new"] for x in p], [False, True, False])
+        self.assertEqual([(x["v"], x["delta"], x["won"], x["lost"]) for x in p[1:]], [(1200, None, 1, 0), (1240, 40, 1, 0)])
+
+    def test_todo_mundo_no_ferro_em_2027(self):
+        """O OP.GG não conta partidas: a virada aparece pelo tombo na troca do ano. Cair no mesmo ano é só cair."""
+        day = lambda y, m, d: int(time.mktime((y, m, d, 12, 0, 0, 0, 0, -1)))
+        put = lambda ts, tier, div, lp: self.db.run("INSERT INTO elo(who,queue,ts,src,tier,div,lp) VALUES('eu','RANKED_SOLO_5x5',?,'opgg',?,?,?)", ts, tier, div, lp)
+        put(day(2026, 11, 3), "EMERALD", "II", 10)
+        put(day(2026, 12, 20), "PLATINUM", "II", 40)
+        put(day(2027, 1, 8), "IRON", "IV", 30)
+        put(day(2027, 1, 9), "BRONZE", "IV", 0)
+        p = ladder.path(self.svc)["points"]
+        self.assertEqual([x["new"] for x in p], [False, False, True, False])
+        self.assertEqual([x["delta"] for x in p], [None, -370, None, 370])
 
     def test_sem_elo_nenhum(self):
         self.game(1, 1000, 1)
@@ -518,7 +566,7 @@ class Trajetoria(unittest.TestCase):
         self.game(2, 2000, 0)
         self.db.set("rank", [{"queueType": "RANKED_SOLO_5x5", "tier": "GOLD", "rank": "II", "leaguePoints": 50, "wins": 145, "losses": 144}])
         p = ladder.path(self.svc)["points"]
-        self.assertEqual([(x["v"], x["real"]) for x in p], [(1470, False), (1450, True)])
+        self.assertEqual([(x["v"], x["match"]) for x in p], [(1450, "BR1_2")])
         self.assertEqual(self.db.one("SELECT COUNT(*) n FROM elo")["n"], 1)
 
     def test_le_o_perfil_do_opgg(self):
@@ -571,7 +619,7 @@ class Trajetoria(unittest.TestCase):
         self.assertGreater(len(d["points"]), 15)
         self.assertEqual((d["now"]["tier"], d["now"]["div"], d["now"]["lp"]), ("GOLD", "II", 47))
         self.assertEqual(len(past["past"]), 5)
-        self.assertTrue(d["points"][-1]["real"] and not d["points"][0]["real"])
+        self.assertTrue(all(p["match"] and p["won"] + p["lost"] == 1 for p in d["points"][1:]))
 
 
 if __name__ == "__main__":

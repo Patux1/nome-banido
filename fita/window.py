@@ -81,6 +81,35 @@ class Window:
         """A janela já está aberta: é a da versão que acabou de dar lugar a esta. Ela se recarrega sozinha quando vê a versão nova."""
         self.proc, self.born, self.seen, self.bye = Held(pid), time.time(), time.time(), 0
 
+    def front(self):
+        """Mostra a janela por cima das outras sem tomar o teclado: se você estiver digitando em outro lugar, continua lá. False se não achou."""
+        if sys.platform != "win32" or not self.proc:
+            return False
+        import ctypes
+        from ctypes import wintypes
+        u, found = ctypes.WinDLL("user32"), []
+        each = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        u.EnumWindows.argtypes, u.IsWindowVisible.argtypes, u.IsIconic.argtypes = [each, wintypes.LPARAM], [wintypes.HWND], [wintypes.HWND]
+        u.GetWindowThreadProcessId.argtypes, u.ShowWindow.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)], [wintypes.HWND, ctypes.c_int]
+        u.GetClassNameW.argtypes = u.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+        u.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND] + [ctypes.c_int] * 4 + [ctypes.c_uint]
+
+        def look(h, _):
+            pid, kind, title = wintypes.DWORD(), ctypes.create_unicode_buffer(64), ctypes.create_unicode_buffer(64)
+            u.GetWindowThreadProcessId(h, ctypes.byref(pid))
+            u.GetClassNameW(h, kind, 64)
+            u.GetWindowTextW(h, title, 64)
+            if u.IsWindowVisible(h) and kind.value == "Chrome_WidgetWin_1" and title.value and (pid.value == self.proc.pid or title.value == "Nome Banido"):
+                found.append(h)
+            return True
+        u.EnumWindows(each(look), 0)
+        for h in found:
+            if u.IsIconic(h):
+                u.ShowWindow(h, 4)                       # volta do jeito que estava, sem ativar
+            for order in (-1, -2):                       # sobe para o topo e larga: fica na frente agora, sem ficar presa lá
+                u.SetWindowPos(h, order, 0, 0, 0, 0, 0x13)
+        return bool(found)
+
     def closed(self):
         """Fechou? Pelo processo, ou pela página que se despediu e não voltou (recarregar não conta)."""
         now = time.time()

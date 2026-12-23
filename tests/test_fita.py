@@ -1,7 +1,9 @@
 """Testes sem internet. Roda com: python -m unittest discover tests"""
 import json
 import os
+import re
 import shutil
+import sqlite3
 import ssl
 import subprocess
 import sys
@@ -183,13 +185,81 @@ class ClienteDoLol(unittest.TestCase):
         with self.assertRaises(client.ClientClosed):
             self.c.me()
 
-    def test_trocar_de_conta_zera(self):
-        s = self.service("conta")
+    def login(self, who, name, shift=0):
+        """Outra conta entra no cliente, com as partidas dela."""
+        good = self.fake.__class__.get
+
+        def get(path):
+            m = re.search(r"/(?:games|game-timelines)/(\d+)$", path)
+            out = json.dumps(good(self.fake, path[:m.start(1)] + str(int(m.group(1)) - shift) if m else path))
+            out = re.sub(r'"gameId": (\d+)', lambda m: f'"gameId": {int(m.group(1)) + shift}', out)
+            return json.loads(out.replace('"eu"', f'"{who}"').replace('"Demo"', f'"{name}"').replace('"leaguePoints": 47', f'"leaguePoints": {47 - shift % 40}'))
+        self.fake.get = get
+        self.addCleanup((config.DATA / "config.json").unlink, missing_ok=True)          # a troca grava os ajustes, e eles não podem passar para o próximo teste
+
+    def test_trocar_de_conta_guarda_a_que_sai(self):
+        s, ids = self.service("conta"), lambda: [r["match_id"] for r in s.db.all("SELECT match_id FROM mine ORDER BY ts DESC")]
+        count = lambda t: s.db.one(f"SELECT COUNT(*) c FROM {t}")["c"]
+        self.login("eu", "Demo")
+        self.assertIsNone(s.run_now("sync"))
+        first, parts = ids(), count("parts")
+        s.db.run("UPDATE mine SET coach='texto da IA' WHERE match_id=?", first[2])
+        s.db.run("INSERT INTO live(id,started,riot_id,champ_key,match_id) VALUES(1,1,'Demo#BAN','ahri',?)", first[0])
+        s.db.run("INSERT INTO live(id,started,riot_id,champ_key) VALUES(2,2,'Smurf#BAN','zed')")       # a outra já jogou com o app aberto, antes de ele perceber a troca
+        s.db.set("skipped", ["BR1_1"])
+        s.cfg.update({"focus": {"key": "cs10", "since": 5, "base": 60, "goal": 70}})
+        reports, mastery = [s.report(m) for m in first], s.db.get("mastery")
+
+        self.login("outra", "Smurf", 501)
+        self.assertIsNone(s.run_now("sync"))
+        second = ids()
+        self.assertEqual((len(second), set(first) & set(second), s.db.get("riot_id"), s.db.get("skipped"), s.cfg["focus"]), (5, set(), "Smurf#BAN", None, {}))
+        self.assertEqual([r["id"] for r in s.db.all("SELECT id FROM live")], [2])
+        self.assertEqual(s.db.away(), [("Demo#BAN", 5)])
+        self.assertEqual({r["match_id"] for r in s.engine.data()["rows"]}, set(second))                    # nenhuma conta mistura com a outra
+        self.assertEqual(s.db.get("rank")[0]["leaguePoints"], 26)
+
+        n = len(self.paths)
+        self.login("eu", "Demo")
+        self.assertIsNone(s.run_now("sync"))
+        self.assertEqual((ids(), count("parts"), s.db.get("skipped"), s.db.get("mastery")), (first, parts, ["BR1_1"], mastery))
+        self.assertEqual(s.db.one("SELECT coach FROM mine WHERE match_id=?", first[2])["coach"], "texto da IA")
+        self.assertEqual((s.cfg["focus"]["key"], s.db.away(), [r["id"] for r in s.db.all("SELECT id FROM live")]), ("cs10", [("Smurf#BAN", 5)], [1]))
+        self.assertFalse([p for _, p in self.paths[n:] if "/games/" in p])                                 # voltou tudo do disco, sem baixar de novo
+        self.assertEqual([s.report(m)["match_id"] if "match_id" in s.report(m) else s.report(m)["kda"] for m in first], [r["match_id"] if "match_id" in r else r["kda"] for r in reports])
+        for t in ("mine", "parts", "live"):
+            self.assertEqual({r["owner"] for r in s.db.all(f"SELECT DISTINCT owner FROM away_{t}")}, {"outra"})
+
+        self.login("nova", "Terceira", 9002)                                                               # e a terceira não apaga a segunda
+        self.assertIsNone(s.run_now("sync"))
+        self.assertEqual(sorted(s.db.away()), [("Demo#BAN", 5), ("Smurf#BAN", 5)])
+
+    def test_troca_de_conta_que_falha_nao_perde_nada(self):
+        s = self.service("falha")
         s.run_now("sync")
-        s.db.run("INSERT INTO live(id,started,riot_id) VALUES(1,1,'Outro#X')")
-        s.db.set("owner", "outra")
-        s.run_now("sync")
-        self.assertEqual((s.db.one("SELECT COUNT(*) c FROM mine")["c"], s.db.one("SELECT COUNT(*) c FROM live")["c"]), (5, 0))
+        before = [tuple(r) for r in s.db.all("SELECT match_id, ts FROM mine")]
+        with self.assertRaises(TypeError):
+            s.db.change("eu", "outra", "X#Y", {"focus": object()})                                         # não dá para guardar: desfaz a troca inteira
+        self.assertEqual(([tuple(r) for r in s.db.all("SELECT match_id, ts FROM mine")], s.db.get("owner"), s.db.away()), (before, "eu", []))
+        s.db.run("INSERT INTO live(id,started,riot_id) VALUES(9,9,'A#B')")                                 # e o banco segue aceitando escrita
+
+    def test_banco_antigo_ganha_as_tabelas_e_os_clipes_ganham_dona(self):
+        f = Path(TMP) / "conta-velha.db"
+        c = sqlite3.connect(f)
+        c.executescript("""CREATE TABLE clips(id INTEGER PRIMARY KEY, match_id TEXT, a REAL, b REAL, file TEXT, title TEXT, made INTEGER);
+            INSERT INTO clips(match_id,file) VALUES('BR1_9000000','x.mp4'),('BR1_777','y.mp4');""")
+        c.commit()
+        c.close()
+        cfg = Config()
+        cfg.values.update(my_matches=5)
+        db = DB(f)
+        self.addCleanup(db.close)
+        s = Service(cfg, db, self.c, demo.fake_opgg, demo.static)
+        self.assertIsNone(s.run_now("sync"))
+        self.assertEqual([r["who"] for r in db.all("SELECT who FROM clips ORDER BY id")], ["eu", None])
+        db.run("ALTER TABLE mine ADD COLUMN extra TEXT")                                                    # coluna nova em versão futura: a tabela das guardadas acompanha
+        db.close()
+        self.assertIn("extra", DB(f).cols("away_mine"))
 
     def test_partida_quebrada_nao_derruba_as_outras(self):
         good = self.fake.get
@@ -556,6 +626,78 @@ class ClienteDoLol(unittest.TestCase):
         self.fake.locked = 103
         s.draft.step()
         self.assertEqual(s.draft.sent["option"]["title"], "Mais popular na Platina")
+
+    def test_temporada_nova_sem_ninguem_no_topo(self):
+        """Todo mundo voltou para o Ferro: de Esmeralda para cima não tem jogo, e o app passa a usar todos os elos até encher."""
+        few, asked = [True], []
+
+        def gg(tool, args):
+            asked.append((tool, args.get("tier")))
+            out = demo.fake_opgg(tool, args)
+            if tool == "lol_list_lane_meta_champions" and few[0]:
+                rows = re.findall(r'Top\("[^"]*",false,(\d+),(\d+)', out)
+                self.assertGreater(len(rows), 20)
+                out = re.sub(r'(Top\("[^"]*",false,)(\d+),(\d+)', lambda m: f"{m.group(1)}{int(m.group(2)) // 1000},{int(m.group(3)) // 1000}", out)
+            return out
+        s = self.service("comeco", auto_build=True, auto_pick="popular")
+        s.gg.send = gg
+        s.db.run("DELETE FROM cache")
+        few[0] = False
+        self.assertIsNone(s.run_now("meta"))
+        self.assertEqual((s.elo(), len(s.db.get("spots")) > 20), ("", True))
+        few[0], old = True, lambda: (s.db.run("UPDATE cache SET ts=ts-90000"), s.gg.mem.clear())
+        old()
+        self.assertIsNone(s.run_now("meta"))
+        self.assertEqual((s.elo(), s.gg.on, s.cfg["elo"]), ("all", "", ""))              # escolheu sozinho, e enquanto não baixa vale o de antes
+        self.assertTrue(s.stale_elo())
+        self.assertIsNone(s.run_now("elo"))
+        self.assertEqual((s.gg.on, s.stale_elo()), ("all", False))
+        self.assertIn(("lol_get_champion_analysis", "all"), asked)
+        self.assertGreater(min(c["play"] for c in s.gg.lanes()["MIDDLE"]), 1000)
+        s.cfg.values["elo"] = "gold"                                                       # o seu filtro manda sempre
+        self.assertEqual(s.elo(), "gold")
+        s.cfg.values["elo"], few[0] = "", False
+        old()
+        self.assertIsNone(s.run_now("meta"))
+        self.assertEqual((s.elo(), s.gg.on), ("", ""))                                     # encheu: volta para o padrão
+
+    def test_rota_dos_inimigos_que_o_cliente_mostra(self):
+        """A partir da temporada de 2027 o cliente diz a rota deles nos últimos segundos."""
+        s = self.service("rotas", auto_build=True, auto_pick="medida")
+        s.run_now("sync")
+        self.fake.locked, good, says = 103, self.fake._session, {}
+        them = (238, 64, 51, 516, 111)
+
+        def session():
+            x = good()
+            return dict(x, timer=dict(x["timer"], phase=says.get("phase", "BAN_PICK")), theirTeam=[{"cellId": 5 + i, "championId": c, "assignedPosition": says.get(c, "")} for i, c in enumerate(them)])
+        self.fake._session = session
+        s.draft.step()
+        d = s.draft.view()["draft"]
+        self.assertEqual((d["foe"], d["seats"]["told"], d["seats"]["theirs"]["MIDDLE"]), (238, False, 238))
+        s.seats.swap("theirs", "MIDDLE", "TOP")                                            # troca feita no palpite
+        s.draft.step()
+        self.assertEqual(s.draft.now["foe"], 516)
+        said = {238: "bottom", 64: "jungle", 51: "middle", 516: "top", 111: "utility"}     # escolha flexível: o Zed desceu, e a atiradora foi para o meio
+        says.update(said)
+        s.draft.step()
+        self.assertEqual((s.draft.now["foe"], s.seats.said), (516, {}))                    # o cliente ainda não mostra na tela, então o app também não usa
+        says["phase"] = "FINALIZATION"
+        s.draft.step()
+        d = s.draft.view()["draft"]
+        self.assertEqual((d["foe"], d["seats"]["told"], d["seats"]["touched"], d["seats"]["maybe"]), (51, True, False, []))
+        self.assertEqual({c: r.lower() for r, c in d["seats"]["theirs"].items()}, said)
+        self.assertEqual((s.draft._want[2], s.draft.sent["key"], s.draft.sent["errors"]), (51, s.draft._want, []))     # a build foi refeita contra a rival de verdade
+        self.assertEqual(s.foes.lanes(them)[51], "MIDDLE")                                 # e a partida segue com ela
+        s.seats.swap("theirs", "MIDDLE", "BOTTOM")                                         # depois de mostrar, a sua troca volta a mandar
+        s.draft.step()
+        self.assertEqual(s.draft.now["foe"], 238)
+        s.seats.auto()                                                                     # voltar ao automático é voltar ao que o cliente disse
+        s.draft.step()
+        self.assertEqual(s.draft.now["foe"], 51)
+        self.fake.stage = "Lobby"
+        s.draft.step()
+        self.assertEqual(s.seats.said, {})
 
     # --- escolher a build e trocar feitiços -----------------------------------------
     def test_escolher_uma_opcao_e_misturar(self):
@@ -1206,6 +1348,44 @@ class Dados(unittest.TestCase):
         self.assertEqual((st.stat(3157, "ap"), st.stat(3157, "ar"), st.does(3157, "estase"), st.stat(3036, "arpen"), st.does(3036, "vida")), (105, 50, True, 35, True))
         self.assertEqual((st.family(3078), st.stat(3135, "mpenp"), st.stat(3135, "mpen")), ({"Spellblade"}, 40, 0))
         self.assertEqual((st.en_items["zhonyashourglass"], st.en_runes), (3157, {"lethaltempo": 8008}))
+
+    def test_item_refeito_vale_pelo_patch(self):
+        """Terminus e os outros refeitos do 27.1, com o texto do servidor de testes."""
+        line = lambda *l: "<br>".join(f"<attention> {n}</attention> {k}" for n, k in l)
+        old = {"3302": ("Terminus", 3000, ["Damage", "AttackSpeed", "OnHit"], f"<stats>{line((30, 'Attack Damage'), ('35%', 'Attack Speed'))}</stats><br><br><passive>Juxtaposition</passive><br>Attacks grant <scaleArmor>Armor</scaleArmor>", "Terminus"),
+               "3153": ("Blade of The Ruined King", 3200, ["Damage", "AttackSpeed"], f"<stats>{line((40, 'Attack Damage'), ('25%', 'Attack Speed'), ('10%', 'Life Steal'))}</stats><br><passive>Mist's Edge</passive><br>Attacks deal a percentage of enemy's current Health", "Espada"),
+               "6695": ("Serpent's Fang", 2500, ["Damage"], f"<stats>{line((55, 'Attack Damage'), (15, 'Lethality'))}</stats><br><passive>Shield Reaver</passive><br>Damaging an enemy champion reduces Shields they gain", "Causar dano reduz os Escudos dele")}
+        new = {"3302": ("Terminus", 3200, ["Damage", "AttackSpeed", "OnHit"], f"<stats>{line((35, 'Attack Damage'), ('35%', 'Attack Speed'))}</stats><br><br><passive>Juxtaposition</passive><br><li><keywordMajor>Light</keywordMajor> Attacks grant <scaleArmor>Armor Penetration</scaleArmor> per hit.", "Terminus"),
+               "3153": ("Blade of The Ruined King", 3100, ["Damage", "AttackSpeed"], f"<stats>{line((40, 'Attack Damage'), ('25%', 'Attack Speed'), ('12%', 'Life Steal'))}</stats><br><passive>Mist's Edge</passive><br>Attacks deal <physicalDamage>a percentage</physicalDamage> of enemy's current Health as bonus damage", "Espada"),
+               "6695": ("Serpent's Fang", 2500, ["Damage"], f"<stats>{line((60, 'Attack Damage'), (15, 'Lethality'))}</stats><br><passive>Crack the Shell</passive><br>Deal  increased damage to shields. You heal for the extra damage dealt.", "Causa 0 a mais de dano a Escudos."),
+               "9503": ("Fatetaker", 3200, ["Armor", "AttackSpeed", "OnHit"], f"<stats>{line(('40%', 'Attack Speed'), (50, 'Armor'))}</stats><br><passive>Spectral Severance</passive>", "Quebradestinos")}
+
+        def at(version, items):
+            raw = demo.static()
+            raw["version"] = version
+            for i, (name, gold, tags, text, pt) in items.items():
+                raw["item"]["data"][i] = {"name": name, "description": pt, "gold": {"total": gold, "purchasable": True}, "tags": tags, "maps": {"11": True}}
+            raw["en"] = {"item": {"data": {i: {"name": n, "description": f"<mainText>{t}</mainText>"} for i, (n, _, _, t, _) in items.items()}}, "runes": []}
+            st = Static(DB(Path(TMP) / f"patch{version}.db"), lambda: Static._slim(raw))
+            st.refresh()
+            return st
+        a, b = at("16.24.1", old), at("17.1.1", new)
+        self.assertEqual((a.patch, b.patch), ((26, 24), (27, 1)))
+        side = lambda st: {k: st.stat(3302, k) for k in ("ad", "arpen", "mpenp", "ar", "mr")}
+        self.assertEqual((side(a), side(b)), ({"ad": 30, "arpen": 30, "mpenp": 30, "ar": 18, "mr": 18}, {"ad": 35, "arpen": 30, "mpenp": 30, "ar": 0, "mr": 0}))
+        for st in (a, b):
+            self.assertTrue(st.does(6695, "escudo") and st.does(3153, "vida") and st.clash(3302, [3036]) and st.clash(3302, [3135]))
+            self.assertEqual(st.items[6695]["anti"], "escudo")
+        self.assertEqual([(st.force(3153, "vida"), st.force(6695, "escudo"), st.force(3302, "vida")) for st in (a, b)], [(1, 1, 1), (1.14, .6, 1)])
+        self.assertEqual((b.stat(9503, "as"), b.stat(9503, "ar"), 9503 in b.legendary), (40, 50, True))
+        self.assertEqual((a.items[3302]["gold"]["total"], b.items[3302]["gold"]["total"], b.stat(3153, "vamp")), (3000, 3200, 12))
+
+    def test_runas_da_temporada_2027_tem_jeito_de_jogar(self):
+        styles = {"critico", "contato", "letal", "lutador", "mago", "magoduro", "tanque", "apoio"}
+        for r in (8359, 8466):                                          # Cleptomancia e Titanato
+            self.assertTrue(set(builds.FITS[r].split()) <= styles)
+        self.assertNotIn("tanque", builds.FITS[8359].split())
+        self.assertIn("tanque", builds.FITS[8466].split())
 
     def test_dado_de_versao_antiga_se_renova_sozinho(self):
         db = DB(Path(TMP) / "velho.db")

@@ -117,7 +117,7 @@ class Engine:
 
     # --- carga -----------------------------------------------------------
     def data(self):
-        k = tuple(self.db.one("SELECT COUNT(*), MAX(ts), MAX(rowid) FROM parts WHERE source='mine'")) + (self.db.get("rows_version"),)
+        k = tuple(self.db.one("SELECT COUNT(*), MAX(ts), MAX(rowid) FROM parts WHERE source='mine'")) + (self.db.get("rows_version"), self.db.get("owner"))
         if k != self._key:
             self._cache, self._key = self._build(), k
         return self._cache

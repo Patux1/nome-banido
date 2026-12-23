@@ -280,7 +280,7 @@ class PaineisDoJogo(unittest.TestCase):
         self.assertEqual((g["foe"], l["name"], [r[0] for r in l["rows"]]), ("Zed", "Zed", ["Farm", "Ouro em itens", "Nível", "Abates"]))
         self.assertEqual((len(v["rows"]), len(v["foes"])), (5, 5))
         self.assertTrue(all(len(x["spells"]) == 2 and all(cd >= 60 for _, cd in x["spells"]) for x in v["foes"]))
-        self.assertEqual(v["opts"], {"farm": "auto", "gold": "auto", "lane": "tab", "plan": "sempre", "objs": "sempre", "rows": "tab", "dmg": "tab", "foes": "tab", "picks": "sempre", "builds": "sempre"})
+        self.assertEqual(v["opts"], {"farm": "auto", "gold": "auto", "lane": "tab", "plan": "sempre", "kit": "tab", "objs": "sempre", "rows": "tab", "dmg": "tab", "foes": "tab", "focus": "tab", "picks": "sempre", "builds": "sempre"})
 
     def test_nada_que_o_jogo_nao_mostra(self):
         """A Riot proíbe contar recarga de feitiço ou ultimate do inimigo, até na mão. Só a tabela, que é a mesma antes da partida."""
@@ -293,8 +293,9 @@ class PaineisDoJogo(unittest.TestCase):
     def test_config_antiga_vira_a_nova(self):
         up = Config.renew
         self.assertEqual(up({"hud_farm": True, "hud_gold": "sempre", "auto_pick": "popular"}), {"hud_farm": "auto", "hud_gold": "auto", "auto_pick": "medida", "film_told": False, "ver": 3})
-        self.assertEqual(up({"hud_farm": False, "hud_gold": "nao", "auto_pick": "vence"}), {"hud_farm": "nao", "hud_gold": "nao", "auto_pick": "vence", "ver": 2})
-        self.assertEqual(up({"hud_farm": "sempre", "auto_pick": "popular", "ver": 2}), {"hud_farm": "sempre", "auto_pick": "popular", "ver": 2})      # já é da nova: fica como está
+        self.assertEqual(up({"hud_farm": False, "hud_gold": "nao", "auto_pick": "vence"}), {"hud_farm": "nao", "hud_gold": "nao", "auto_pick": "vence", "film_told": False, "ver": 3})
+        self.assertEqual(up({"hud_farm": "sempre", "auto_pick": "popular", "ver": 2}), {"hud_farm": "sempre", "auto_pick": "popular", "film_told": False, "ver": 3})      # os painéis já são da nova: ficam como estão
+        self.assertEqual(up({"film_told": True, "ver": 3}), {"film_told": True, "ver": 3})
 
     def test_config_recusa_o_que_nao_existe(self):
         c = Config(demo=True)

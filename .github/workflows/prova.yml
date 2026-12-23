@@ -9,16 +9,13 @@ jobs:
           git init -q . && git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" && git fetch -q --depth 1 origin "$GITHUB_SHA" && git checkout -q FETCH_HEAD
           sudo apt-get update -q && sudo apt-get install -qy gcc-mingw-w64-x86-64 nsis > /dev/null
           curl -LsSf https://astral.sh/uv/0.11.32/install.sh | sh; export PATH="$HOME/.local/bin:$PATH"
-          cp -r . ../outra; bash windows/montar.sh "$GITHUB_REPOSITORY"
-          cd ../outra; sed -i 's/"1.1.0"/"1.2.0"/' fita/__init__.py; sed -i 's/^## 1.1.0/## 1.2.0/' NOVIDADES.md; echo '/* outra base */' >> windows/lancador.c; bash windows/montar.sh "$GITHUB_REPOSITORY"; cd "$GITHUB_WORKSPACE"
-          uv run -q --no-project --python 3.13 bash prova/versoes.sh; mkdir -p prova/rel/1.2.0; cp ../outra/saida/versao.json ../outra/saida/*.exe ../outra/saida/app-1.2.0.zip prova/rel/1.2.0/
-          mkdir pacote; mv prova/rel pacote/; cp saida/NomeBanido-Instalador-1.1.0.exe saida/NomeBanido-portatil-1.1.0.zip saida/versao.json pacote/; find pacote -type f | xargs -d '\n' ls -la
+          bash windows/montar.sh "$GITHUB_REPOSITORY"; mkdir pacote; cp saida/NomeBanido-Instalador-*.exe saida/versao.json pacote/; ls -la pacote
       - uses: actions/upload-artifact@v4
         with: {name: pacote, path: pacote, compression-level: 0}
   windows:
     needs: montar
     runs-on: windows-latest
-    timeout-minutes: 35
+    timeout-minutes: 30
     steps:
       - run: |
           git init -q . ; git remote add origin "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY"; git fetch -q --depth 1 origin "$env:GITHUB_SHA"; git checkout -q FETCH_HEAD; mkdir resultado | Out-Null
@@ -32,25 +29,16 @@ jobs:
         run: |
           $ErrorActionPreference = 'Continue'
           python --version; python -m pip install -q pillow 2>&1 | Out-Null
-          Get-CimInstance Win32_SoundDevice | Select-Object Name,Status | Format-Table | Out-String | Tee-Object resultado/0-maquina.txt
-          Start-Process -Wait .\pacote\NomeBanido-Instalador-1.1.0.exe /S
-          $app = "$env:LOCALAPPDATA\Programs\Nome Banido"; Get-ChildItem $app | Out-String | Add-Content resultado/0-maquina.txt
+          Start-Process -Wait (Get-ChildItem pacote\NomeBanido-Instalador-*.exe).FullName /S
+          $app = "$env:LOCALAPPDATA\Programs\Nome Banido"; Get-ChildItem $app | Out-String | Tee-Object resultado/0-maquina.txt
           $env:FITA_FFMPEG = "$app\runtime\ffmpeg.exe"
           python -B prova/painel.py "$app\NomeBanido.exe" *>&1 | Tee-Object resultado/1-painel.txt
+          python -B prova/frente.py "$app\NomeBanido.exe" *>&1 | Tee-Object resultado/2-frente.txt; Copy-Item "$env:TEMP\frente\fita.log" resultado/2-frente.log -ErrorAction SilentlyContinue
           $j = Start-Process -PassThru python 'prova/jogo.py jogo'; $o = Start-Process -PassThru python 'prova/jogo.py outro'; Start-Sleep 6
-          python -B prova/filme.py jogo *>&1 | Tee-Object resultado/2-filme-jogo.txt
           python -B prova/filme.py tudo *>&1 | Tee-Object resultado/3-filme-tudo.txt
+          python -B prova/filme.py jogo *>&1 | Tee-Object resultado/4-filme-jogo.txt
           Stop-Process $j,$o -ErrorAction SilentlyContinue
-          $env:FITA_UPDATE = 'http://127.0.0.1:8470'
-          $env:FITA_DATA = "$env:TEMP\d1"; mkdir $env:FITA_DATA | Out-Null; Copy-Item -Recurse $app "$env:TEMP\copia"
-          python -B prova/janela.py pacote/rel "$env:TEMP\copia\NomeBanido.exe" $env:FITA_DATA *>&1 | Tee-Object resultado/4-janela.txt; Copy-Item "$env:FITA_DATA\fita.log" resultado/4-janela.log -ErrorAction SilentlyContinue
-          $env:FITA_DATA = "$env:TEMP\d2"; mkdir $env:FITA_DATA | Out-Null; Expand-Archive pacote\NomeBanido-portatil-1.1.0.zip "$env:TEMP\solta"
-          python -B prova/atualiza.py pacote/rel "$env:TEMP\solta\Nome Banido\NomeBanido.exe" $env:FITA_DATA *>&1 | Tee-Object resultado/5-atualiza.txt; Copy-Item "$env:FITA_DATA\fita.log" resultado/5-atualiza.log -ErrorAction SilentlyContinue
-          $env:FITA_DATA = "$env:TEMP\d3"; mkdir $env:FITA_DATA | Out-Null
-          python -B prova/cheia.py pacote/rel "$app\NomeBanido.exe" $env:FITA_DATA *>&1 | Tee-Object resultado/6-instalador.txt; Copy-Item "$env:FITA_DATA\fita.log" resultado/6-instalador.log -ErrorAction SilentlyContinue
-          Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Nome Banido' | Select-Object DisplayVersion,InstallLocation | Format-List | Out-String | Add-Content resultado/6-instalador.txt
-          python -B tests/test_novo.py *>&1 | Select-Object -Last 25 | Tee-Object resultado/7-testes.txt
-          Get-Process NomeBanido,ffmpeg -ErrorAction SilentlyContinue | Out-String | Add-Content resultado/7-testes.txt; exit 0
+          python -B tests/test_diario.py *>&1 | Select-Object -Last 25 | Tee-Object resultado/5-testes.txt; exit 0
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: resultado, path: resultado}

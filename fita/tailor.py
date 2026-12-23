@@ -14,7 +14,6 @@ import math
 from collections import Counter
 from types import SimpleNamespace
 
-from . import kits
 from .aram import SUPPORT, face
 from .builds import rate
 from .foes import GOLD, LEVEL, grown, join
@@ -110,7 +109,7 @@ class Tailor:
         pen, mpen = 1 - min(60, get("arpen")) / 100, 1 - min(60, get("mpenp")) / 100
         if does("rasga"):                                                   # derreter resistência vale como penetração, e o time também aproveita
             pen, mpen = pen * (.82 if get("ad") else 1), mpen * (.9 if ap or not get("ad") else 1)
-        melt = sum((.4 * me.swing if self.st.stat(i, "as") else .17 if self.st.stat(i, "ap") else .08) for i in have if self.st.does(i, "vida") and i != GIANT)
+        melt = sum((.4 * me.swing if st.stat(i, "as") else .17 if st.stat(i, "ap") else .08) * st.force(i, "vida") for i in have if self.st.does(i, "vida") and i != GIANT)
         need = 0.
         aims = [me.aim[0 if f.tank else 1 if f.tough else 2] * f.near for f in team]
         for f, w in zip(team, aims):
@@ -164,7 +163,8 @@ class Tailor:
         if does("cura"):
             out.append((5.5 * th["cura"] - 1.1, f"reduz a cura de {names('cura')}", who["cura"]))
         if does("escudo"):
-            out.append((3 * th["escudo"] - .9, f"quebra os escudos de {names('escudo')}", who["escudo"]))
+            cut = self.st.force(i, "escudo")
+            out.append((3 * th["escudo"] * cut - .9, f"{'quebra os' if cut == 1 else 'causa mais dano nos'} escudos de {names('escudo')}", who["escudo"]))
         if does("estase"):
             out.append(((3.4 if near else 1.6) * (th["combo"] - .3), f"deixa você intocável na hora do combo de {names('combo')}", who["combo"]))
         if does("segura"):
@@ -452,6 +452,56 @@ class Tailor:
         best = max(rows, key=lambda i: (value(i), -i))
         w.boots = was
         return best
+
+    # --- respostas prontas -------------------------------------------------------------------------------------------------------
+    def spare(self, champ, role, enemy, theirs, full=(), limit=3):
+        """"Se Zed ficar forte: Zhonya". Para cada inimigo, a conta é refeita com ele bem na frente dos outros, e fica o item que mais ganha valor com isso
+        e que responde a ele. Sai só da composição, antes do jogo: nada do que acontece na partida muda esta lista. [{champs, item, why, plan}]"""
+        st, calm = self.st, self.table(champ, role, enemy, theirs)
+        if not calm or len(calm.theirs) < 3:
+            return []
+        full = [i for i in full if i in st.legendary] or self.climb(calm, self.greedy(calm))
+        keep, before, seen = full[:2], {}, []                                             # quando alguém dispara, você costuma ter dois itens: a resposta é o próximo
+        calm.boots = self.shoes(calm, keep)
+        for f in (f for f in calm.teams[3] if f.champ):
+            c, name = f.champ, st.champ_name(f.champ)
+            w = self.table(champ, role, enemy, theirs, {x: 9000 if x == c else 3000 for x in calm.theirs})
+            w.boots = calm.boots
+            for i in w.pool:
+                if i in keep or st.clash(i, keep):
+                    continue
+                wall = "físico" if st.stat(i, "ar") >= 20 and f.phys >= .5 else "mágico" if st.stat(i, "mr") >= 20 and f.magic >= .5 else None
+                hits = []
+                for p, t, who in self.parts(w, keep, i, 3):                    # só o que responde a ele mesmo. Alvo sem resistência não é ameaça, é presente
+                    t = t.split(" (")[0]
+                    said = name in t and "causa" not in t and "segura" not in t
+                    if p >= .4 and c in who[:3] and "quase não têm" not in t and (said or wall and ("causa" in t or "segura" in t)):
+                        hits.append((said, p, t if said else f"segura o dano {wall} de {name}"))
+                if hits:
+                    if i not in before:
+                        before[i] = self.step(calm, keep, i, 3)
+                    seen.append((c, i, f.load / f.near, self.step(w, keep, i, 3), before[i], hits))
+        out = []
+        for floor in (.9, .4):                                                 # primeiro só o que responde de verdade. Se não der duas, vale o que ajuda
+            found, also, best = {}, [], {}
+            for c, i, share, now, was, hits in seen:
+                good = [h for h in hits if h[1] >= floor]
+                if good:
+                    _, p, why = max(good)
+                    gain = (now - was + .3 * min(3, p)) * share
+                    also.append((gain, c, why, i))
+                    best[c] = max(best.get(c, (-9,)), (now + 2 * (now - was) + .4 * min(3, p), i, gain, why))
+            for c, (_, i, gain, why) in best.items():
+                found.setdefault(i, []).append((gain, c, why))
+            rank = sorted(((max(l), i, l) for i, l in found.items()), key=lambda x: -x[0][0])
+            out = [x for n, x in enumerate(rank) if x[0][0] >= (.2 if n < 2 else max(.4, .25 * rank[0][0][0]))][:limit]            # duas sempre que der, e a terceira só se pesar
+            out = [{"champs": [c for v, c, _ in sorted(l, reverse=True) if v >= .6 * top[0]][:2], "item": i, "why": top[2]} for top, i, l in out]
+            if len(out) == 1:                                                  # a mesma resposta serviu para todo mundo: a segunda é a melhor de outro item, para quem ainda não apareceu
+                more = sorted((x for x in also if x[3] != out[0]["item"] and x[0] > .2), key=lambda x: (x[1] in out[0]["champs"], -x[0]))
+                out += [{"champs": [c], "item": i, "why": why} for v, c, why, i in more if floor < .9 or c not in out[0]["champs"]][:1]
+            if len(out) > 1:
+                break
+        return [dict(x, plan=full.index(x["item"]) + 1 if x["item"] in full else 0) for x in out]
 
     # --- runas ---------------------------------------------------------------------------------------------------------------
     def runes(self, t, s, b, pick, th, enemy):
