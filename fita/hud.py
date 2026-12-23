@@ -1,0 +1,269 @@
+"""Os números dos painéis em jogo.
+
+Tudo sai do que você já vê: placar do Tab, sua própria barra de habilidades e os avisos que o jogo
+dá para todo mundo ("fulano matou o Barão"). Nada de cooldown ou ultimate do inimigo, posição
+escondida nem ordem do tipo "vai para tal rota": é o que a Riot proíbe em painel.
+"""
+import re
+import time
+
+from .extract import ROLES
+from .kits import FREE_R
+
+DEFAULT_GOAL = {"TOP": 6.5, "JUNGLE": 5.5, "MIDDLE": 7., "BOTTOM": 7.}
+# Temporada 2026, em segundos: primeira aparição, quanto demora para voltar e quando some (0 = não volta, não some)
+OBJ = {"dragao": ("Dragão", 300, 300, 0), "larvas": ("Vastilarvas", 480, 0, 885), "arauto": ("Arauto", 900, 0, 1185), "barao": ("Barão", 1200, 360, 0)}
+ELDER, INHIB, NEXUS = 360, 300, 180
+BUFF = {"barao": ("Barão", 180), "anciao": ("Dragão Ancião", 150)}
+
+
+def plain_spots(players, me, key, hint=None):
+    """A rota que o jogo diz, sem dedução nem troca na mão."""
+    out = {id(p): p["position"] for p in players if p.get("position") in ROLES}
+    if hint and id(me) not in out:
+        out[id(me)] = hint
+    return out
+
+
+class Hud:
+    def __init__(self, st, cfg, curve, spots=plain_spots):
+        self.st, self.cfg, self.curve = st, cfg, curve     # curve(rota) -> (de quem é, farm médio por minuto)
+        self.spots = spots                                 # quem está em qual rota
+        self.hint = None                                   # rota da seleção, se o jogo não disser
+        self.build = None                                  # build que está valendo, para dizer o próximo passo
+        self.reset()
+
+    def reset(self):
+        self.data, self.at, self.step, self.role = None, 0, None, None
+        self.seen, self.bag = {}, []                       # o que cada inimigo tem agora e o que está na sua mochila, para refazer a build no meio da partida
+        self._curve, self.holders = {}, {}
+
+    # --- ouro -------------------------------------------------------------------
+    def price(self, it):
+        item = self.st.items.get(it.get("itemID"))
+        if item is None:
+            return it.get("price", 0) * it.get("count", 1)
+        if {"Consumable", "Trinket"} & set(item.get("tags", [])):
+            return 0
+        return item.get("gold", {}).get("total", 0) * max(1, it.get("count", 1))
+
+    # --- farm --------------------------------------------------------------------
+    def farm(self, role, t, cs):
+        """O jogo só informa farm de 10 em 10. Entre um degrau e outro, segue o ritmo que você vinha."""
+        if role not in DEFAULT_GOAL:
+            return None
+        if self.step is None or cs != self.step[1]:
+            self.step = (t, cs)
+        pace = self.step[1] / max(1., self.step[0] / 60)
+        now = self.step[1] + min(9, int(pace * (t - self.step[0]) / 60))
+        mins, goal = t / 60, self.cfg["farm_goal"]
+        if role not in self._curve:
+            self._curve[role] = self.curve(role)
+        whose, cv = self._curve[role]
+        if goal:
+            want = goal * mins
+        elif len(cv) > 12:
+            i = int(mins)
+            want = cv[i] + (cv[i + 1] - cv[i]) * (mins - i) if i + 1 < len(cv) else cv[-1] + (cv[-1] - cv[-6]) / 5 * (mins - len(cv) + 1)
+        else:
+            want = DEFAULT_GOAL[role] * max(0, mins - 1)
+        return {"cs": now, "exact": now == self.step[1], "pm": round(now / max(1., mins), 1), "goal": max(0, round(want)), "diff": round(now - want), "ready": t >= 150,
+                "source": "sua meta" if goal else whose if len(cv) > 12 else "meta padrão"}
+
+    # --- próxima habilidade e próximo item ------------------------------------------
+    def skill(self, ap, champ=None):
+        """Onde vai o próximo ponto, pela ordem com mais jogos. `free` diz se você já tem ponto sobrando."""
+        order = (self.build or {}).get("order") or []
+        lv = {k: (ap.get("abilities") or {}).get(k, {}).get("abilityLevel") for k in "QWER"}
+        if not order or None in lv.values():
+            return None
+        if self.st.champs.get(champ, {}).get("id") in FREE_R:
+            lv["R"] = max(0, lv["R"] - 1)                  # o ponto que veio de graça não conta na ordem
+        have, need = sum(lv.values()), {k: 0 for k in "QWER"}
+        full = [*order, "R", *order[-2:], "W", "E", "Q"][:24]                     # a lista do OP.GG para no 15
+        for k in full:
+            if k not in need:
+                return None
+            need[k] += 1
+            if need[k] > lv[k] and lv[k] < (max(3, order.count("R") + 1) if k == "R" else 5):
+                return {"key": k, "free": have < min(18, ap.get("level", 0)), "order": (self.build.get("skills") or [{}])[0].get("id") or []}
+        return None
+
+    def owned_value(self, want, bag):
+        """Quanto do preço de um item já está na mochila em peças. Consome as peças que usou."""
+        total = 0
+        for part in self.st.items.get(want, {}).get("from", []):
+            part = int(part)
+            if bag.get(part):
+                bag[part] -= 1
+                total += self.st.items.get(part, {}).get("gold", {}).get("total", 0)
+            else:
+                total += self.owned_value(part, bag)
+        return total
+
+    def next_item(self, items, gold):
+        b = self.build or {}
+        paths = [c["items"] for c in b.get("cores") or [] if c.get("items")]
+        if not paths:
+            return None
+        bag = {}
+        for it in items:
+            i = it.get("itemID")
+            i = self.st.items.get(i, {}).get("specialRecipe") or i           # Muramana na mochila conta como a Manamune do caminho
+            bag[i] = bag.get(i, 0) + max(1, it.get("count", 1))
+        path = max(paths, key=lambda p: sum(i in bag for i in p))               # segue o caminho que você já começou
+        todo = [i for i in path if i not in bag]
+        choices = todo[:1] or [f["id"] for f in b.get("fourth") or [] if f["id"] not in bag][:2]
+        out = []
+        for i in choices:
+            it = self.st.items.get(i)
+            if it:
+                cost = it.get("gold", {}).get("total", 0)
+                out.append({"id": i, "name": it.get("name", ""), "cost": cost, "miss": max(0, round(cost - self.owned_value(i, dict(bag)) - gold))})
+        return {"list": out, "done": len(path) - len(todo), "of": len(path)} if out else None
+
+    # --- que tipo de dano vem de lá -------------------------------------------------------
+    def damage(self, players, worth, stats):
+        """Estimativa pelo campeão e pelos itens de cada um. O jogo não informa o dano de ninguém ao vivo."""
+        ap = ad = 0.
+        for p in players:
+            champ = self.st.champs.get(self.key(p), {})
+            a = b = 0
+            for it in p.get("items") or []:
+                tags, v = self.st.items.get(it.get("itemID"), {}).get("tags", []), self.price(it)
+                a += v if "SpellDamage" in tags else 0
+                b += v if "Damage" in tags or "AttackSpeed" in tags else 0
+            base = 1500                                     # peso do próprio kit, que manda no começo do jogo
+            a, b = a + base * champ.get("ap", 0), b + base * (1 - champ.get("ap", 0))
+            w = 800 + worth[id(p)]
+            ap, ad = ap + w * a / (a + b), ad + w * b / (a + b)
+        hold = lambda r: round(100 * r / (100 + r)) if r and r > 0 else 0
+        return {"fis": round(100 * ad / ((ap + ad) or 1)), "hold": [hold(stats.get("armor")), hold(stats.get("magicResist"))]}
+
+    # --- objetivos ---------------------------------------------------------------------------
+    @staticmethod
+    def team_of(e, by_name):
+        for n in [e.get("KillerName"), *(e.get("Assisters") or [])]:
+            if n in by_name:
+                return by_name[n]["team"]
+        return None
+
+    def objectives(self, g, t, mine):
+        """Relógios que o jogo também anuncia, juntos num lugar só, e quem ainda está com o bônus."""
+        by_name = {}
+        for p in g["allPlayers"]:
+            for k in ("riotIdGameName", "summonerName", "riotId"):
+                if p.get(k):
+                    by_name[p[k]] = p
+        evs, last, drakes, larvas = (g.get("events") or {}).get("Events") or [], {}, {"ORDER": 0, "CHAOS": 0}, 0
+        down, back, buffs = [], set(), []
+        for e in evs:
+            n, at = e.get("EventName"), e.get("EventTime", 0)
+            team = self.team_of(e, by_name)
+            if n == "DragonKill":
+                elder = str(e.get("DragonType", "")).lower() == "elder"
+                last["dragao"] = at
+                if team and not elder:
+                    drakes[team] += 1
+                if elder:
+                    buffs.append(("anciao", e, team))
+            elif n == "BaronKill":
+                last["barao"] = at
+                buffs.append(("barao", e, team))
+            elif n == "HeraldKill":
+                last["arauto"] = at
+            elif n == "HordeKill":
+                larvas += 1
+            elif n == "InhibKilled":
+                down.append((str(e.get("InhibKilled")), at, INHIB))
+            elif n == "InhibRespawned":
+                back.add(str(e.get("InhibRespawned")))
+            elif n == "TurretKilled" and re.search(r"_C_0[12]_|_P[45]_", str(e.get("TurretKilled"))):
+                down.append((str(e.get("TurretKilled")), at, NEXUS))
+        soul = max(drakes.values()) >= 4
+        out = []
+        for k, (name, first, again, gone) in OBJ.items():
+            if k == "larvas" and larvas >= 3 or k == "arauto" and "arauto" in last:
+                continue
+            at = first
+            if k in last:
+                at = last[k] + (ELDER if k == "dragao" and soul else again)
+            if gone and t >= gone:
+                continue
+            wait = at - last[k] if k in last else first
+            out.append({"key": "anciao" if k == "dragao" and soul else k, "name": "Dragão Ancião" if k == "dragao" and soul else name, "at": round(at), "wait": round(wait), "until": gone or None})
+        out.sort(key=lambda o: max(o["at"], t))
+        towers = [{"name": "Inibidor" if not owner else ("Seu inibidor" if owner == mine else "Inibidor deles") if wait == INHIB else "Sua torre do nexus" if owner == mine else "Torre do nexus deles", "at": round(at + wait), "ours": owner == mine}
+                  for name, at, wait in down if t < at + wait and name not in back
+                  for owner in ["ORDER" if re.search(r"_T(Order|1)_", name) else "CHAOS" if re.search(r"_T(Chaos|2)_", name) else None]]
+        live = None
+        for kind, e, team in buffs:
+            name, long = BUFF[kind]
+            at = e.get("EventTime", 0)
+            if t < at + long and team:
+                eid = e.get("EventID", at)
+                if eid not in self.holders:                # quem estava vivo na hora leva o bônus; quem cai, perde
+                    self.holders[eid] = {n for n, p in by_name.items() if p["team"] == team and not p.get("isDead")}
+                fell = {x.get("VictimName") for x in evs if x.get("EventName") == "ChampionKill" and x.get("EventTime", 0) > at}
+                left = {id(by_name[n]) for n in self.holders[eid] - fell if n in by_name and not (by_name[n].get("riotIdGameName") in fell or by_name[n].get("summonerName") in fell)}
+                if left:
+                    live = {"key": kind, "name": name, "ours": team == mine, "until": round(at + long), "long": long, "holders": len(left)}
+        other = "CHAOS" if mine == "ORDER" else "ORDER"
+        return {"next": out[:3], "down": towers[:3], "buff": live, "drakes": [drakes.get(mine, 0), drakes[other]]}
+
+    # --- a leitura inteira --------------------------------------------------------------------------
+    def key(self, p):
+        """O id do campeão de um jogador do placar."""
+        return self.st.by_id.get((p.get("rawChampionName") or "").rsplit("_", 1)[-1].lower())
+
+    def spells(self, p):
+        """Os feitiços que o placar mostra: [id, id]. O jogo dá o nome interno, com enfeite quando o feitiço evolui."""
+        out = []
+        for k in ("summonerSpellOne", "summonerSpellTwo"):
+            raw = str(((p.get("summonerSpells") or {}).get(k) or {}).get("rawDisplayName") or "").lower()
+            hit = max((i for i, s in self.st.spells.items() if s["id"].lower() in raw), key=lambda i: len(self.st.spells[i]["id"]), default=None)
+            out += [hit] if hit else []
+        return out
+
+    def duel(self, me, foe, worth):
+        """Você contra o rival da rota, com o que o placar mostra dos dois."""
+        n = lambda p, k: (p.get("scores") or {}).get(k, 0)
+        return {"me": self.key(me), "foe": self.key(foe), "rows": [["Farm", n(me, "creepScore"), n(foe, "creepScore")], ["Ouro em itens", worth[id(me)], worth[id(foe)]],
+                                                                  ["Nível", me.get("level") or 1, foe.get("level") or 1], ["Abates", n(me, "kills"), n(foe, "kills")]]}
+
+    def feed(self, g, x):
+        """g: pacote do jogo. x: leitura já resumida pelo gravador."""
+        me, t, ap = x["me"], x["s"]["t"], g.get("activePlayer") or {}
+        if self.data and t < self.data["t"] - 60:
+            self.reset()
+        mode = g.get("gameData", {}).get("gameMode", "CLASSIC")
+        rift = mode in ("CLASSIC", "SWIFTPLAY")
+        players = g["allPlayers"]
+        spot = self.spots(players, me, self.key, self.hint) if rift else {}
+        role = spot.get(id(me))
+        worth = {id(p): sum(self.price(i) for i in p.get("items") or []) for p in players}
+        ours, theirs = [p for p in players if p["team"] == me["team"]], [p for p in players if p["team"] != me["team"]]
+        total = lambda side: sum(worth[id(p)] for p in side)
+        at = lambda side, r: next((p for p in side if r and spot.get(id(p)) == r), None)
+        rival, rows = at(theirs, role), []
+        for r in ROLES:
+            a, b = at(ours, r), at(theirs, r)
+            if a and b:
+                rows.append({"role": r, "a": self.key(a), "b": self.key(b), "me": a is me, "d": worth[id(a)] - worth[id(b)], "worth": [worth[id(a)], worth[id(b)]]})
+        self.role, self.at = role, time.time()
+        self.seen = {self.key(p): {"gold": worth[id(p)], "items": [i.get("itemID") for i in p.get("items") or []], "level": p.get("level") or 1} for p in theirs if self.key(p)}
+        self.bag = [i.get("itemID") for i in me.get("items") or []]
+        self.data = {
+            "t": t, "rift": rift, "farm": self.farm(role, t, x["s"]["cs"]) if rift else None,
+            "gold": {"team": total(ours) - total(theirs), "ours": total(ours), "theirs": total(theirs), "lane": worth[id(me)] - worth[id(rival)] if rival else None, "foe": self.key(rival) if rival else None},
+            "duel": self.duel(me, rival, worth) if rival else None,
+            "rows": rows, "skill": self.skill(ap, self.key(me)), "item": self.next_item(me.get("items") or [], x["s"].get("g", 0)),
+            "damage": self.damage(theirs, worth, ap.get("championStats") or {}) if theirs else None,
+            "foes": [{"champ": self.key(p), "spells": self.spells(p)} for p in sorted(theirs, key=lambda p: ROLES.index(spot[id(p)]) if id(p) in spot else 9) if self.key(p)],
+            "objs": self.objectives(g, t, me["team"]) if mode == "CLASSIC" else None}      # a Partida Rápida tem outros horários
+
+    def view(self):
+        """A última leitura, com o relógio andando entre uma e outra."""
+        if not self.data or time.time() - self.at >= 8:
+            return None
+        return dict(self.data, t=round(self.data["t"] + time.time() - self.at, 1))

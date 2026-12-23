@@ -1,0 +1,142 @@
+"""ARAM e Caos: a build que mais jogam e outras que mudam de verdade o jeito de jogar.
+
+O OP.GG guarda poucos caminhos de ARAM por campeão. As variações vêm do que já foi testado no
+Rift com o mesmo campeão, e a tela diz isso. Aprimoramento aparece só por popularidade, porque a
+Riot proíbe mostrar taxa de vitória deles.
+"""
+import re
+from collections import Counter
+
+from .stats import shrink
+
+# estilo de build: (nome na tela, o que ela faz)
+FACES = {
+    "tanque": ("Paredão", "aguenta tudo e prende os inimigos"), "lutador": ("Não morre, incomoda", "vida e dano para lutas longas"),
+    "mago": ("Canhão de vidro", "o máximo de dano mágico, sem resistência"), "magoduro": ("Mago teimoso", "dano mágico com vida para ficar na luta"),
+    "critico": ("Roleta de crítico", "bate forte de longe"), "contato": ("Metralhadora", "efeitos a cada ataque e muita velocidade"),
+    "letal": ("Sumiu com um combo", "letalidade para eliminar um alvo"), "apoio": ("Enfermaria", "cura e escudos para o time inteiro")}
+
+# Turíbulo, Aquafluxo, Pedra Lunar, Helia, Auronúcleo, Redenção, Mikael, Shurelya, Solari, Zeke, Juramento e Mandato
+SUPPORT = {3504, 6616, 6617, 6620, 6621, 3107, 3222, 2065, 3190, 3050, 3109, 4005}
+
+
+def face(st, items):
+    """O jeito de jogar que um caminho de itens pede."""
+    tags = Counter(t for i in items for t in st.items.get(i, {}).get("tags", []))
+    n = len(items) or 1
+    ap, ad = tags["SpellDamage"], tags["Damage"]
+    bulk = sum(bool({"Health", "Armor", "SpellBlock"} & set(st.items.get(i, {}).get("tags", []))) for i in items)
+    if len(set(items) & SUPPORT) >= n / 2:
+        return "apoio"
+    if ap >= n * .6:
+        return "magoduro" if bulk >= n * .6 else "mago"
+    if ad == 0 and ap <= n * .4 and bulk >= n * .6:
+        return "tanque"
+    if tags["CriticalStrike"] >= n * .5:
+        return "critico"
+    if tags["OnHit"] >= n * .5 or (tags["AttackSpeed"] >= n * .6 and bulk < n * .6):
+        return "contato"
+    if tags["ArmorPenetration"] >= n * .5 and bulk < n * .6:
+        return "letal"
+    return "lutador" if bulk else "letal" if ad else "tanque"
+
+
+def clean(text):
+    """Tira as marcas de formatação que o jogo põe no texto."""
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", re.sub(r"(<br\s*/?>)+", " ", text or ""))).strip()
+
+
+class Aram:
+    def __init__(self, engine):
+        self.eng, self.st, self.gg = engine, engine.st, engine.gg
+
+    def name(self, champ):
+        """Nome em inglês, que é como o OP.GG acha o campeão."""
+        return next((n for n, c in self.gg.champions().items() if c == champ), None)
+
+    def raw(self, champ):
+        name = self.name(champ)
+        return (self.gg.aram(name) if name else None) or {}
+
+    def power(self, champ):
+        s = ((self.raw(champ).get("summary") or {}).get("average_stats")) or {}
+        return {"champ": champ, "wr": s.get("win_rate"), "n": s.get("play") or 0, "tier": s.get("tier"), "rank": s.get("rank")}
+
+    def on_map(self, i):
+        it = self.st.items.get(i)
+        return bool(it) and it.get("maps", {}).get("12", True) and it.get("gold", {}).get("purchasable", True)
+
+    def buy(self, ids):
+        """Os itens como se compram no ARAM. None se algum não existe lá ou repete."""
+        out = [self.st.shop(i, "12") for i in ids]
+        return out if None not in out and len(set(out)) == len(out) else None
+
+    def build(self, champ):
+        g, p = self.raw(champ), self.power(champ)
+        if not g:
+            return {"champ": champ, "n": 0, "builds": []}
+        def many(k):
+            rows = [x for x in ([g[k]] if isinstance(g.get(k), dict) else g.get(k) or []) if x.get("play") and x.get("ids")]
+            if k.endswith("_items") and k != "starter_items" or k == "boots":            # como se compra: Fimbulwinter vira Aproximação Invernal
+                rows = [dict(x, ids=ids) for x in rows for ids in [self.buy(x["ids"])] if ids]
+            return rows
+        wr = p["wr"] or .5
+        late = {}
+        for k in ("fourth_items", "fifth_items"):
+            for x in many(k):
+                i = x["ids"][0]
+                if self.on_map(i) and x["play"] > late.get(i, (0, 0))[0]:
+                    late[i] = (x["play"], shrink(x["win"], x["play"], 200, wr))
+        late = sorted(({"id": i, "n": n, "wr": w} for i, (n, w) in late.items()), key=lambda x: -x["n"])
+        builds, seen = [], set()
+        core, common = many("core_items"), [x for x in many("last_items") if self.on_map(x["ids"][0])][:3]
+        if core and core[0]["play"] >= 30 or core and len(common) < 3:
+            builds.append({"items": core[0]["ids"], "n": core[0]["play"], "from": "aram", "exact": True})
+        elif len(common) == 3:                        # caminho exato quase sem jogo: valem os três itens que mais aparecem no fim
+            builds.append({"items": [x["ids"][0] for x in common], "n": common[0]["play"], "from": "aram", "exact": False})
+        for b in builds:
+            b["face"] = face(self.st, b["items"])
+            seen.add(b["face"])
+        rift = []                                     # caminhos do Rift, de todas as rotas em que ele aparece
+        for role, lane in self.gg.lanes().items():
+            me = next((c for c in lane if c["champ"] == champ), None)
+            foe = me and self.eng.popular_foe(role, champ)
+            for x in ((self.gg.matchup(role, me["name"], foe["name"]) or {}).get("core_items") or []) if foe else []:
+                ids = self.buy(x["ids"])
+                if ids and len(ids) >= 2 and x["play"] >= 20:
+                    rift.append({"items": ids, "n": x["play"], "from": role, "face": face(self.st, ids)})
+        for x in sorted(rift, key=lambda x: -x["n"]):
+            if x["face"] not in seen and len(builds) < 4:
+                seen.add(x["face"])
+                builds.append(x)
+        for b in builds:
+            b["title"], b["say"] = FACES[b["face"]]
+        for x in sorted(rift, key=lambda x: -x["n"]):          # todos do mesmo jeito? pelo menos um caminho com outros itens
+            if len(builds) < 3 and all(len(set(x["items"]) & set(b["items"])) <= 1 for b in builds):
+                builds.append(dict(x, title="Outro caminho", say=FACES[x["face"]][1]))
+        r = many_runes(g)
+        return {"champ": champ, "n": p["n"], "wr": p["wr"], "tier": p["tier"], "rank": p["rank"], "builds": builds, "late": late[:6],
+                "hard": bool(p["wr"] and p["wr"] < .47),
+                "boots": [x["ids"][0] for x in many("boots")[:2]], "start": many("starter_items")[0]["ids"] if many("starter_items") else [],
+                "spells": many("summoner_spells")[0]["ids"] if many("summoner_spells") else [], "skills": many("skill_masteries")[0]["ids"] if many("skill_masteries") else [],
+                "order": self.eng.skill_order(g, {}),
+                "pages": [{"page": [[x["primary_page_id"]] + x["primary_rune_ids"], [x["secondary_page_id"]] + x["secondary_rune_ids"]],
+                           "shards": x.get("stat_mod_ids") or [5008, 5008, 5001], "n": x["play"]} for x in r[:1]],
+                "augments": [{"id": a["id"], "name": a["name"], "desc": clean(a["desc"])} for a in sorted(self.gg.augments(champ), key=lambda a: -(a.get("popular") or 0))[:8]]}
+
+    def bench(self, mine, others):
+        """Seu campeão e os do banco, do mais forte no ARAM para o mais fraco."""
+        out = [dict(self.power(c), mine=c == mine) for c in dict.fromkeys([mine, *others]) if c > 0]
+        return sorted(out, key=lambda x: -(x["wr"] or 0))
+
+    def blocks(self, b):
+        st, start = self.st, Counter(b["start"])
+        out = [("Itens iniciais", list(start.items())), ("Botas", [(i, 1) for i in b["boots"]])]
+        out += [(f"{x['title']}: {'mais popular no ARAM' if x['from'] == 'aram' else 'variação que veio do Rift'}", [(i, 1) for i in x["items"]]) for x in b["builds"]]
+        out.append(("Para completar", [(x["id"], 1) for x in b["late"]]))
+        return [(t, [(i, n) for i, n in items if i in st.items]) for t, items in out]
+
+
+def many_runes(g):
+    r = g.get("runes")
+    return [r] if isinstance(r, dict) else r or []

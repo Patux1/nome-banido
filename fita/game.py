@@ -1,0 +1,71 @@
+"""Prepara a partida que acabou de abrir: plano, chance e a build que os painéis vão acompanhar."""
+import threading
+import traceback
+
+from .extract import ROLES
+
+
+class Game:
+    def __init__(self, svc):
+        self.svc, self.key, self.info, self.args, self.turn = svc, None, None, None, 0
+
+    def feed(self, g, x):
+        champs = [(self.svc.st.by_id.get((p.get("rawChampionName") or "").rsplit("_", 1)[-1].lower()), p["team"], p.get("position"), p is x["me"]) for p in g["allPlayers"]]
+        key = (g["gameData"]["gameMode"], *((c, t) for c, t, _, _ in champs))
+        if key == self.key and self.info is not None:
+            return
+        self.key, self.info, self.svc.hud.build, self.args = key, {}, None, (champs, x["me"]["team"], g["gameData"]["gameMode"])
+        self.start()
+
+    def start(self):
+        self.turn += 1
+        threading.Thread(target=self.prepare, args=(self.turn, *self.args), daemon=True).start()
+
+    def redo(self):
+        """Você trocou alguém de rota: refaz o plano, a chance e a build com o lugar certo de cada um."""
+        if self.args:
+            self.start()
+
+    def prepare(self, turn, champs, team, mode):
+        svc = self.svc
+        try:
+            me = next(c for c, _, _, mine in champs if mine)
+            foes = [c for c, t, _, _ in champs if t != team and c]
+            if mode not in ("CLASSIC", "SWIFTPLAY"):
+                b = svc.aram.build(me)
+                build = {"cores": [{"items": x["items"]} for x in b["builds"]], "fourth": b.get("late") or [], "order": b.get("order"), "skills": [{"id": b.get("skills")}]}
+                info = {"mode": "aram", "champ": me, "aram": b}
+            else:
+                known = lambda same: {c: p for c, t, p, _ in champs if (t == team) == same and c and p in ROLES}
+                mine = known(True)
+                mine[me] = svc.seats.fix["me"] or mine.get(me) or svc.hud.hint or svc.engine.main_role()
+                ours = svc.seats.sure([c for c, t, _, _ in champs if t == team], "ours", mine)
+                theirs, maybe = svc.seats.place(foes, "theirs", known(False))
+                role = next((r for r, c in ours.items() if c == me), mine[me])
+                used, foe = svc.draft.used, theirs.get(role)
+                option = used["option"] if used and used["champ"] == me else None
+                if not option:                                      # o app abriu com a partida andando: vale a build que iria sozinha
+                    ways = dict.fromkeys((svc.cfg["auto_pick"], "medida", "popular"))
+                    option = next((o for k in ways for o in [svc.builds.find(me, role, foe, k, tuple(theirs.values()))] if o), None)
+                if option and option["id"] == "medida":             # a sob medida acompanha: time fechado, ou rival que você corrigiu na mão
+                    option = svc.builds.find(me, role, foe, "medida", tuple(theirs.values()), option.get("how")) or option
+                build = svc.builds.follow(option) if option else None
+                if self.turn == turn:
+                    svc.hud.build = build
+                lab, d = svc.engine.lab, svc.builds.data(me, role, foe)
+                plan = lab.plan(role, ours, theirs)
+                info = {"mode": "rift", "champ": me, "role": role, "foe": foe, "ours": ours, "theirs": theirs, "chance": lab.estimate(ours, theirs, role), "plan": plan,
+                        "seats": svc.seats.view(maybe), "needs": lab.needs(theirs.values()), "answers": lab.answers(me, role, d and d["guide"]), "build": build and build["option"]}
+            if self.turn == turn:
+                svc.hud.build, self.info = build, info
+            if info["mode"] == "rift" and self.turn == turn:
+                svc.ai.watch(me, info["role"], info["foe"], tuple(info["theirs"].values()), info["ours"])
+            for c in foes:                                    # a recarga das ultimates, para o painel de feitiços
+                svc.st.kit(c)
+        except (RuntimeError, OSError) as e:
+            if self.turn == turn and not self.info:
+                self.info = {"error": str(e)}
+        except Exception:
+            traceback.print_exc()
+        finally:
+            svc.db.close()
