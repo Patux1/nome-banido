@@ -8,30 +8,46 @@ from .kits import ap_share
 
 DD = "https://ddragon.leagueoflegends.com"
 SUPPORT_FINAL = {3869, 3870, 3871, 3876, 3877}
-VERSION = 5                              # formato do que fica guardado: mudou, baixa de novo
+VERSION = 6                              # formato do que fica guardado: mudou, baixa de novo
 # atributos de base que a conta de dano e resistência usa, nesta ordem
 BASE = ("hp", "hpperlevel", "armor", "armorperlevel", "spellblock", "spellblockperlevel", "attackdamage", "attackdamageperlevel", "attackspeed", "attackspeedperlevel", "mpperlevel")
 STATS = {"Ability Power": "ap", "Attack Damage": "ad", "Health": "hp", "Armor": "ar", "Magic Resist": "mr", "Attack Speed": "as", "Critical Strike Chance": "crit",
          "Lethality": "let", "Armor Penetration": "arpen", "Magic Penetration": "mpen", "Ability Haste": "ah", "Tenacity": "ten", "Omnivamp": "vamp", "Life Steal": "vamp",
          "Mana": "mana", "Heal and Shield Power": "hsp"}
 # o que a descrição em inglês diz que o item faz, além dos atributos
-DOES = (("cura", r"\bWounds\b"), ("escudo", r"reduces? Shields"), ("estase", r"Enter Stasis"), ("renasce", r"Upon taking lethal damage"), ("segura", r"\bLifeline\b"),
+DOES = (("cura", r"\bWounds\b"), ("escudo", r"reduces? Shields|damage to shields"), ("estase", r"Enter Stasis"), ("renasce", r"Upon taking lethal damage"), ("segura", r"\bLifeline\b"),
         ("anula", r"Spell Shield that blocks"), ("limpa", r"Removes all crowd control debuffs"), ("rasga", r"target's Armor by|their Magic Resist|more magic damage"),
         ("vida", r"enemy's current Health|target's Current Health|enemies for [\d.]+% max Health|based on their bonus Health"), ("freia", r"Reduces? the Attack Speed of nearby"),
         ("crit", r"less damage from Critical Strikes"), ("ataque", r"Reduces incoming damage from Attacks"))
 # componentes que só deixam ter um item da família
 UNIQUE = {3035: "Último Sussurro", 3077: "Tiamat", 3070: "Lágrima", 3057: "Fulgor", 3140: "Faixa de Mercúrio", 4630: "Joia da Podridão", 6660: "Brasa de Bami"}
 SAME = {"Lifeline", "Spellblade", "Annul", "Immolate", "Cleave", "Manaflow"}
-# e quem entra num grupo sem que a receita nem a descrição digam (wiki oficial, dezembro de 2026): Cutelo Negro, Terminus, Maldição da Sanguinária e Cajado do Arcanjo
-GROUPS = {UNIQUE[3035]: (3033, 3036, 3071, 3302, 6694), UNIQUE[4630]: (3135, 3137, 3302, 8010), "Lifeline": (3003, 3040, 3053, 3156, 6673), UNIQUE[3077]: (3074, 3748, 6631, 6698)}
-# o que o item dá na passiva e a ficha de atributos não mostra, com tudo acumulado. Aproximado: serve para a conta de dano e resistência
-HIDDEN = {3302: {"arpen": 30, "mpenp": 30, "ar": 18, "mr": 18}}
+# e quem entra num grupo sem que a receita nem a descrição digam (arquivos do jogo, 26.24 e teste do 27.1): Cutelo Negro, Terminus, Maldição da Sanguinária e Cajado do Arcanjo
+GROUPS = {UNIQUE[3035]: (3033, 3036, 3071, 3302, 6694), UNIQUE[4630]: (3135, 3137, 3302, 8010), "Lifeline": (2525, 3003, 3040, 3053, 3156, 6673), UNIQUE[3077]: (3074, 3748, 6631, 6698)}
+# Preço, atributos e texto vêm do Data Dragon a cada patch. O que ele não diz em número fica aqui, com o patch em que passou a valer: {item: {desde: valores}}
+# HIDDEN: o que a passiva dá com tudo acumulado. Aproximado: serve para a conta de dano e resistência
+HIDDEN = {3302: {(0, 0): {"arpen": 30, "mpenp": 30, "ar": 18, "mr": 18}, (27, 1): {"arpen": 30, "mpenp": 30}}}
+# FORCE: quanto o efeito vale, com o do 26.24 como 1. A Espada do Rei Destruído tirava 9% da vida atual de perto e 6% de longe, e passa a tirar 10% e 7%.
+# A Presa da Serpente cortava o escudo em 50% (35% de longe), e passa a só causar esse tanto a mais de dano nele
+FORCE = {3153: {(27, 1): {"vida": 1.14}}, 6695: {(27, 1): {"escudo": .6}}}
 # nome da runa de atributo na Leaguepedia -> id
 SHARDS = {"adaptive force": 5008, "attack speed": 5005, "ability haste": 5007, "move speed": 5010, "movement speed": 5010, "health scaling": 5001, "health": 5011,
           "tenacity and slow resist": 5013}
 SHARD_NAMES = {5008: "Força Adaptativa", 5005: "Velocidade de Ataque", 5007: "Aceleração de Habilidade", 5010: "Velocidade de Movimento", 5001: "Vida por nível",
                5011: "Vida", 5013: "Tenacidade"}
 plain = lambda name: re.sub(r"[^a-z0-9]", "", name.lower())
+
+
+def patch_name(version):
+    """O patch como a Riot chama, para poder comparar: o 17.1.1 do Data Dragon é o (27, 1). Desde 2025 o nome anda dez na frente do número do jogo."""
+    a, b = ([int(x) for x in re.findall(r"\d+", str(version))] + [0, 0])[:2]
+    return (a + 10 if 15 <= a < 25 else a), b
+
+
+def since(table, patch):
+    """Os valores que valem nesse patch, em uma tabela {desde: valores}."""
+    past = [k for k in table if k <= patch]
+    return table[max(past)] if past else {}
 
 
 def words(html, size):
@@ -54,12 +70,12 @@ class Static:
     def __init__(self, db, source=None):
         self.db, self.source = db, source
         self.raw = None
-        self.version = None
+        self.version, self.patch = None, (0, 0)
         self.champs, self.by_id, self.items, self.boots, self.legendary = {}, {}, {}, {}, set()
         self.runes, self.trees, self.spells, self.rune_text = {}, {}, {}, {}
         self.en_items, self.en_runes, self.kits = {}, {}, {}
         cached = db.get("static")
-        if cached and cached.get("v") in (2, 3, 4, VERSION):
+        if cached and cached.get("v") in range(2, VERSION + 1):
             self._load(cached)
 
     @property
@@ -106,7 +122,7 @@ class Static:
         text = re.sub(r"<[^>]+>", " ", v.get("description", ""))
         if re.search(r"Ferimento|Feridas Dolorosas", text, re.I):
             return {"anti": "cura"}
-        return {"anti": "escudo"} if re.search(r"reduz[^.]{0,30}escudos", text, re.I) else {}
+        return {"anti": "escudo"} if re.search(r"reduz[^.]{0,30}escudos|dano a escudos", text, re.I) else {}
 
     @staticmethod
     def _traits(v):
@@ -128,14 +144,15 @@ class Static:
 
     def _load(self, raw):
         self.version = raw["version"]
+        self.patch = patch_name(self.version)
         self.champs = {int(c["key"]): {"id": c["id"], "name": c["name"], "tags": c.get("tags", []), "ap": ap_share(c["id"], c.get("info", {})),
                                        "magic": ap_share(c["id"], c.get("info", {})) > .5, "range": c.get("range", 0), "st": c.get("st")}
                        for c in raw["champion"]["data"].values() if not c["id"].startswith("Jade_")}
         self.by_id = {c["id"].lower(): k for k, c in self.champs.items()}
         items = {int(k): v for k, v in raw["item"]["data"].items()}
-        for i, more in HIDDEN.items():
+        for i, table in HIDDEN.items():
             if items.get(i, {}).get("st"):
-                items[i]["st"] = {**items[i]["st"], **more}
+                items[i] = dict(items[i], st={**items[i]["st"], **since(table, self.patch)})
         self.items = items
         self.boots, self.legendary = {}, set()
         for i, it in items.items():
@@ -223,6 +240,10 @@ class Static:
     def does(self, i, what):
         it = self.items.get(i, {})
         return what in it.get("does", []) or it.get("anti") == what
+
+    def force(self, i, what):
+        """Quanto esse efeito vale neste patch, com 1 sendo o de antes."""
+        return since(FORCE.get(i, {}), self.patch).get(what, 1)
 
     @staticmethod
     def _buyable(it):

@@ -15,6 +15,7 @@ const nf = (v, d = 0) => v == null ? "sem dado" : v.toLocaleString("pt-BR", { mi
 const pct = v => nf(v * 100, 1) + "%";
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 const sign = v => (v > 0 ? "+" : v < 0 ? "−" : "") + nf(Math.abs(v));
+const patchName = v => { const [a, b] = String(v || "").split("."); return b == null ? "" : `${a >= 15 && a < 25 ? +a + 10 : a}.${b}`; };       // o jogo se chama de 17.1 por dentro, e a Riot chama de 27.1
 const games = n => `${nf(n)} ${n === 1 ? "jogo" : "jogos"}`;
 const ago = ts => {
   const h = (Date.now() - ts) / 36e5;
@@ -59,11 +60,12 @@ const seg = (name, opts, cur) => `<div class="seg ${/role/.test(name) ? "icons" 
 // ---------- filtro de elo: um só, vale para builds, picks e tier list ----------
 const ELO_LIST = { "Faixas": ["", "all", "ibsg", "gold_plus", "platinum_plus", "diamond_plus", "master_plus"], "Um elo só": ["iron", "bronze", "silver", "gold", "platinum", "emerald", "diamond"] };
 const bandOf = id => D.elos.find(e => e[0] === (id || "")) || D.elos[0];
-const eloSays = () => { const j = S.jobs.elo; return !S.config.elo || S.elo_on === S.config.elo && !j.error ? "" : j.running ? `baixando${j.total ? `, ${j.done} de ${j.total}` : ""}` : j.error ? "não baixou agora" : ""; };
+const eloSays = () => { const j = S.jobs.elo, e = S.elo_now; return e && (S.elo_on !== e || j.error) && (j.running || j.error) ? j.running ? `baixando${j.total ? `, ${j.done} de ${j.total}` : ""}` : "não baixou agora" : e && !S.config.elo ? "por enquanto, todos" : ""; };
+const eloWhy = () => S.jobs.elo.error || (S.elo_now && !S.config.elo ? "A temporada acabou de começar e quase ninguém chegou em Esmeralda, então os números são de todos os elos até ela encher." : "");
 function eloPick() {
   const now = S.config.elo || "", r = S.rank.find(x => x.queueType === "RANKED_SOLO_5x5")?.tier || "", mine = APEX.includes(r) ? "master_plus" : r.toLowerCase();
   const opt = id => `<option value="${id}" ${id === now ? "selected" : ""}>${esc(bandOf(id)[1])}${id && id === mine ? " (o seu)" : ""}</option>`;
-  return `<label class="field elopick"><span>Elo <em data-elosays>${eloSays()}</em></span><select data-elo aria-label="De que elo vêm os números">${Object.entries(ELO_LIST).map(([t, l]) => `<optgroup label="${t}">${l.map(opt).join("")}</optgroup>`).join("")}</select></label>`;
+  return `<label class="field elopick"><span>Elo <em data-elosays title="${esc(eloWhy())}">${eloSays()}</em></span><select data-elo aria-label="De que elo vêm os números">${Object.entries(ELO_LIST).map(([t, l]) => `<optgroup label="${t}">${l.map(opt).join("")}</optgroup>`).join("")}</select></label>`;
 }
 let eloOpen = 0;                                // a lista está aberta: a seleção de campeões não pode redesenhar por cima dela
 document.addEventListener("pointerdown", e => { if (e.target.closest?.("[data-elo]")) eloOpen = Date.now(); });
@@ -85,7 +87,7 @@ async function refresh() {
   phase = S.phase || "";
   if (!D || D.version !== S.version) D = await api("/api/static");
   $("#demo").hidden = !S.demo;
-  document.querySelectorAll("[data-elosays]").forEach(x => { x.textContent = eloSays(); x.title = S.jobs.elo.error || ""; });
+  document.querySelectorAll("[data-elosays]").forEach(x => { x.textContent = eloSays(); x.title = eloWhy(); });
   const { sync, meta, reread, elo: byElo } = S.jobs, rank = S.rank.find(r => r.queueType === "RANKED_SOLO_5x5");
   const elo = rank ? `${rankName(rank)}, ${rank.leaguePoints} PDL` : "";
   $("#who").textContent = S.riot_id ? S.riot_id.split("#")[0] : "";
@@ -269,7 +271,7 @@ function seatsBox(s) {
     const id = s[side][r], me = side === "ours" && r === s.me, at = `${side}.${r}`;
     return `<button class="seat ${me ? "me" : ""}" data-seat="${at}" aria-pressed="${seat === at}" title="${id ? esc(cname(id)) : me ? "Você" : "Vazio"}, ${ROLE[r]}${maybe.has(id) ? ", rota incerta" : ""}">${id ? champ(id, 42) : `<span class="pic" style="--s:42px">${me ? "você" : ""}</span>`}${maybe.has(id) ? "<i>?</i>" : ""}</button>`;
   };
-  return `<section class="seats"><div class="headline"><h2>Quem joga em cada rota</h2><span class="help">${seat ? "Agora clique em outro do mesmo time para trocar os dois." : s.touched ? '<button class="linkish" data-unseat>Voltar ao automático</button>' : "Rota errada? Clique em dois do mesmo time para trocar."}</span></div>
+  return `<section class="seats"><div class="headline"><h2>Quem joga em cada rota</h2><span class="help">${seat ? "Agora clique em outro do mesmo time para trocar os dois." : s.touched ? '<button class="linkish" data-unseat>Voltar ao automático</button>' : `${s.told ? "O LoL confirmou a rota deles." : "Rota errada?"} Clique em dois do mesmo time para trocar.`}</span></div>
     <div class="seatgrid"><span></span>${Object.keys(ROLE).map(r => `<span class="dim">${ROLES_UI[r].split("</svg>")[0]}</svg><small>${ROLE[r]}</small></span>`).join("")}
       <b class="up">Seu time</b>${Object.keys(ROLE).map(r => cell("ours", r)).join("")}<b class="down">Eles</b>${Object.keys(ROLE).map(r => cell("theirs", r)).join("")}</div></section>`;
 }
@@ -464,7 +466,7 @@ async function viewSettings() {
       <p class="help">Grava só a janela do LoL, com a placa de vídeo. O microfone nunca é gravado. Quando a partida acaba, sobram os highlights e os seus erros, e o resto é apagado. Fica tudo no seu PC. Vale para as filas marcadas em Suas partidas. Se o jogo perder quadros, use a qualidade leve ou desligue.</p>
       <div class="when"><label class="field"><span>Qualidade</span><select name="film_quality">${[["leve", "Leve: 720p, 30 quadros"], ["boa", "Boa: 1080p, 30 quadros"], ["alta", "Alta: 1080p, 60 quadros"]].map(([k, t]) => `<option value="${k}" ${k === c.film_quality ? "selected" : ""}>${t}</option>`).join("")}</select></label>
         <label class="field"><span>Som</span><select name="film_sound">${[["jogo", "Só o do jogo"], ["tudo", "Tudo que toca no PC, com Discord e música"], ["nao", "Sem som"]].map(([k, t]) => `<option value="${k}" ${k === c.film_sound ? "selected" : ""}>${t}</option>`).join("")}</select></label>
-        <label class="field"><span>Espaço máximo, em GB</span><input type="number" name="film_space" min="1" max="500" value="${c.film_space}"></label></div>
+        <label class="field"><span>Espaço máximo por conta, em GB</span><input type="number" name="film_space" min="1" max="500" value="${c.film_space}"></label></div>
       <p class="help">Passou do espaço, saem primeiro os lances e os erros mais antigos, e depois os highlights mais fracos.</p></fieldset>
     <fieldset ${dis}><legend>Meta</legend>
       <label class="field"><span>Atualizar a cada quantas horas</span><input type="number" name="meta_hours" min="1" max="168" value="${c.meta_hours}"></label></fieldset>
@@ -475,7 +477,7 @@ async function viewSettings() {
       <p class="help">A do Gemini é gratuita em <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>. No plano gratuito, o Google pode usar o que recebe para melhorar os produtos dele. Daqui saem só campeões, itens e números, nada da sua conta. Com as duas chaves, quem responde é o Claude, e como ele é cobrado por uso, só entra sozinho se você marcar a opção acima.</p></fieldset>
     <div class="stay"><button class="btn main">Salvar ajustes</button></div></form>
     <div class="side-col">
-      <section><h2>Situação</h2><p style="margin:10px 0">Cliente do LoL: <b>${S.demo ? "de mentira" : S.client_open ? "conectado" : "fechado"}</b><br>${S.riot_id ? `Conta: <b>${esc(S.riot_id)}</b><br>` : ""}Partidas guardadas: <b>${S.mine}</b><br>Versão: <b>${esc(S.app)}</b>${S.meta_at ? `<br>Meta atualizado: ${ago(S.meta_at * 1000)}` : ""}</p>
+      <section><h2>Situação</h2><p style="margin:10px 0">Cliente do LoL: <b>${S.demo ? "de mentira" : S.client_open ? "conectado" : "fechado"}</b><br>${S.riot_id ? `Conta: <b>${esc(S.riot_id)}</b><br>` : ""}Partidas guardadas: <b>${S.mine}</b><br>${S.away?.length ? `Outras contas guardadas: ${S.away.map(([who, n]) => `<b>${esc(who)}</b> (${nf(n)} ${n === 1 ? "partida" : "partidas"})`).join(", ")}<br>` : ""}Versão: <b>${esc(S.app)}</b>${S.meta_at ? `<br>Meta atualizado: ${ago(S.meta_at * 1000)}` : ""}</p>
         ${[S.jobs.sync, S.jobs.meta].filter(j => j.error).map(j => `<p class="down" style="margin-bottom:10px">${esc(j.error)}</p>`).join("")}
         <div class="row"><button class="btn" id="sync" ${dis}>Buscar minhas partidas</button><button class="btn" id="meta" ${dis}>Atualizar o meta</button></div></section>
       ${S.update.able ? `<section><h2>Atualização</h2><p id="upsay" style="margin:8px 0 10px">${UPDATE_SAY()}</p>

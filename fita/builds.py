@@ -16,10 +16,11 @@ logit = lambda p: math.log(p / (1 - p))
 sig = lambda x: 1 / (1 + math.exp(-x))
 
 FOES = 5                    # quantos confrontos comuns entram na soma
-# que jeito de itemizar cada runa principal costuma acompanhar. Só decide que runa anda com que itens nas opções alternativas
+# que jeito de itemizar cada runa principal costuma acompanhar. Só decide que runa anda com que itens nas opções alternativas.
+# 8359 (Cleptomancia) e 8466 (Titanato) entram no 27.1: a primeira dá ouro para quem alterna habilidade e ataque, a outra rende em luta longa para quem tem vida
 FITS = {8005: "contato critico lutador", 8008: "contato critico", 8021: "contato critico lutador mago", 8010: "lutador magoduro contato mago", 8112: "mago letal magoduro",
-        8128: "mago letal critico magoduro", 9923: "critico letal contato", 8351: "apoio tanque contato", 8360: "tanque mago", 8369: "mago letal critico magoduro",
-        8437: "tanque lutador", 8439: "tanque lutador", 8465: "apoio tanque", 8214: "apoio mago", 8229: "mago letal magoduro", 8230: "mago lutador tanque contato magoduro",
+        8128: "mago letal critico magoduro", 9923: "critico letal contato", 8351: "apoio tanque contato", 8359: "critico contato letal lutador mago apoio", 8360: "tanque mago", 8369: "mago letal critico magoduro",
+        8437: "tanque lutador", 8439: "tanque lutador", 8465: "apoio tanque", 8466: "tanque lutador magoduro", 8214: "apoio mago", 8229: "mago letal magoduro", 8230: "mago lutador tanque contato magoduro",
         8992: "mago magoduro"}
 
 

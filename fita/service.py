@@ -44,7 +44,8 @@ class Service:
         self.cfg, self.db = cfg, db
         self.client = client or Client(lambda: cfg["lol_dir"])
         self.st = Static(db, static_source)
-        self.gg = Opgg(db, lambda: cfg["meta_hours"], opgg_send, lambda: cfg["elo"])
+        self.thin = bool(db.get("thin"))                 # começo de temporada: quase ninguém de Esmeralda para cima ainda
+        self.gg = Opgg(db, lambda: cfg["meta_hours"], opgg_send, self.elo)
         self.engine = Engine(db, self.st, cfg, self.gg)
         self.seats = Seats(self)
         self.draft = Draft(self)
@@ -56,6 +57,10 @@ class Service:
         self.jobs = {"sync": Job(), "meta": Job(), "elo": Job(), "reread": Job()}
         self.lock, self.reading = threading.Lock(), threading.Lock()
         self.client_open = False
+
+    def elo(self):
+        """O filtro de elo que está valendo. Sem filtro é de Esmeralda para cima, a não ser no começo da temporada: quase ninguém chegou lá, e aí valem todos."""
+        return self.cfg["elo"] or ("all" if self.thin else "")
 
     # --- tarefas de fundo ----------------------------------------------------
     def start(self, name):
@@ -104,11 +109,8 @@ class Service:
             raise
         self.client_open = True
         self._static(job)
-        if self.db.get("owner") != me["puuid"]:      # outra conta logada: começa do zero
-            self.db.run("DELETE FROM mine")
-            self.db.run("DELETE FROM parts")
-            self.db.run("DELETE FROM live WHERE riot_id<>?", me["riot_id"])
-            self.db.set("owner", me["puuid"])
+        if self.db.get("owner") != me["puuid"]:
+            self.swap_account(me)
         self.db.set("riot_id", me["riot_id"])
         ranks = self.client.ranks()
         self.db.set("rank", ranks)
@@ -143,11 +145,22 @@ class Service:
         if skipped:
             self.db.set("skipped", ((self.db.get("skipped") or []) + skipped)[-300:])
         self.link_live()
+        self.clips.claim()
         job.text = "Analisando as partidas"
         self.reanalyze()
         self.film.harvest()
         job.done = job.total
         job.text = f"{new} {'partida nova' if new == 1 else 'partidas novas'}" if new else "Tudo em dia"
+
+    def swap_account(self, me):
+        """Outra conta logou. O que é da que saiu fica guardado, e o que já existia da que entrou volta para a tela. O treino também é de cada uma."""
+        old, focus = self.db.get("owner"), self.cfg["focus"]
+        with self.reading:                               # ninguém refaz análise no meio da troca
+            back = self.db.change(old, me["puuid"], me["riot_id"], {"focus": focus})
+        hers = (back.get("more") or {}).get("focus") or {}
+        if old and hers != focus:
+            self.cfg.update({"focus": hers})
+        self.hud.reset()
 
     def link_live(self):
         """Casa gravação ao vivo com a partida: mesmo campeão, início com até 5 min de diferença."""
@@ -341,6 +354,10 @@ class Service:
         self._static(job)
         self.gg.fresh_after = int(time.time())
         job.text = "Lendo o meta de cada rota no OP.GG"
+        self.thin = self.gg.thin()
+        self.db.set("thin", self.thin)
+        if not self.thin:
+            self.db.set("spots", self.gg.spots())
         self.gg.lanes()
         self.db.set("meta_at", int(time.time()))
         role = self.engine.main_role()               # deixa prontas as builds que você mais deve abrir
@@ -360,7 +377,7 @@ class Service:
     def _elo(self, job):
         """Baixa os números do elo que você filtrou. Se você trocar de filtro no meio, emenda no novo."""
         while True:
-            elo = self.cfg["elo"]
+            elo = self.elo()
             if not elo:
                 break
             name = ELOS[elo][2]
@@ -370,19 +387,19 @@ class Service:
             job.text = f"Baixando os números {name}"
             self.gg.load(elo, tell)
             self.db.set("elo_ver", self.st.version)
-            if self.cfg["elo"] == elo:
+            if self.elo() == elo:
                 break
         job.text = "Números do elo prontos"
         self.draft.hurry()
 
     def filter(self):
         """O filtro de elo mudou: o que já foi baixado vale na hora, o resto começa a baixar."""
-        if self.cfg["elo"] and self.stale_elo():
+        if self.elo() and self.stale_elo():
             self.start("elo")
         self.draft.hurry()
 
     def stale_elo(self):
-        return self.gg.age(self.cfg["elo"]) > 24 or self.db.get("elo_ver") != self.st.version
+        return self.gg.age(self.elo()) > 24 or self.db.get("elo_ver") != self.st.version
 
     def scheduler(self, stop):
         """Enquanto o app está aberto: meta de tempos em tempos e suas partidas assim que o cliente aparece."""
@@ -398,7 +415,7 @@ class Service:
                 if stale and not meta.running and not (meta.error and now - (meta.ended or 0) < 900):
                     self.start("meta")
                 elo = self.jobs["elo"]
-                if self.cfg["elo"] and self.db.get("meta_at") and self.stale_elo() and not elo.running and not (elo.error and now - (elo.ended or 0) < 900):
+                if self.elo() and self.db.get("meta_at") and self.stale_elo() and not elo.running and not (elo.error and now - (elo.ended or 0) < 900):
                     self.start("elo")
             except Exception:
                 traceback.print_exc()

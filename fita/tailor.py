@@ -110,7 +110,7 @@ class Tailor:
         pen, mpen = 1 - min(60, get("arpen")) / 100, 1 - min(60, get("mpenp")) / 100
         if does("rasga"):                                                   # derreter resistência vale como penetração, e o time também aproveita
             pen, mpen = pen * (.82 if get("ad") else 1), mpen * (.9 if ap or not get("ad") else 1)
-        melt = sum((.4 * me.swing if self.st.stat(i, "as") else .17 if self.st.stat(i, "ap") else .08) for i in have if self.st.does(i, "vida") and i != GIANT)
+        melt = sum((.4 * me.swing if st.stat(i, "as") else .17 if st.stat(i, "ap") else .08) * st.force(i, "vida") for i in have if self.st.does(i, "vida") and i != GIANT)
         need = 0.
         aims = [me.aim[0 if f.tank else 1 if f.tough else 2] * f.near for f in team]
         for f, w in zip(team, aims):
@@ -164,7 +164,8 @@ class Tailor:
         if does("cura"):
             out.append((5.5 * th["cura"] - 1.1, f"reduz a cura de {names('cura')}", who["cura"]))
         if does("escudo"):
-            out.append((3 * th["escudo"] - .9, f"quebra os escudos de {names('escudo')}", who["escudo"]))
+            cut = self.st.force(i, "escudo")
+            out.append((3 * th["escudo"] * cut - .9, f"{'quebra os' if cut == 1 else 'causa mais dano nos'} escudos de {names('escudo')}", who["escudo"]))
         if does("estase"):
             out.append(((3.4 if near else 1.6) * (th["combo"] - .3), f"deixa você intocável na hora do combo de {names('combo')}", who["combo"]))
         if does("segura"):

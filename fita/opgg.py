@@ -388,13 +388,24 @@ class Opgg:
         self.at(elo)
         return (time.time() - self._at[1]) / 3600 if self._at[2] else float("inf")
 
-    def load(self, elo, tell=None):
-        """Baixa a força de todos os campeões em um elo. A lista de rotas do OP.GG não aceita filtro, mas a ficha de cada campeão aceita e traz todas as rotas dele."""
-        main, got = {}, {}
+    def spots(self):
+        """{campeão: (jogos, rota principal, nome)}, de Esmeralda para cima."""
+        main = {}
         for role, lane in self.base().items():
             for c in lane:
                 if c["play"] > main.get(c["champ"], (0,))[0]:
                     main[c["champ"]] = (c["play"], role, c["name"])
+        return main
+
+    def thin(self):
+        """Quase ninguém joga de Esmeralda para cima? É o que acontece quando a temporada nova zera o elo de todo mundo."""
+        plays = sorted((c["play"] for lane in self.base().values() for c in lane), reverse=True)[:20]
+        return not plays or plays[-1] < 800
+
+    def load(self, elo, tell=None):
+        """Baixa a força de todos os campeões em um elo. A lista de rotas do OP.GG não aceita filtro, mas a ficha de cada campeão aceita e traz todas as rotas dele."""
+        main, got = {int(c): tuple(x) for c, x in (self.db.get("spots") or {}).items()}, {}
+        main.update(self.spots())                        # quem sumiu da lista de Esmeralda para cima continua sendo perguntado
 
         def ask(champ, role, name):
             got[champ] = self.call("lol_get_champion_analysis", {"champion": slug(name), "position": LANE[role], "game_mode": "ranked", "lang": "en_US", "tier": ELOS[elo][0], "desired_output_fields": [

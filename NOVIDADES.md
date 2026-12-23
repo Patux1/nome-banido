@@ -2,6 +2,13 @@
 
 O que está aqui aparece no aviso de versão nova, dentro do app. Uma linha por item, na linguagem de quem joga.
 
+## 1.1.1
+
+- Trocou de conta? O histórico, os clipes e o treino de cada uma ficam guardados e voltam quando ela volta.
+- Pronto para o 27.1: Terminus e os outros itens refeitos com os valores de cada patch, e as runas Cleptomancia e Titanato.
+- A partir do 27.1, o app lê a rota dos inimigos no fim da seleção e refaz a build na hora.
+- O gráfico de elo só usa o que a Riot mostra, sem estimativa, e separa uma temporada da outra.
+
 ## 1.1.0
 
 - Dá para escolher e confirmar o campeão pelo app, na tela Ao vivo.

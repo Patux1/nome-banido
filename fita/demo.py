@@ -682,10 +682,10 @@ def past_seasons():
 
 
 def fake_elo(db, who):
-    """O elo depois de cada uma das últimas partidas, como se o app já estivesse ligado nelas. As mais antigas ficam de fora, para mostrar a estimativa."""
+    """O elo depois de cada uma das últimas partidas, como se o app já estivesse ligado nelas."""
     from .ladder import named
     r, v, w, l = random.Random(5), 1447, 61, 58
-    for g in db.all("SELECT ts,duration,win FROM mine WHERE queue=420 ORDER BY ts DESC LIMIT 19"):
+    for g in db.all("SELECT ts,duration,win FROM mine WHERE queue=420 ORDER BY ts DESC LIMIT 40"):
         tier, div, lp = named(v)
         db.run("INSERT OR REPLACE INTO elo VALUES(?,'RANKED_SOLO_5x5',?,'lol',?,?,?,?,?)", who, g["ts"] // 1000 + g["duration"] + 90, tier, div, lp, w, l)
         v, w, l = v - (r.randint(18, 24) if g["win"] else -r.randint(16, 21)), w - bool(g["win"]), l - (not g["win"])

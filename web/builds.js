@@ -39,7 +39,7 @@ class BuildPicker {
 
   // ctx: { champ, role, enemy, foes, where: "campeao" | "selecao" | "partida", spells, sent }
   show(slot, ctx) {
-    const key = JSON.stringify([ctx.champ, ctx.role]), all = JSON.stringify([ctx.champ, ctx.role, ctx.enemy || 0, ctx.foes || [], ctx.where, S.config.elo || ""]);
+    const key = JSON.stringify([ctx.champ, ctx.role]), all = JSON.stringify([ctx.champ, ctx.role, ctx.enemy || 0, ctx.foes || [], ctx.where, S.elo_now]);
     if (this.el.parentNode !== slot) slot.append(this.el);
     const live = JSON.stringify([ctx.spells, ctx.sent]);
     this.ctx = ctx;

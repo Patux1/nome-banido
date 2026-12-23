@@ -82,9 +82,14 @@ class Clips:
     def view(self):
         return {"list": self.list(), "patch": self.patch(), "ready": self.ready() if self.supported else None, "supported": self.supported, "busy": self.busy, "job": self.job, "folder": str(videos()) if self.supported else None}
 
+    def claim(self):
+        """Clipe de versão antiga não dizia de que conta era. Se a partida dele é desta, ele é desta."""
+        self.svc.db.run("UPDATE clips SET who=? WHERE who IS NULL AND match_id IN (SELECT match_id FROM mine)", self.svc.db.get("owner"))
+
     def list(self):
+        """Os vídeos da conta que está aberta. Os das outras continuam na pasta, e voltam para cá quando ela voltar."""
         out = []
-        for r in self.svc.db.all("SELECT * FROM clips ORDER BY id DESC"):
+        for r in self.svc.db.all("SELECT * FROM clips WHERE who IS NULL OR who=? ORDER BY id DESC", self.svc.db.get("owner")):
             if Path(r["file"]).is_file():              # apagou o vídeo na pasta? Ele some daqui também
                 out.append({"match": r["match_id"], "a": r["a"], "b": r["b"], "title": r["title"], "url": f"/clip/c{r['id']}{Path(r['file']).suffix}", "own": False, "kind": r["kind"] or "replay", "cuts": json.loads(r["cuts"]) if r["cuts"] else [[r["a"], r["b"], 0]]})
         if not self.supported:
@@ -371,7 +376,7 @@ class Clips:
                 dest = folder / f"{name} - {k}.webm"
             shutil.move(str(src), str(dest))
             shutil.rmtree(src.parent, ignore_errors=True)
-            self.svc.db.run("INSERT INTO clips(match_id,a,b,file,title,made) VALUES(?,?,?,?,?,?)", r["match_id"], m["a"], b, str(dest), m["title"], int(time.time()))
+            self.svc.db.run("INSERT INTO clips(match_id,a,b,file,title,made,who) VALUES(?,?,?,?,?,?,?)", r["match_id"], m["a"], b, str(dest), m["title"], int(time.time()), self.svc.db.get("owner"))
             self.job["made"] += 1
         self.job.update(done=len(todo), text="Fechando o replay")
         self._close()

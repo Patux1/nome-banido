@@ -17,7 +17,7 @@ async function viewGame(id) {
   if (!tabs[gameTab]) gameTab = "erros";
   main.innerHTML = `<div class="head"><span class="vs" style="display:flex;gap:6px;align-items:end">${champ(g.champ, 64)}${g.opp ? champ(g.opp, 40) : ""}</span>
       <div><h1>${g.win ? "Vitória" : "Derrota"} com ${esc(cname(g.champ))}${g.opp ? " contra " + esc(cname(g.opp)) : ""}</h1>
-      <p class="dim">${ago(g.ts)}, ${clock(g.duration)} de jogo, patch ${esc(g.patch)}${reel.length ? ", com vídeo" : g.live ? ", acompanhada ao vivo" : ""}</p></div>
+      <p class="dim">${ago(g.ts)}, ${clock(g.duration)} de jogo, patch ${esc(patchName(g.patch))}${reel.length ? ", com vídeo" : g.live ? ", acompanhada ao vivo" : ""}</p></div>
       <div class="kda num"><b>${g.kda.join(" / ")}</b><p class="dim">${g.cs} de farm</p></div></div>
     ${g.focus ? `<section class="panel focusbox" style="margin-top:16px"><div><h2>${g.focus.ok ? "Bateu a meta do treino" : "Ficou fora da meta do treino"}</h2><p class="dim">${esc(g.focus.title)}: ${num(g.focus.value, g.focus)} de ${esc(g.focus.label.toLowerCase())}, com meta de ${g.focus.up ? "pelo menos" : "no máximo"} ${num(g.focus.goal, g.focus)}.</p></div></section>` : ""}
     <section class="theatre ${m ? "" : "nomap"} ${reel.length ? "cine" : ""}">${m ? `<div>${reel.length ? `<div class="cinehead"><p id="cinesay"></p><div class="seg" role="group" aria-label="O que mostrar"><button type="button" data-view="video" aria-pressed="true">Vídeo</button><button type="button" data-view="mapa" aria-pressed="false">Mapa</button></div></div>

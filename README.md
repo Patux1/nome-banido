@@ -38,6 +38,8 @@ Ele abre em janela própria, sem navegador e sem janela preta. Por baixo usa o m
 
 Com o cliente fechado, você ainda vê tudo o que já foi guardado. O cliente às vezes só libera as últimas 20 partidas, mas o app guarda tudo o que já viu, então o histórico cresce com o uso.
 
+**Mais de uma conta.** Entrou com outra conta no cliente? O histórico, as análises, os clipes, as gravações, o elo e o treino de cada uma ficam separados. Os da que saiu ficam guardados e voltam inteiros quando ela volta, sem baixar de novo.
+
 O meta se atualiza a cada 12 horas **enquanto o app estiver aberto**.
 
 **Atualização.** Com o app aberto, ele procura versão nova a cada dez minutos, baixa e avisa no alto da janela. Você clica em **Atualizar agora** e ele troca e reabre em poucos segundos, na mesma janela. O histórico e os ajustes continuam. No meio de uma partida, ele espera ela acabar. Se a versão nova não abrir no seu PC, a anterior volta sozinha. Em **Ajustes** dá para deixar ele se atualizar sem perguntar, ou não procurar. Quem usa versão anterior à 1.1.0 instala por cima uma última vez.
@@ -91,7 +93,7 @@ Ao confirmar o campeão, a build padrão é enviada sozinha, e a lista para troc
 
 ### Filtro de elo
 
-O seletor **Elo** aparece no **Ao vivo**, em **Campeões** e no **Simulador**, e vale para o app inteiro. Dá para escolher um elo só (Ferro, Bronze, Prata, Ouro, Platina, Esmeralda ou Diamante) ou uma faixa, como Ouro+ ou Mestre+. O padrão é Esmeralda+, que é o do OP.GG.
+O seletor **Elo** aparece no **Ao vivo**, em **Campeões** e no **Simulador**, e vale para o app inteiro. Dá para escolher um elo só (Ferro, Bronze, Prata, Ouro, Platina, Esmeralda ou Diamante) ou uma faixa, como Ouro+ ou Mestre+. O padrão é Esmeralda+, que é o do OP.GG. No começo de uma temporada o elo de todo mundo volta para trás e quase não há jogos nessa faixa: aí o app usa todos os elos até ela encher, e avisa ao lado do seletor.
 
 - **Nos picks, nos bans, na tier list e na chance da partida,** a força de cada campeão passa a ser a daquele elo. Na primeira vez que você usa um elo, o app baixa a ficha de todos os campeões nele, o que leva uns 20 segundos.
 - **O confronto direto** o OP.GG só divulga de Esmeralda para cima. O app usa esse confronto e ajusta pelo quanto cada um dos dois rende a mais ou a menos no elo escolhido.
@@ -99,7 +101,7 @@ O seletor **Elo** aparece no **Ao vivo**, em **Campeões** e no **Simulador**, e
 
 ### Trocar alguém de rota
 
-O cliente informa as rotas do seu time e o jogo informa as de todos depois que abre, mas os dois às vezes erram. O que falta é deduzido pelas rotas em que cada campeão costuma aparecer. Se a dedução errar, abra **Ao vivo**, clique em um campeão do quadro **Quem joga em cada rota** e depois em outro do mesmo time: os dois trocam. Vale para o seu time e para o deles, na seleção e na partida, e o rival, os picks, a build, a chance e os painéis passam a seguir a troca até o jogo acabar.
+O cliente informa as rotas do seu time e o jogo informa as de todos depois que abre, mas os dois às vezes erram. A partir do patch 27.1, o cliente também mostra a rota de cada inimigo nos últimos 15 segundos da seleção: o app lê, corrige o seu rival e refaz a build na hora. Até lá, o que falta é deduzido pelas rotas em que cada campeão costuma aparecer. Se a dedução errar, abra **Ao vivo**, clique em um campeão do quadro **Quem joga em cada rota** e depois em outro do mesmo time: os dois trocam. Vale para o seu time e para o deles, na seleção e na partida, e o rival, os picks, a build, a chance e os painéis passam a seguir a troca até o jogo acabar.
 
 ### Como a nota de um pick é feita
 
@@ -247,7 +249,7 @@ Roubo de objetivo é certeza quando o app acompanhou a partida ao vivo, porque o
 
 O gráfico fica no **Início** e tem duas vistas.
 
-**Partidas.** Um passo por ranqueada. Depois de cada partida o app anota o elo e o PDL que o cliente mostra, e a linha cheia liga esses pontos. O que veio antes de o app começar a anotar é tracejado: é uma estimativa pelas vitórias e derrotas, com uns 20 PDL por partida, ajustada aos pontos conhecidos. Com umas partidas medidas, ela passa a usar a sua média. Clique em um ponto para abrir a partida.
+**Partidas.** Um ponto para cada elo que a Riot mostrou: o que o cliente do LoL dá depois de cada ranqueada e o que o OP.GG anotou do seu perfil público. O app não estima nada: onde ninguém leu o elo, não tem ponto. Se você jogou com ele fechado, o ponto seguinte junta as partidas do intervalo. Quando a temporada vira, a linha quebra e a conta recomeça, porque voltar para o Ferro em janeiro não é queda sua. Clique em um ponto para abrir a partida.
 
 **Temporadas.** Como cada temporada terminou e até onde você chegou nela, tirado do seu perfil público no OP.GG. Se ele ainda não conhece a sua conta, o app mostra o endereço do seu perfil: abra uma vez e a vista aparece.
 

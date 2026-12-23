@@ -45,6 +45,8 @@ def read(s):
     ban = [a for a in acts if a.get("type") == "ban" and a.get("actorCellId") == me["cellId"] and not a.get("completed")]
     pick = my_pick(s)
     picking = any(a.get("type") == "pick" and (a.get("completed") or a.get("isInProgress")) for a in acts)      # começou a escolha, acabou o ban
+    phase = (s.get("timer") or {}).get("phase")
+    shown = phase in ("FINALIZATION", "GAME_STARTING")                 # a rota dos inimigos só vale a partir da hora em que ela aparece na sua tela
     return {
         "mates": {spot(p): wish(p) for p in others if spot(p) and wish(p)}, "to_ban": bool(ban) and not picking,
         "bench": [b["championId"] for b in s.get("benchChampions") or [] if b.get("championId", 0) > 0],
@@ -53,8 +55,9 @@ def read(s):
         "allies": [p["championId"] or p.get("championPickIntent") or 0 for p in others if p["championId"] or p.get("championPickIntent")],
         "taken": sorted((bans | {p["championId"] for p in others} | {p["championId"] for p in s["theirTeam"]}) - {0, -1}),
         "bans": sorted(bans - {0, -1}), "enemies": [p["championId"] for p in s["theirTeam"] if p["championId"] > 0],
+        "theirs": {p["championId"]: spot(p) for p in s["theirTeam"] if shown and p["championId"] > 0 and spot(p)},
         "turn": {"now": bool(pick.get("isInProgress"))} if pick else None, "ends": deadline(s.get("timer") or {}),
-        "phase": (s.get("timer") or {}).get("phase"), "aram": bool(s.get("benchEnabled")), "game": s.get("gameId") or 0,
+        "phase": phase, "aram": bool(s.get("benchEnabled")), "game": s.get("gameId") or 0,
         "spells": [me.get("spell1Id") or 0, me.get("spell2Id") or 0]}
 
 
@@ -245,9 +248,10 @@ class Draft:
             self.sent, self.choice, self.inside = None, None, {}
             seats.clear()
             self.svc.ai.new_game()
+        seats.hear(d["theirs"])
         role = seats.fix["me"] or d["role"] or eng.main_role()
-        elo = (self.svc.cfg["elo"], self.svc.gg.on)
-        key = (d["game"], role, tuple(d["allies"]), tuple(d["taken"]), tuple(d["enemies"]), d["locked"], d["to_ban"], tuple(d["bench"]), d["hover"] if d["aram"] else 0, json.dumps(seats.fix, sort_keys=True), elo)
+        elo = (self.svc.gg.elo(), self.svc.gg.on)
+        key = (d["game"], role, tuple(d["allies"]), tuple(d["taken"]), tuple(d["enemies"]), d["locked"], d["to_ban"], tuple(d["bench"]), d["hover"] if d["aram"] else 0, json.dumps([seats.fix, seats.said], sort_keys=True), elo)
         if d["turn"] and self.free is None:              # uma vez por seleção
             self.free = sorted(self.svc.client.pickable() or [])
         if key != self._key:
@@ -385,7 +389,7 @@ class Draft:
             return
         id = None if role == "ARAM" else mine["id"] if mine else self.svc.cfg["auto_pick"]
         theirs = tuple(sorted(self.now["enemies"])) if id in ("medida", "ia") else ()
-        want = (champ, role, foe, id, theirs, (self.svc.ai.last(champ, role) or {}).get("at") if id == "ia" else None, self.svc.cfg["elo"])
+        want = (champ, role, foe, id, theirs, (self.svc.ai.last(champ, role) or {}).get("at") if id == "ia" else None, self.svc.gg.elo())
         if self._want != want:
             self._want, self._since = want, time.time()
         if (self.sent or {}).get("key") != want and self._tried != want and time.time() - self._since >= steady:
