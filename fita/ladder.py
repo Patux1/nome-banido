@@ -10,7 +10,7 @@ TIERS = ["IRON", "BRONZE", "SILVER", "GOLD", "PLATINUM", "EMERALD", "DIAMOND"]
 APEX = ["MASTER", "GRANDMASTER", "CHALLENGER"]
 DIVS = ["IV", "III", "II", "I"]
 QUEUES = {"RANKED_SOLO_5x5": 420, "RANKED_FLEX_SR": 440}
-SHOW = 120
+SHOW = 500                                       # uma temporada inteira de quem joga muito
 REGION = {"BR1": "BR", "NA1": "NA", "EUW1": "EUW", "EUN1": "EUNE", "KR": "KR", "LA1": "LAN", "LA2": "LAS", "OC1": "OCE", "TR1": "TR", "RU": "RU", "JP1": "JP",
           "SG2": "SEA", "PH2": "SEA", "TH2": "SEA", "TW2": "TW", "VN2": "VN", "ME1": "ME"}
 

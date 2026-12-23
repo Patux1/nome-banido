@@ -115,6 +115,7 @@ class Service:
         if self.db.get("owner") != me["puuid"]:
             self.swap_account(me)
         self.db.set("riot_id", me["riot_id"])
+        self.db.set("icon", me.get("icon"))
         ranks = self.client.ranks()
         self.db.set("rank", ranks)
         ladder.note(self.db, me["puuid"], ranks)
@@ -424,6 +425,9 @@ class Service:
             try:
                 meta, sync, now = self.jobs["meta"], self.jobs["sync"], time.time()
                 was, self.client_open = self.client_open, self.client.is_open()
+                who = self.client.seen if self.client_open else None
+                if who and who["puuid"] == self.db.get("owner") and who["icon"] != self.db.get("icon"):          # trocou o ícone com o cliente aberto
+                    self.db.set("icon", who["icon"])
                 if self.client_open and not sync.running and (not was or not sync.ended or now - sync.ended > 900):
                     self.start("sync")
                 stale = self.st.outdated or now - (self.db.get("meta_at") or 0) > self.cfg["meta_hours"] * 3600

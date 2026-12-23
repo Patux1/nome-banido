@@ -2,9 +2,15 @@
 
 O que está aqui aparece no aviso de versão nova, dentro do app. Uma linha por item, na linguagem de quem joga.
 
+## 1.1.3
+
+- O Início mostra o ícone da sua conta no lugar do campeão que você mais joga.
+- O escudo do elo aparece ao lado do seu nome, igual ao das builds dos monos.
+- O gráfico de elo virou um cartão pequeno. Passe o mouse para ver o dia, o elo, os PDL e o campeão de cada partida, e clique para abrir a análise.
+
 ## 1.1.2
 
-- Cada erro da análise agora vale o ouro que custou, com o preço na tela.
+- Os erros da análise agora valem o ouro que custaram, com o preço na tela sempre que dá para contar.
 - A análise abre sozinha no fim da partida. Na fila ou na seleção, ela só avisa.
 - Painel novo com a build inteira e respostas prontas, como "Se Zed ficar forte: Zhonya".
 - Caderno de confrontos em Campeões: o seu histórico contra cada rival e as suas anotações, que voltam na próxima seleção.

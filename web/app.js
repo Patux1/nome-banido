@@ -41,6 +41,9 @@ const pic = (src, name, size, kind = "") => `<span class="pic ${kind}" style="--
 const cname = id => D.champs[id]?.name || "Desconhecido";
 const champ = (id, size = 44) => pic(D.champs[id] ? `${cdn()}/champion/${D.champs[id].id}.png` : "", cname(id), size, "face");
 const icon = (id, size = 38) => pic(`${cdn()}/item/${id}.png`, D.items[id]?.name || "Item", size);
+const myName = () => (S.riot_id || "").split("#")[0];
+// o ícone da sua conta. Um recém-lançado pode não estar no Data Dragon do patch: aí ele vem do CommunityDragon. Sem ícone conhecido ficam as iniciais
+const mePic = (size = 58) => `<span class="pic" id="me" data-icon="${S.icon ?? ""}" style="--s:${size}px" title="${esc(myName())}">${esc(myName().replace(/[^\p{L}]/gu, "").slice(0, 2))}${S.icon == null ? "" : `<img src="${cdn()}/profileicon/${+S.icon}.png" alt="Ícone da sua conta" onerror="this.onerror=()=>this.remove();this.src='https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/profile-icons/${+S.icon}.jpg'">`}</span>`;
 const ARROW = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="m4 2 4 4-4 4"/></svg>';
 const GLYPH = {
   TOP: '<path d="M3 17V3h14l-4 4H7v6z" fill="currentColor"/><path d="M17 8v9H8"/>', JUNGLE: '<path d="M10 18C9 12 7 7 3 3c5 2 7 6 7 9 0-4 1-8 5-10-2 5-1 7-2 10 1-2 2-3 4-4-2 4-4 7-7 10z" fill="currentColor"/>',
@@ -91,7 +94,8 @@ async function refresh() {
   document.querySelectorAll("[data-elosays]").forEach(x => { x.textContent = eloSays(); x.title = eloWhy(); });
   const { sync, meta, reread, elo: byElo } = S.jobs, rank = S.rank.find(r => r.queueType === "RANKED_SOLO_5x5");
   const elo = rank ? `${rankName(rank)}, ${rank.leaguePoints} PDL` : "";
-  $("#who").textContent = S.riot_id ? S.riot_id.split("#")[0] : "";
+  $("#who").textContent = myName();
+  if ($("#me") && $("#me").dataset.icon !== String(S.icon ?? "")) $("#me").outerHTML = mePic();       // trocou o ícone no cliente
   $("#status").textContent = S.live.recording ? `${S.film?.recording ? "Filmando" : "Acompanhando"} a partida, ${clock(S.live.time)}`
     : sync.running ? sync.text : meta.running ? meta.text : reread.running ? reread.text
     : elo || (S.client_open ? sync.error || "" : "Esperando o cliente do LoL abrir");
@@ -393,13 +397,12 @@ async function viewHome() {
   const wins = l.filter(g => g.win).length, by = {}, e = v.errors[0], n = v.reviewed;
   l.forEach(g => { const c = by[g.champ] ||= { id: g.champ, n: 0, w: 0, k: [0, 0, 0] }; c.n++; c.w += g.win; g.kda.forEach((x, i) => c.k[i] += x); });
   const pool = Object.values(by).sort((a, b) => b.n - a.n).slice(0, 5), kda = k => nf((k[0] + k[2]) / Math.max(1, k[1]), 1);
-  main.innerHTML = `${S.film?.able && S.film.on && !S.config.film_told ? `<div class="note" id="told"><p>As suas partidas são filmadas, agora com som: só a janela e o som do LoL. Discord, música e microfone ficam de fora, e fica tudo no seu PC. No fim sobram os clipes dos highlights e dos erros, e o resto é apagado.</p><span class="row"><button class="btn main" data-told="1">Combinado</button><button class="btn" data-told="">Não filmar</button></span></div>` : ""}${tiltBox(S.tilt)}<section class="hero">${champ(pool[0].id, 58)}
-      <div><h1>${esc((S.riot_id || "").split("#")[0])}</h1><p class="rank">${rank ? `<b>${rankName(rank)}</b>, ${rank.leaguePoints} PDL <span class="dim num">${rank.wins} vitórias e ${rank.losses} derrotas</span>` : '<span class="dim">Sem elo na solo/duo</span>'}</p></div>
+  main.innerHTML = `${S.film?.able && S.film.on && !S.config.film_told ? `<div class="note" id="told"><p>As suas partidas são filmadas, agora com som: só a janela e o som do LoL. Discord, música e microfone ficam de fora, e fica tudo no seu PC. No fim sobram os clipes dos highlights e dos erros, e o resto é apagado.</p><span class="row"><button class="btn main" data-told="1">Combinado</button><button class="btn" data-told="">Não filmar</button></span></div>` : ""}${tiltBox(S.tilt)}<section class="hero">${mePic()}
+      <div><h1 class="named">${esc(myName())}${rank ? crest({ tier: rank.tier, div: rank.rank, lp: rank.leaguePoints }, 30) : ""}</h1><p class="rank">${rank ? `<b>${rankName(rank)}</b>, ${rank.leaguePoints} PDL <span class="dim num">${rank.wins} vitórias e ${rank.losses} derrotas</span>` : '<span class="dim">Sem elo na solo/duo</span>'}</p></div>
       <div class="form"><span class="dim">Últimas partidas, a mais nova à direita</span><div class="streak" role="img" aria-label="${l.slice(0, 10).reverse().map(g => g.win ? "vitória" : "derrota").join(", ")}">${l.slice(0, 10).reverse().map(g => `<i class="${g.win ? "w" : ""}">${g.win ? "V" : "D"}</i>`).join("")}</div></div></section>
     <dl class="stats num"><div><dt>Vitórias em ${l.length} jogos</dt><dd>${nf(wins / l.length * 100)}%</dd></div><div><dt>KDA</dt><dd>${kda([0, 1, 2].map(i => l.reduce((a, g) => a + g.kda[i], 0)))}</dd></div>
       <div><dt>Farm por minuto</dt><dd>${nf(avg(g => g.cs / g.duration * 60), 1)}</dd></div><div><dt>Mortes por jogo</dt><dd>${nf(avg(g => g.kda[1]), 1)}</dd></div></dl>
-    <section class="panel elo" id="elo" hidden></section>
-    <div class="cols"><div class="stack"><section class="panel"><div class="headline"><h2>Últimas partidas</h2><a href="#partidas">Ver todas</a></div><div class="games short" style="margin:0">${l.slice(0, 6).map(gameRow).join("")}</div></section>
+    <div class="cols home"><section class="panel elo" id="elo" hidden></section><div class="stack"><section class="panel"><div class="headline"><h2>Últimas partidas</h2><a href="#partidas">Ver todas</a></div><div class="games short" style="margin:0">${l.slice(0, 6).map(gameRow).join("")}</div></section>
         <section class="panel"><div class="headline"><h2>Seus campeões</h2><a href="#escolher">Encontrar outro</a></div><ul class="mini">${pool.map(c => `<li>${champ(c.id, 40)}<span><b>${esc(cname(c.id))}</b><small>${games(c.n)}</small></span><span class="num"><b>${nf(c.w / c.n * 100)}%</b><small>${kda(c.k)} de KDA</small></span></li>`).join("")}</ul></section></div>
       <div class="stack">${k.top?.length ? `<section class="panel"><div class="headline"><h2>${k.focus ? "Em treino" : "Treinar primeiro"}</h2><a href="#coach">Abrir o coach</a></div>${k.focus ? `<h3>${esc(k.focus.title)}</h3><p class="dim" style="margin:4px 0 10px">${k.focus.games.length ? `Na meta em ${k.focus.games.filter(g => g[1]).length} de ${k.focus.games.length} partidas desde que você começou.` : "A próxima partida já conta."}</p>` : `<ol class="top3">${k.top.map(t => `<li>${esc(t.title)}</li>`).join("")}</ol>`}</section>` : ""}
         ${e ? `<section class="panel"><h2>O que mais custa caro</h2><h3>${esc(e.title)}</h3><p class="dim" style="margin:4px 0 10px">Aconteceu em ${e.hits.length} das últimas ${n} partidas${e.cost ? `, e custou uns ${nf(e.cost)} de ouro somando todas` : ""}.</p>

@@ -68,7 +68,7 @@ input:hover,select:hover,textarea:hover{border-color:#45535C}
 
 /* início */
 .hero{display:flex;align-items:center;gap:18px;padding:0 0 18px;border:0;flex-wrap:wrap}
-.hero h1{font-size:29px}
+.hero h1{font-size:29px}.hero .named{gap:10px}
 .form{margin-left:auto;display:grid;gap:3px;justify-items:end;font-size:14px}
 .streak{display:flex;gap:11px}.streak i{font:600 15.5px/1.3 "Source Sans 3",sans-serif;color:var(--down-ink)}.streak i.w{color:var(--up-ink)}
 .stats{display:flex;flex-wrap:wrap;gap:6px 46px;border-block:1px solid var(--line);padding:11px 0 12px;margin:0 0 22px}
@@ -348,9 +348,19 @@ dialog::backdrop{background:rgba(5,8,10,.78)}dialog form{margin:0;max-width:none
 .bars .up,.legend .up{background:var(--up)}.bars .down,.legend .down{background:var(--down)}.bars .dim,.legend .dim{background:#4B575F}.bars .dead,.legend .dead{background:repeating-linear-gradient(135deg,#66727A 0 4px,#47535B 4px 8px)}
 .legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;color:var(--dim);margin-bottom:8px}.legend span{display:inline-flex;align-items:center;gap:6px}.legend i{width:10px;height:10px}
 .game small.best{color:var(--gold)}.lastbest{display:grid;gap:12px}
-.cross[hidden]{display:none}.elo{margin:0 0 20px}.elo .headline{justify-content:flex-start;gap:6px 26px}.elo .headline h2{margin-right:auto}.eloplot{position:relative;margin-top:12px}.eloplot svg{display:block;width:100%;touch-action:pan-y}.eloplot text{fill:var(--dim);font-size:13.5px}.eloplot text.ink{fill:var(--ink)}.eloplot text.now{fill:var(--ink);font-weight:600;font-size:14.5px}
-.eltip{position:absolute;pointer-events:none;background:var(--raise);border:1px solid var(--gold-line);padding:8px 12px 9px;font-size:14.5px;line-height:1.4;white-space:nowrap}.eltip small{color:var(--dim);font-size:13.5px}
-.help.keys{max-width:none}.keys{display:flex;flex-wrap:wrap;gap:4px 22px;margin-top:8px}.keys .k{display:inline-flex;align-items:center;gap:8px}.k::before{content:"";flex:none}.k.dot::before{width:9px;height:9px;border-radius:50%;background:var(--gold)}.k.hollow::before{width:9px;height:9px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--gold)}.k.win::before{width:7px;height:9px;background:var(--up);margin-bottom:7px}.k.loss::before{width:7px;height:9px;background:var(--down);margin-top:7px}.lastbest>div{display:grid;gap:4px}.lastbest p{font-size:14.5px;line-height:1.42}
+/* o gráfico de elo: um cartão no topo da coluna da direita, e a primeira coisa quando a janela é estreita */
+.cols.home{grid-template-areas:"jogos elo" "jogos resto";grid-template-rows:auto 1fr}.cols.home>.elo{grid-area:elo}.cols.home>.stack{grid-area:jogos}.cols.home>.stack~.stack{grid-area:resto}
+.cols.home:has(>.elo[hidden]){grid-template-areas:"jogos resto";grid-template-rows:auto}.elo[hidden]{display:none}
+.elo{display:grid;gap:9px;padding-bottom:14px}.elo header,.elo footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 14px}.elo footer{font-size:14.5px;min-height:33px}.elo .seg{gap:0 14px}.elo .seg button{font-size:14.5px}
+.nowrank{display:flex;align-items:center;gap:6px;white-space:nowrap}.nowrank b{font-weight:600;color:var(--c)}.nowrank .num{margin-left:3px}
+.eloplot{position:relative}.eloplot svg{display:block;width:100%;touch-action:pan-y;cursor:crosshair}.eloplot text{fill:var(--dim);font-size:13px}
+.eloplot path{fill:none;stroke:var(--ink);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.eloplot circle{fill:var(--ink);stroke:var(--panel);stroke-width:2}.eloplot circle.high{fill:var(--panel);stroke:var(--ink);stroke-width:1.5}
+.cross[hidden]{display:none}.cross line{stroke:var(--ink);stroke-opacity:.55}.eloplot .cross circle{fill:var(--gold);stroke:var(--panel)}
+.eloplot .drawn{stroke-dasharray:1;animation:elodraw .5s ease-out}@keyframes elodraw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}@media(prefers-reduced-motion:reduce){.eloplot .drawn{animation:none}}
+.rung{position:absolute;left:0;transform:translateY(-50%);display:flex;align-items:center;gap:5px;color:var(--dim);font-size:13px;line-height:1;pointer-events:none}.rung i{width:19px}
+.eltip{position:absolute;z-index:2;pointer-events:none;background:var(--raise);border:1px solid var(--gold-line);padding:9px 14px 10px;font-size:14.5px;line-height:1.4;white-space:nowrap;display:grid;justify-items:center;gap:3px;text-align:center}.eltip[hidden]{display:none}.eltip small{color:var(--dim);font-size:13.5px}
+.eltip b{display:flex;align-items:center;gap:6px;font-size:16px;font-weight:600}.eltip em{font-style:normal;margin-left:4px}.eltip .how{display:flex;align-items:center;gap:6px;margin-top:3px}
+.lastbest>div{display:grid;gap:4px}.lastbest p{font-size:14.5px;line-height:1.42}
 /* highlights */
 .highgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:18px;align-items:start}
 .high{padding:0;display:grid}.high video{width:100%;display:block}
@@ -385,6 +395,7 @@ code{background:var(--edge);padding:1px 6px;font-size:14px;overflow-wrap:anywher
 @media(max-width:900px){
   .player{display:none}nav{overflow-x:auto;scrollbar-width:none}
   .split,.review,.cols,.theatre,.hero-high,.stagebox{grid-template-columns:minmax(0,1fr)}.mapside{max-width:430px}
+  .cols.home{grid-template-areas:"elo" "jogos" "resto";grid-template-rows:auto}.cols.home:has(>.elo[hidden]){grid-template-areas:"jogos" "resto"}
   .tiergrid{grid-template-columns:36px repeat(5,minmax(130px,1fr));overflow-x:auto;padding-bottom:6px}
   .board{grid-template-columns:1fr 1fr}#mid{grid-column:1/-1;order:-1}.phases4{grid-template-columns:1fr 1fr}.phases4 .panel:nth-child(3){border-left:0}
   .form{margin-left:0;justify-items:start}

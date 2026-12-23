@@ -639,7 +639,7 @@ class FakeClient(Client):
         if "item-sets" in path:
             return json.loads(json.dumps(self.sets))
         if path.endswith("current-summoner"):
-            return {"puuid": "eu", "summonerId": 77, "gameName": "Demo", "tagLine": "BAN"}
+            return {"puuid": "eu", "summonerId": 77, "gameName": "Demo", "tagLine": "BAN", "profileIconId": 588}
         if "current-ranked-stats" in path:
             return {"queueMap": {"RANKED_SOLO_5x5": {"tier": "GOLD", "division": "II", "leaguePoints": 47, "wins": 61, "losses": 58}, "RANKED_FLEX_SR": {"tier": "NONE"}}}
         if "gameflow/v1/session" in path:

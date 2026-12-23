@@ -234,6 +234,37 @@ class ClienteDoLol(unittest.TestCase):
         self.assertIsNone(s.run_now("sync"))
         self.assertEqual(sorted(s.db.away()), [("Demo#BAN", 5), ("Smurf#BAN", 5)])
 
+    def test_icone_da_conta(self):
+        """O ícone vem do cliente, é de cada conta e muda na tela pouco depois de você trocar."""
+        good, face = self.fake.__class__.get, {"eu": 588, "outra": 4568}
+        who = ["eu"]
+        self.fake.get = lambda path: {"puuid": who[0], "gameName": who[0], "tagLine": "BAN", "profileIconId": face[who[0]]} if path.endswith("current-summoner") else good(self.fake, path)
+        s = self.service("icone")
+        self.assertIsNone(s.db.get("icon"))                                                                # antes do primeiro login, a tela mostra as iniciais
+        s.run_now("sync")
+        self.assertEqual(s.db.get("icon"), 588)
+
+        def look():                                                                                        # uma volta do agendador
+            stop = mock.Mock(wait=mock.Mock(side_effect=[False, True]))
+            with mock.patch.object(s, "start"):
+                s.scheduler(stop)
+            return s.db.get("icon")
+        face["eu"] = 29
+        self.assertEqual(look(), 29)
+        who[0] = "outra"
+        self.assertEqual(look(), 29)                                                                       # outra conta: quem troca é a leitura do histórico, tudo junto
+        with mock.patch.object(s.client, "history", return_value=[]):
+            s.run_now("sync")
+            self.assertEqual((s.db.get("icon"), look()), (4568, 4568))
+            who[0] = "eu"
+            s.run_now("sync")
+        self.assertEqual(s.db.get("icon"), 29)
+        for odd in (-1, None, "7"):
+            face["eu"] = odd
+            self.assertIsNone(look())                                                                      # conta sem ícone
+        face["eu"] = 0
+        self.assertEqual(look(), 0)                                                                        # o zero é um ícone de verdade
+
     def test_troca_de_conta_que_falha_nao_perde_nada(self):
         s = self.service("falha")
         s.run_now("sync")

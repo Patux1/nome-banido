@@ -51,7 +51,7 @@ O meta se atualiza a cada 12 horas **enquanto o app estiver aberto**.
 
 | Tela | O que tem |
 |---|---|
-| Início | o seu resumo, a trajetória de elo, as últimas partidas e o que treinar primeiro |
+| Início | a sua conta com ícone e elo, o seu resumo, a trajetória de elo, as últimas partidas e o que treinar primeiro |
 | Ao vivo | bans, picks, rotas, feitiços, escolha de build, chance e plano da partida; no jogo, os números dos painéis e o Raio-X dos jogadores |
 | Simulador | qualquer draft montado à mão, sorteado ou copiado da seleção aberta, com a mesma conta da partida de verdade |
 | Campeões | recomendação pelo seu estilo, melhores picks, tier list, todas as builds do campeão, caderno de confrontos, montador de conjunto, tabela da rota e ARAM |
@@ -282,11 +282,11 @@ Roubo de objetivo é certeza quando o app acompanhou a partida ao vivo, porque o
 
 ## Trajetória de elo
 
-O gráfico fica no **Início** e tem duas vistas.
+O gráfico é um cartão pequeno no **Início**, ao lado das últimas partidas. Passe o mouse, ou use as setas do teclado, para ver cada ponto: dia e hora, elo, PDL, quanto mudou e com qual campeão. Clique para abrir a partida. Embaixo ficam o saldo e o período: 7 dias, 30 dias, a temporada ou tudo. Só aparece o período que muda alguma coisa no gráfico.
 
-**Partidas.** Um ponto para cada elo que a Riot mostrou: o que o cliente do LoL dá depois de cada ranqueada e o que o OP.GG anotou do seu perfil público. O app não estima nada: onde ninguém leu o elo, não tem ponto. Se você jogou com ele fechado, o ponto seguinte junta as partidas do intervalo. Quando a temporada vira, a linha quebra e a conta recomeça, porque voltar para o Ferro em janeiro não é queda sua. Clique em um ponto para abrir a partida.
+**De onde sai.** Um ponto para cada elo que a Riot mostrou: o que o cliente do LoL dá depois de cada ranqueada e o que o OP.GG anotou do seu perfil público. O app não estima nada: onde ninguém leu o elo, não tem ponto. Se você jogou com ele fechado, o ponto seguinte junta as partidas do intervalo. Quando a temporada vira, a linha quebra e a conta recomeça, porque voltar para o Ferro em janeiro não é queda sua.
 
-**Temporadas.** Como cada temporada terminou e até onde você chegou nela, tirado do seu perfil público no OP.GG. Se ele ainda não conhece a sua conta, o app mostra o endereço do seu perfil: abra uma vez e a vista aparece.
+**Passadas.** Como cada temporada terminou e até onde você chegou nela, tirado do seu perfil público no OP.GG. Se ele ainda não conhece a sua conta, o app mostra o endereço do seu perfil: abra uma vez e a vista aparece.
 
 O app só mostra o elo e o PDL oficiais. Ele não calcula MMR.
 

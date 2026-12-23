@@ -107,9 +107,18 @@ class Client:
     def get(self, path):
         return self.request("GET", path)
 
+    seen = None                                 # quem estava na conta na última olhada: {puuid, icon}
+
+    @staticmethod
+    def face(s):
+        """O número do ícone da conta. Conta sem ícone vem como -1."""
+        i = s.get("profileIconId")
+        return i if isinstance(i, int) and i >= 0 else None
+
     def is_open(self):
         try:
-            self.get("/lol-summoner/v1/current-summoner")
+            s = self.get("/lol-summoner/v1/current-summoner")
+            self.seen = {"puuid": s.get("puuid"), "icon": self.face(s)}
             return True
         except ClientError:
             return False
@@ -121,7 +130,7 @@ class Client:
             raise
         except ClientError:
             raise ClientError("O cliente do LoL está aberto, mas sem login. Entre na sua conta.") from None
-        return {"puuid": s["puuid"], "id": s.get("summonerId"), "riot_id": f"{s.get('gameName') or s.get('displayName')}#{s.get('tagLine', '')}"}
+        return {"puuid": s["puuid"], "id": s.get("summonerId"), "riot_id": f"{s.get('gameName') or s.get('displayName')}#{s.get('tagLine', '')}", "icon": self.face(s)}
 
     def ranks(self):
         q = self.get("/lol-ranked/v1/current-ranked-stats").get("queueMap") or {}

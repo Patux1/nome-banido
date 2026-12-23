@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS guesses(
 LATER = {"clips": {"kind": "TEXT", "cuts": "TEXT", "score": "REAL", "who": "TEXT"}}         # colunas que chegaram depois da tabela
 # o que é da conta que está jogando. Quando outra entra, isto vai para uma tabela away_ do mesmo formato, com a dona anotada, e volta quando ela voltar
 HERS = ("mine", "parts", "live")
-KEPT = ("riot_id", "rank", "mastery", "skipped", "rows_version", "report_stamp")
+KEPT = ("riot_id", "icon", "rank", "mastery", "skipped", "rows_version", "report_stamp")
 
 
 def pack(obj):
