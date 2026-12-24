@@ -116,7 +116,7 @@ class App:
         from fita.db import pack, unpack
         self.svc.st.refresh()
         if self.db.get("meta_at") and self.db.get("rows_version") == service.REPORT_VERSION:
-            if not self.db.one("SELECT 1 FROM elo LIMIT 1"):
+            if not self.db.one("SELECT 1 FROM games LIMIT 1"):
                 d.fake_elo(self.db, self.db.get("owner"))
             if not self.db.one("SELECT 1 FROM guesses LIMIT 1"):
                 d.fake_diary(self.db)

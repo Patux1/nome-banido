@@ -2,9 +2,15 @@
 
 O que está aqui aparece no aviso de versão nova, dentro do app. Uma linha por item, na linguagem de quem joga.
 
+## 1.1.6
+
+- O gráfico do Início ganhou a vista Saldo: vitórias menos derrotas, partida a partida, desde o começo da temporada ou até onde o cliente do LoL guardar. Abra o LoL uma vez com o app ligado para as partidas antigas entrarem.
+- A vista PDL continua só com elo oficial, e avisa desde quando ele existe: o LoL não guarda o PDL de partidas antigas.
+- Corrigido o topo do Início, que desde a 1.1.4 mostrava o elo por cima dos outros números.
+
 ## 1.1.5
 
-- O gráfico de elo busca sozinho as ranqueadas de antes do app no seu perfil do OP.GG e mostra a temporada inteira, partida por partida. Continua sendo só elo oficial.
+- O gráfico de elo passou a procurar no OP.GG as ranqueadas de antes do app. Não funcionou: o servidor deles não manda o elo de cada partida. A 1.1.6 resolve de outro jeito.
 
 ## 1.1.4
 

@@ -1,4 +1,4 @@
-"""O que veio na 1.1.4 e na 1.1.5: o Coach fase a fase, os dois times lado a lado (tipo de dano, sinergias) e o elo das partidas de antes do app."""
+"""O Coach fase a fase, os dois times lado a lado (tipo de dano, sinergias) e a temporada de antes do app."""
 import json
 import sys
 import time
@@ -10,7 +10,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_fita as base  # noqa: E402
 import test_mapa as mapa  # noqa: E402
-from fita import demo, hud, ladder, live, macro, opgg, panels, sevens, teams
+from fita import client, demo, hud, ladder, live, macro, opgg, panels, sevens, teams
 from fita.config import Config
 from fita.service import Service
 
@@ -236,160 +236,270 @@ class DoisTimes(unittest.TestCase):
 DAY = 86400
 
 
-class Subida(unittest.TestCase):
-    """O elo das ranqueadas de antes do app, lido do histórico que o OP.GG guarda do perfil."""
+class Temporada(unittest.TestCase):
+    """As ranqueadas de antes do app: o resultado de cada uma vem do cliente do LoL, e o elo das últimas, do OP.GG."""
     def setUp(self):
-        self.db, _ = base.fresh(f"sobe{self.id()}")
+        self.db, _ = base.fresh(f"temporada{self.id()}")
         self.db.set("owner", "eu")
         self.db.set("riot_id", "Alguém#BR1")
-        self.db.run("INSERT INTO mine(match_id,ts,pid,champ,role,win,queue,duration) VALUES('BR1_1',?,1,103,'MIDDLE',1,420,1800)", int(time.time() * 1000))
-        year = time.localtime()
-        self.t0 = max(time.mktime((year.tm_year - (year.tm_yday < 45), 1, 9, 12, 0, 0, 0, 0, -1)), time.time() - 200 * DAY)
+        self.t0, self.now = ladder.floor() + 9 * DAY, time.time()
 
-    def season(self, n, late=True, start=1210):
-        """n partidas: três vitórias para cada duas derrotas. Devolve [(quando, campeão, venceu, elo anotado)] e onde a conta termina."""
-        gap, v, out = (time.time() - 3 * DAY - self.t0) / n, start, []
-        for i in range(n):
-            win = i % 5 < 3
-            old, v = v, max(0, v + (21 if win else -19))
-            out.append((int(self.t0 + i * gap), 100 + i % 7, win, v if late else old))
-        return out, v
+    @staticmethod
+    def raw(gid, ts, win, champ=103, queue=420, long=1800, **stats):
+        """Uma partida do jeito que o cliente do LoL lista: só com a linha de quem está na conta."""
+        return {"gameId": gid, "platformId": "BR1", "queueId": queue, "mapId": 11, "gameCreation": int(ts * 1000), "gameDuration": long,
+                "participantIdentities": [{"participantId": 4, "player": {"puuid": "eu"}}],
+                "participants": [{"participantId": 4, "championId": champ, "stats": dict({"win": win, "kills": 3, "deaths": 2, "assists": 9, "gameEndedInEarlySurrender": False}, **stats)}]}
 
-    def serve(self, games, takes, per=20, tier=True, mix=()):
-        """O servidor deles: da mais nova para a mais velha, uma página por vez, no formato compacto."""
-        self.asked = []
-        iso = lambda t: time.strftime("%Y-%m-%dT%H:%M:%S+09:00", time.gmtime(t + 9 * 3600))
+    def season(self, n, start=None, end=None, first=1):
+        """n partidas espalhadas, três vitórias para cada duas derrotas."""
+        start, end = start or self.t0, end or self.now - 2 * DAY
+        return [self.raw(first + i, start + (end - start) * i / n, i % 5 in (0, 2, 3)) for i in range(n)]
+
+    def lol(self, games, cap=200, refuse=0, last=None):
+        """Um cliente do LoL que solta até `cap` por vez, recusa pedido maior que `refuse` e só lembra das `last` mais novas."""
+        l, c, self.asked = sorted(games, key=lambda g: -g["gameCreation"])[:last], client.Client(), []
+
+        def get(path):
+            if path.endswith("current-summoner"):
+                return {"puuid": "eu", "gameName": "Alguém", "tagLine": "BR1"}
+            a, b = (int(x.split("=")[1]) for x in path.split("?")[1].split("&"))
+            self.asked.append((a, b))
+            if refuse and b - a + 1 > refuse:
+                raise client.ClientError("O cliente do LoL respondeu com erro 400.")
+            return {"games": {"games": l[a:min(b + 1, a + cap)]}}
+        c.get, c.pause = get, 0
+        return c
+
+    def count(self, w, l, ago=DAY, v=1471, queue="RANKED_SOLO_5x5"):
+        tier, div, lp = ladder.named(v)
+        ladder.note(self.db, "eu", [{"queueType": queue, "tier": tier, "rank": div, "leaguePoints": lp, "wins": w, "losses": l}], self.now - ago)
+
+    def svc(self, lol=None, send=None):
+        return SimpleNamespace(db=self.db, client=lol, gg=opgg.Opgg(self.db, lambda: 6, send or mock.Mock(side_effect=opgg.OpggError("sem-dado"))))
+
+    def tally(self, games):
+        won = sum(g["participants"][0]["stats"]["win"] for g in games)
+        return won, len(games) - won
+
+    def test_a_temporada_inteira_de_qualquer_jeito_que_o_cliente_solte(self):
+        season = self.season(298)
+        aram = [self.raw(1000 + i, self.t0 + i * DAY, True, queue=450) for i in range(150)]
+        before = self.season(90, ladder.floor() - 80 * DAY, ladder.floor() - 20 * DAY, 5000)
+        w, l = self.tally(season)
+        self.count(w, l)
+        for how in ({}, {"cap": 100}, {"cap": 20}, {"cap": 20, "refuse": 20}):
+            with self.subTest(how):
+                self.db.run("DELETE FROM games")
+                self.db.run("DELETE FROM kv WHERE k LIKE 'climb:%'")
+                job, s = SimpleNamespace(done=0), self.svc(self.lol([*season, *aram, *before], **how))
+                ladder.climb(s, job)
+                d = ladder.path(s)
+                r = d["run"]
+                self.assertEqual((len(r), job.done, d["read"]), (298, 298, True))
+                self.assertEqual((r[0]["w"] + r[0]["l"], r[0]["new"], r[-1]["w"], r[-1]["l"], r[-1]["v"]), (1, True, w, l, w - l))
+                self.assertTrue(all(abs(b["v"] - a["v"]) == 1 and (b["v"] > a["v"]) == bool(b["win"]) for a, b in zip(r, r[1:])))
+                self.assertEqual((r[-1]["kda"], r[-1]["match"], r[-1]["at"]), ([3, 2, 9], None, ("GOLD", "II", 71)))
+                self.assertTrue(all(a < b for (a, _), (b, _) in zip(self.asked[how.get("refuse", 0) > 0:], self.asked[1 + (how.get("refuse", 0) > 0):])))        # nunca pede o mesmo pedaço duas vezes
+        n = len(self.asked)
+        ladder.climb(s)
+        self.assertEqual(len(self.asked), n)                                  # é uma vez por conta
+
+    def test_cliente_que_so_guarda_ate_um_ponto(self):
+        season = self.season(298)
+        w, l = self.tally(season)
+        self.count(w, l)
+        s = self.svc(self.lol(season, last=182))
+        ladder.climb(s)
+        r = ladder.path(s)["run"]
+        a, b = self.tally(season[:117])
+        self.assertEqual((len(r), r[0]["w"], r[0]["l"], r[0]["new"], r[-1]["v"]), (182, a, b, False, w - l))        # a conta certa mesmo sem ver o começo
+
+    def test_remake_e_outras_filas_nao_contam(self):
+        g = self.season(10)
+        w, l = self.tally(g)
+        self.count(w, l)
+        ladder.keep(self.db, "eu", [*g, self.raw(50, self.now - 3 * DAY, False, long=190), self.raw(51, self.now - 3 * DAY, True, long=400, gameEndedInEarlySurrender=True),
+                                    self.raw(52, self.now - 3 * DAY, True, queue=400), dict(self.raw(53, self.now - 3 * DAY, True), participants=[]), self.raw(54, self.now - 3 * DAY, True, queue=440)])
+        self.assertEqual(self.db.one("SELECT COUNT(*) n FROM games")["n"], 11)
+        s = self.svc()
+        self.assertEqual(len(ladder.path(s)["run"]), 10)
+        self.count(1, 0, queue="RANKED_FLEX_SR")
+        d = ladder.path(s, "RANKED_FLEX_SR")
+        self.assertEqual((d["queues"], len(d["run"]), d["run"][0]["w"]), (["RANKED_SOLO_5x5", "RANKED_FLEX_SR"], 1, 1))
+
+    def test_partida_completa_acha_quem_e_voce(self):
+        g = self.raw(1, self.now - DAY, True)
+        g["participants"].insert(0, {"participantId": 9, "championId": 1, "stats": {"win": False}})
+        ladder.keep(self.db, "eu", [g])
+        self.assertEqual(tuple(self.db.one("SELECT champ,win FROM games")), (103, 1))
+        ladder.keep(self.db, "outra", [g])                                     # sem ninguém com esse nome, e com mais de uma linha, não chuta
+        self.assertEqual(self.db.one("SELECT COUNT(*) n FROM games")["n"], 1)
+
+    def test_a_virada_da_temporada_recomeca_a_conta(self):
+        old, new = self.season(40, self.now - 120 * DAY, self.now - 60 * DAY), self.season(12, self.now - 30 * DAY, self.now - 3 * DAY, 100)
+        ladder.keep(self.db, "eu", [*old, *new, self.raw(200, self.now - 3600 * 5, True)])
+        self.count(100, 90, 59 * DAY)
+        self.count(*self.tally(new), 2 * DAY)
+        r = ladder.path(self.svc())["run"]
+        self.assertEqual([k for k, g in enumerate(r) if g["new"]], [40])
+        self.assertEqual((r[39]["w"], r[39]["l"]), (100, 90))
+        w, l = self.tally(new)
+        self.assertEqual((r[40]["w"] + r[40]["l"], r[51]["w"], r[52]["w"], r[52]["l"]), (1, w, w + 1, l))        # a última ainda não estava na contagem do cliente
+        self.db.run("DELETE FROM elo WHERE wins=100")
+        r = ladder.path(self.svc())["run"]
+        self.assertEqual((len(r), r[0]["new"], r[0]["w"] + r[0]["l"]), (13, True, 1))                         # ninguém contou aquela temporada, então ela não entra
+        self.db.run("DELETE FROM elo")
+        self.db.run("INSERT INTO elo(who,queue,ts,src,tier,div,lp) VALUES('eu','RANKED_SOLO_5x5',?,'opgg','GOLD','II',20)", int(self.now))
+        r = ladder.path(self.svc())["run"]
+        self.assertEqual((len(r), r[-1]["w"], r[39]["v"]), (53, None, 24 - 16))                               # sem contagem nenhuma, o saldo sai da primeira conhecida
+
+    def test_o_que_o_app_ja_tinha_aparece_com_o_lol_fechado(self):
+        for i in range(6):
+            self.db.run("INSERT INTO mine(match_id,ts,pid,champ,role,win,queue,duration) VALUES(?,?,1,104,'JUNGLE',?,420,1800)", f"BR1_{i}", int((self.now - (9 - i) * DAY) * 1000), i % 2)
+        self.count(150, 148)
+        d = ladder.path(self.svc())
+        self.assertEqual((len(d["run"]), d["read"], d["run"][-1]["match"], d["run"][-1]["w"], d["run"][0]["w"] + d["run"][0]["l"]), (6, False, "BR1_5", 150, 293))
+        self.assertIsNone(d["run"][0]["kda"])
+
+    def test_a_sincronizacao_mantem_em_dia(self):
+        s = service("temporada_sync", sync=False)
+        good = s.client.get
+
+        def get(path):
+            out = good(path)
+            if "/matches?" in path:
+                for g in out["games"]["games"]:
+                    g.update(self.raw(g["gameId"], g["gameCreation"] / 1000, True))
+            return out
+        with mock.patch.object(s.client, "get", side_effect=get):
+            self.assertIsNone(s.run_now("sync"))
+        self.assertEqual(s.db.one("SELECT COUNT(*) n FROM games WHERE who='eu'")["n"], s.db.one("SELECT COUNT(*) n FROM mine")["n"])
+        with mock.patch.object(s.gg, "near", return_value=[]) as asked:
+            self.assertIsNone(s.run_now("climb"))
+        self.assertEqual((asked.call_args.args, ladder.read(s.db, "eu", near=True)), (("BR", "Demo", "BAN"), True))
+        s.db.set("climb:eu", dict(s.db.get("climb:eu"), v=ladder.SCAN - 1))
+        self.assertFalse(ladder.read(s.db, "eu"))
+
+    # --- o elo das últimas, que o OP.GG anotou ---
+    TAKES = {"game_id": {"type": "string"}, "created_at": {"type": "string"}, "region": {}, "lang": {}, "client_app": {},
+             "desired_output_fields": {"description": "Select ONLY from fields below.\n\nAvailable fields:\n- data.game_detail.id\n- data.game_detail.participants\n\nServer-injected fields:\n- data.nada"}}
+
+    def deles(self, games, tier=True, takes=None, broken=()):
+        """O servidor deles: a lista sem elo, e o detalhe de cada partida com os dez."""
+        self.asked, iso = [], lambda t: time.strftime("%Y-%m-%dT%H:%M:%S+09:00", time.gmtime(t + 9 * 3600))
 
         def send(tool, args):
             self.asked.append((tool, args))
             if tool == "tools/list":
-                return json.dumps(takes)
-            l = sorted([*games, *mix], key=lambda g: -g[0])
-            if args.get("ended_at"):
-                l = [g for g in l if iso(g[0]) < args["ended_at"]]
-            l = l[(args.get("page", 1) - 1) * per:][:per]
-            rows = []
-            for ts, champ, win, v in l:
-                t, d, lp = ladder.named(v) if v is not None else (None, None, None)
-                info = f'TierInfo("{t}",{4 - ladder.DIVS.index(d)},{lp},null)' if tier and t else "TierInfo(null,null,null,30)"
-                rows.append(f'GameHistory("{iso(ts)}","{"SOLORANKED" if champ < 900 else "ARAM"}",[null,Participant({champ},"JUNGLE",{info},Stats(1,2,3,"{"WIN" if win else "LOSE"}"))])')
-            return ("class LolListSummonerMatches: data\nclass Data: game_history\nclass GameHistory: created_at,game_type,participants\nclass Participant: champion_id,position,tier_info,stats\n"
-                    f"class TierInfo: tier,division,lp,level\nclass Stats: kill,death,assist,result\n\nLolListSummonerMatches(Data([{','.join(rows)}]))")
-        gg = opgg.Opgg(self.db, lambda: 6, send)
-        return SimpleNamespace(db=self.db, gg=gg)
+                return json.dumps(self.TAKES if takes is None else takes)
+            if tool == "lol_list_summoner_matches":
+                return json.dumps({"data": {"game_history": [{"id": f"x{i}", "created_at": iso(ts), "game_length_second": 1700, "game_type": "SOLORANKED", "participants": [
+                    {"champion_id": c, "stats": {"result": "WIN" if won else "LOSE"}}]} for i, (ts, c, won, _) in enumerate(reversed(games))][:20]}})
+            i = int(args["game_id"][1:])
+            if i in broken:
+                raise opgg.OpggError("Sem conexão com o OP.GG: caiu")
+            _, c, _, v = list(reversed(games))[i]
+            t, d, lp = ladder.named(v)
+            return json.dumps({"data": {"game_detail": {"participants": [{"champion_id": 900 + k, "tier_info": {"tier": "IRON", "division": 4, "lp": 1}} for k in range(9)]
+                                                        + [{"champion_id": c, "tier_info": {"tier": t, "division": 4 - ladder.DIVS.index(d), "lp": lp} if tier else {"tier": None}}]}}})
+        return send
 
-    def climb(self, svc):
-        with mock.patch.object(ladder.time, "sleep"):
-            return ladder.climb(svc)
+    def climbing(self, n, start=1210, late=True):
+        """n partidas e o elo anotado em cada uma: [(quando, campeão, venceu, elo)], e onde a conta termina."""
+        v, out = start, []
+        for i in range(n):
+            win = i % 5 < 3
+            old, v = v, max(0, v + (21 if win else -19))
+            out.append((int(self.now - (n - i) * DAY / 2 - DAY), 100 + i % 7, win, v if late else old))
+        return out, v
 
-    def anchor(self, v, w, l, ago=2 * DAY):
-        tier, div, lp = ladder.named(v)
-        ladder.note(self.db, "eu", [{"queueType": "RANKED_SOLO_5x5", "tier": tier, "rank": div, "leaguePoints": lp, "wins": w, "losses": l}], time.time() - ago)
+    def rows(self, games):
+        return [[ts, 1700, c, int(won), *ladder.named(v)] for ts, c, won, v in games]
 
-    def test_temporada_inteira(self):
-        for takes in ({"limit": {"maximum": 20}, "ended_at": {"type": "string"}}, {"limit": {}, "page": {"type": "integer"}}):
-            games, v = self.season(130)
-            self.db.run("DELETE FROM elo")
-            self.anchor(v, 78 + 2, 52 + 1)
-            r = self.climb(self.serve(games, takes))
-            self.assertEqual((r["games"], r["ranked"], r["kept"]), (130, 130, 130))
-            self.assertGreater(r["way"][0], .95)
-            p = ladder.path(SimpleNamespace(db=self.db))["points"]
-            self.assertEqual(len(p), 130)                                              # o elo de agora é o mesmo da última: um ponto só para os dois
-            self.assertEqual([x["v"] for x in p], [g[3] for g in games])
-            self.assertEqual({(x["won"], x["lost"]) for x in p[1:-1]}, {(1, 0), (0, 1)})
-            self.assertTrue(all(x["champ"] and x["win"] == (x["delta"] > 0) for x in p[1:-1]))
-            self.assertFalse(any(x["match"] for x in p[:-1]))                            # sem análise guardada, não tem o que abrir
-            self.assertFalse(any(x["new"] for x in p))
+    def test_o_elo_das_ultimas_entra_na_linha_de_pdl(self):
+        games, v = self.climbing(30)
+        self.count(18, 12, ago=DAY / 2, v=v)
+        self.db.run("INSERT INTO mine(match_id,ts,pid,champ,role,win,queue,duration) VALUES('BR1_1',?,1,103,'MIDDLE',1,400,1800)", int(self.now * 1000))
+        s = self.svc(self.lol([]), self.deles(games))
+        ladder.climb(s)
+        p = ladder.path(s)["points"]
+        self.assertEqual([x["v"] for x in p], [g[3] for g in games[-20:]])      # a lista deles vai até a vigésima
+        self.assertEqual(self.db.get("climb:eu")["near"], 20)
+        detail = [a for t, a in self.asked if t == opgg.DETAIL]
+        self.assertEqual((len(detail), detail[0]["game_id"], detail[0]["desired_output_fields"], set(detail[0])), (20, "x0", ["data.game_detail.participants"], {"game_id", "created_at", "region", "lang", "desired_output_fields"}))
+        n = len(self.asked)
+        ladder.climb(s)
+        self.assertEqual(len(self.asked), n)
+
+    def test_so_pergunta_do_que_o_cliente_nao_mostrou(self):
+        games, v = self.climbing(20)
+        self.count(9, 6, ago=self.now - games[14][0] - 1700 - 60, v=games[14][3])
+        self.count(12, 8, ago=.5, v=v)
+        self.db.run("INSERT INTO mine(match_id,ts,pid,champ,role,win,queue,duration) VALUES('BR1_1',?,1,103,'MIDDLE',1,400,1800)", int(self.now * 1000))
+        ladder.near(self.svc(None, self.deles(games)))
+        self.assertEqual(sum(t == opgg.DETAIL for t, _ in self.asked), 15)
+
+    def test_detalhe_sem_elo_nao_insiste_e_servidor_fora_do_ar_tenta_depois(self):
+        games, _ = self.climbing(20)
+        self.db.run("INSERT INTO mine(match_id,ts,pid,champ,role,win,queue,duration) VALUES('BR1_1',?,1,103,'MIDDLE',1,400,1800)", int(self.now * 1000))
+        s = self.svc(self.lol([]), self.deles(games, tier=False))
+        ladder.climb(s)
+        self.assertEqual((sum(t == opgg.DETAIL for t, _ in self.asked), self.db.get("climb:eu")["near"]), (1, 0))
+        self.db.run("DELETE FROM cache")
+        self.db.run("DELETE FROM kv WHERE k='climb:eu'")
+        s = self.svc(self.lol([]), self.deles(games, broken=(6,)))
+        for n in range(1, 4):
+            ladder.climb(s)
+            self.assertEqual((self.db.get("climb:eu")["tries"], ladder.read(self.db, "eu"), ladder.read(self.db, "eu", near=True)), (n, True, n == 3))
+        self.assertEqual(sum(t == opgg.DETAIL for t, _ in self.asked), 6 + 3)              # o que já tinha vindo ficou guardado
+        self.db.set("riot_id", None)
+        self.assertEqual(ladder.near(s), 0)
 
     def test_elo_anotado_antes_da_partida(self):
-        games, v = self.season(60, late=False)
-        self.anchor(v, 36, 24)
-        r = self.climb(self.serve(games, {"ended_at": {}}))
-        self.assertTrue(r["way"][1] > .95 > r["way"][0])
-        p = ladder.path(SimpleNamespace(db=self.db))["points"]
+        games, v = self.climbing(60, late=False)
+        self.count(36, 24, v=v, ago=.5)
+        kept, way = ladder.settle(self.db, "eu", self.rows(games))
+        self.assertTrue(kept == 60 and way[1] > .95 > way[0])
+        p = ladder.path(self.svc())["points"]
         self.assertEqual([x["v"] for x in p], [*(g[3] for g in games), v])
         self.assertTrue(all(x["win"] == (x["delta"] > 0) for x in p[1:-1]))             # a vitória fica com quem ganhou os pontos
         self.assertEqual([x["champ"] for x in p[1:-1]], [g[1] for g in games[:-1]])
 
     def test_lidas_de_uma_vez_viram_um_ponto(self):
-        games, v = self.season(40)
+        games, v = self.climbing(40)
         games = [(t, c, w, games[19][3] if 10 <= i <= 19 else x) for i, (t, c, w, x) in enumerate(games)]
-        self.anchor(v, 24, 16)
-        r = self.climb(self.serve(games, {"ended_at": {}}))
-        self.assertEqual((r["games"], r["kept"]), (40, 31))
-        p = next(x for x in ladder.path(SimpleNamespace(db=self.db))["points"] if x["won"] + x["lost"] > 1)
+        self.count(24, 16, v=v, ago=.5)
+        self.assertEqual(ladder.settle(self.db, "eu", self.rows(games))[0], 31)
+        p = next(x for x in ladder.path(self.svc())["points"] if x["won"] + x["lost"] > 1)
         self.assertEqual((p["won"], p["lost"], p["champ"]), (6, 4, None))               # dez partidas em um ponto: o saldo está certo e nenhum campeão leva a culpa
 
     def test_anotacao_de_outra_hora_fica_de_fora(self):
-        games, v = self.season(50)
+        games, v = self.climbing(50)
         games[21] = (*games[21][:3], games[21][3] - 300)                                 # uma vitória que teria derrubado três divisões
-        self.anchor(v, 30, 20)
-        self.climb(self.serve(games, {"ended_at": {}}))
-        p = ladder.path(SimpleNamespace(db=self.db))["points"]
+        self.count(30, 20, v=v, ago=.5)
+        ladder.settle(self.db, "eu", self.rows(games))
+        p = ladder.path(self.svc())["points"]
         self.assertNotIn(games[21][3], [x["v"] for x in p])
         self.assertEqual(sum(x["won"] + x["lost"] for x in p[1:]), 49)
 
     def test_nao_bate_com_nada(self):
-        games, _ = self.season(60)
+        games, _ = self.climbing(60)
         games = [(t, c, (i * 7) % 11 < 5, 1200 + (i * 37) % 190) for i, (t, c, _, _) in enumerate(games)]
-        self.assertEqual(self.climb(self.serve(games, {"ended_at": {}}))["kept"], 0)    # elo que não conversa com os resultados não vai para o gráfico
-        self.assertEqual(ladder.path(SimpleNamespace(db=self.db))["points"][:-1], [])
-
-    def test_so_o_que_e_ranqueada_solo_e_desta_temporada(self):
-        games, v = self.season(30)
-        day = time.localtime()
-        old = [(int(time.mktime((day.tm_year - (day.tm_yday < 45), 1, 1, 0, 0, 0, 0, 0, -1)) - DAY - i * 3600), 101, True, 900) for i in range(45)]
-        aram = [(games[5][0] + 60, 901, True, None)]
-        r = self.climb(self.serve(games, {"ended_at": {}, "game_type": {"enum": ["total", "SOLORANKED"]}}, mix=[*old, *aram]))
-        self.assertEqual(r["kept"], 30)
-        self.assertEqual({a.get("game_type") for t, a in self.asked if t != "tools/list"}, {"SOLORANKED"})
-        self.assertLessEqual(sum(t != "tools/list" for t, _ in self.asked), 3)           # parou assim que passou da virada
-
-    def test_sem_elo_na_resposta_ou_sem_virar_pagina(self):
-        games, _ = self.season(45)
-        r = self.climb(self.serve(games, {"ended_at": {}}, tier=False))
-        self.assertEqual((r["games"], r["ranked"], r["kept"]), (45, 0, 0))
-        self.db.run("DELETE FROM cache")
-        r = self.climb(self.serve(games, {"region": {}}))                                # não dá para pedir a segunda página: fica com a primeira
-        self.assertEqual((r["games"], r["pages"], r["how"]["by"]), (20, 1, None))
-        self.assertIn("tier_info", r["how"]["player"])
-        self.db.run("DELETE FROM cache")
-        r = self.climb(self.serve(games, {"region": {}, "end_at": {"type": "string"}}))   # um nome que o app nunca viu, e o servidor ignora: para na primeira que se repete
-        self.assertEqual((r["games"], r["pages"], r["how"]["by"]), (20, 2, "end_at"))
-        self.db.set("riot_id", None)
-        self.assertIsNone(self.climb(self.serve(games, {})))
+        self.assertEqual(ladder.settle(self.db, "eu", self.rows(games))[0], 0)          # elo que não conversa com os resultados não vai para o gráfico
 
     def test_pergunta_o_que_a_ferramenta_aceita(self):
-        """A lista de ferramentas pode vir em mais de uma parte, e pode não vir."""
+        """A lista de ferramentas pode vir em mais de uma parte."""
         gg, asked = opgg.Opgg(self.db, lambda: 6), []
 
         def post(data, head):
             b = json.loads(data)
             asked.append(b)
-            if b["method"] == "tools/list":
-                return json.dumps({"result": {"tools": [{"name": "outra"}], "nextCursor": "2"} if not b["params"].get("cursor") else
-                                   {"tools": [{"name": "lol_list_summoner_matches", "inputSchema": {"properties": {"limit": {"maximum": 10}, "ended_at": {"type": "integer"}}}}]}}).encode()
-            return b'{"result": {"content": [{"type": "text", "text": "{\\"data\\": {\\"game_history\\": []}}"}]}}'
+            return json.dumps({"result": {"tools": [{"name": "outra"}], "nextCursor": "2"} if not b["params"].get("cursor") else
+                               {"tools": [{"name": opgg.DETAIL, "inputSchema": {"properties": {"game_id": {"type": "string"}}}}]}}).encode()
         with mock.patch.object(gg, "_post", side_effect=post):
-            r = gg.climb("BR", "a", "b", last="2026-12-20T12:00:00+09:00", page=2)
-        self.assertEqual((r["rows"], r["more"], r["how"]["by"], r["how"]["limit"]), ([], False, "ended_at", 10))
-        self.assertEqual(asked[-1]["params"]["arguments"]["ended_at"], 1797735600000)
-        with mock.patch.object(gg, "call", side_effect=opgg.OpggError("fora do ar")), mock.patch.object(gg, "_post", side_effect=post):
-            self.assertEqual(gg.climb("BR", "a", "b")["how"]["by"], "ended_at")         # sem a lista, tenta o nome mais comum
-
-    def test_uma_vez_por_conta(self):
-        s = service("sobe_uma", sync=False)
-        s.db.set("owner", "eu")
-        self.assertFalse(s.climbed())
-        got = {"at": int(time.time()), "pages": 3, "games": 50, "ranked": 50, "kept": 50, "way": [1, 0], "how": {}}
-        with mock.patch.object(ladder, "climb", return_value=got):
-            self.assertIsNone(s.run_now("climb"))
-        self.assertTrue(s.climbed())
-        s.db.set("climb:eu", dict(got, v=s.CLIMB, games=0, at=time.time() - 2 * DAY))   # o OP.GG não conhecia o perfil: pergunta de novo no outro dia
-        self.assertFalse(s.climbed())
-        s.db.set("climb:eu", dict(got, v=s.CLIMB - 1))
-        self.assertFalse(s.climbed())
+            self.assertEqual(gg.call("tools/list", {"name": opgg.DETAIL}, 24), {"game_id": {"type": "string"}})
+        self.assertEqual([b["method"] for b in asked], ["tools/list"] * 2)
 
 
 class Servidor(unittest.TestCase):

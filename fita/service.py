@@ -124,7 +124,7 @@ class Service:
         self.db.set("mastery", self.client.masteries())
         job.text = "Lendo seu histórico"
         have = {r["match_id"] for r in self.db.all("SELECT match_id FROM mine")} | set(self.db.get("skipped") or [])
-        todo = [x for x in self.client.history(self.cfg["my_matches"], self.cfg["queues"]) if x[0] not in have]
+        todo = [x for x in self.client.history(self.cfg["my_matches"], self.cfg["queues"], lambda l: ladder.keep(self.db, me["puuid"], l)) if x[0] not in have]
         job.total, new, skipped = len(todo), 0, []
         for n, (mid, gid) in enumerate(todo):
             job.done, job.text = n, f"Buscando suas partidas ({n + 1} de {len(todo)})"
@@ -373,20 +373,9 @@ class Service:
         return {"presence": dict(seen, games=len(reps)) if any(sum(v.values()) for v in seen.values()) else None,
                 "mates": [{"role": role, "who": SEAT.get(role, "time"), "code": f["code"], "title": f["title"], "n": n} for n, role, f in top]}
 
-    # --- o elo de antes do app ---------------------------------------------------------
-    CLIMB = 1                                        # muda quando a leitura do histórico melhora, e aí ela é refeita uma vez
-
-    def climbed(self):
-        """O histórico de elo desta conta já foi lido? Se o OP.GG ainda não conhecia o perfil, vale perguntar de novo no dia seguinte."""
-        was = self.db.get("climb:" + (self.db.get("owner") or ""))
-        return bool(was) and was.get("v") == self.CLIMB and (was["games"] > 0 or time.time() - was["at"] < 86400)
-
     def _climb(self, job):
-        job.text = "Buscando o elo das partidas antigas da temporada"
-        who, got = self.db.get("owner"), ladder.climb(self, job)
-        if got:
-            self.db.set("climb:" + who, dict(got, v=self.CLIMB))
-            print(f"  histórico de elo: {got['games']} partidas em {got['pages']} páginas, {got['ranked']} com elo, {got['kept']} no gráfico, acerto {got['way']}")
+        job.text = "Lendo as ranqueadas da temporada no cliente do LoL"
+        ladder.climb(self, job)
 
     # --- meta ---------------------------------------------------------------------
     def _meta(self, job):
@@ -457,7 +446,8 @@ class Service:
                 if stale and not meta.running and not (meta.error and now - (meta.ended or 0) < 900):
                     self.start("meta")
                 climb = self.jobs["climb"]
-                if self.db.get("owner") and not self.cfg.demo and not climb.running and not sync.running and self.free() and not self.climbed() and not (climb.ended and now - climb.ended < 1800):
+                if self.client_open and sync.ended and not sync.running and not sync.error and not self.cfg.demo and not climb.running and self.free() \
+                        and not ladder.read(self.db, self.db.get("owner"), near=True) and not (climb.ended and now - climb.ended < 1800):
                     self.start("climb")
                 elo = self.jobs["elo"]
                 if self.elo() and self.db.get("meta_at") and self.stale_elo() and not elo.running and not (elo.error and now - (elo.ended or 0) < 900):

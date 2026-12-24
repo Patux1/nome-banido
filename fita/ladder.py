@@ -1,9 +1,10 @@
-"""A trajetória do seu elo, só com o que a Riot mostrou.
+"""A sua temporada em duas linhas, só com o que a Riot mostrou.
 
-São duas fontes. O elo e o PDL que o cliente do LoL mostra depois de cada partida ficam guardados aqui. Do que veio antes do app, o OP.GG guarda no
-histórico do seu perfil público o elo que você tinha em cada ranqueada, e também como cada temporada passada terminou. Onde não existe nem um nem outro,
-o gráfico não tem ponto: o app não calcula elo.
+O elo e o PDL são os que o cliente do LoL mostra depois de cada partida, e ficam guardados aqui. Do que veio antes do app, o cliente não guarda o elo, mas
+guarda o resultado: daí sai o saldo de vitórias da temporada, partida a partida. Do OP.GG vem como cada temporada passada terminou. O app não calcula elo:
+onde ninguém anotou, a linha de PDL não tem ponto.
 """
+import bisect
 import time
 import urllib.parse
 
@@ -11,7 +12,7 @@ TIERS = ["IRON", "BRONZE", "SILVER", "GOLD", "PLATINUM", "EMERALD", "DIAMOND"]
 APEX = ["MASTER", "GRANDMASTER", "CHALLENGER"]
 DIVS = ["IV", "III", "II", "I"]
 QUEUES = {"RANKED_SOLO_5x5": 420, "RANKED_FLEX_SR": 440}
-SHOW = 500                                       # uma temporada inteira de quem joga muito
+SHOW = 1500                                      # uma temporada inteira de quem joga muito
 REGION = {"BR1": "BR", "NA1": "NA", "EUW1": "EUW", "EUN1": "EUNE", "KR": "KR", "LA1": "LAN", "LA2": "LAS", "OC1": "OCE", "TR1": "TR", "RU": "RU", "JP1": "JP",
           "SG2": "SEA", "PH2": "SEA", "TH2": "SEA", "TW2": "TW", "VN2": "VN", "ME1": "ME"}
 
@@ -68,27 +69,68 @@ def fetch(svc):
 
 
 # --- as partidas de antes do app ---------------------------------------------------------
-def climb(svc, job=None, pause=1.):
-    """Lê o histórico da temporada no OP.GG, de trás para a frente, e guarda o elo de cada ranqueada. É uma vez por conta: daí em diante quem anota é o cliente do LoL.
-    Devolve o que aconteceu, para saber se vale tentar de novo."""
+SCAN = 2                                         # muda quando a leitura do histórico melhora, e aí ela é refeita uma vez
+
+
+def floor(now=None):
+    """Desde quando ler: 1º de janeiro. No começo do ano, a temporada que interessa ainda pode ser a que está acabando."""
+    day = time.localtime(now)
+    return int(time.mktime((day.tm_year - (day.tm_yday < 45), 1, 1, 0, 0, 0, 0, 0, -1)))
+
+
+def read(db, who, near=False):
+    """O histórico desta temporada já foi lido até o fim nesta conta? Com `near`, também o elo das últimas partidas."""
+    was = db.get("climb:" + (who or "")) or {}
+    return was.get("v") == SCAN and was.get("since") == floor() and (not near or "near" in was)
+
+
+def keep(db, who, games):
+    """Guarda o resultado de cada ranqueada que aparece no histórico do cliente. Remake fica de fora, porque a Riot também não conta."""
+    rows = []
+    for g in games:
+        ids = {i.get("participantId"): (i.get("player") or {}).get("puuid") for i in g.get("participantIdentities") or []}
+        l = g.get("participants") or []
+        p = next((p for p in l if ids.get(p.get("participantId")) == who), None) or (l[0] if len(l) == 1 else None)        # no histórico só vem a linha de quem está na conta
+        s = (p or {}).get("stats") or {}
+        if g.get("queueId") in QUEUES.values() and "win" in s and not s.get("gameEndedInEarlySurrender") and (g.get("gameDuration") or 0) >= 300:
+            rows.append((who, f"{g.get('platformId', 'LOL')}_{g['gameId']}", g["queueId"], g["gameCreation"] // 1000 + g["gameDuration"], p["championId"], int(bool(s["win"])),
+                         s.get("kills"), s.get("deaths"), s.get("assists")))
+    if rows:
+        with db.write:
+            db.conn.executemany("INSERT OR REPLACE INTO games VALUES(?,?,?,?,?,?,?,?,?)", rows)
+            db.conn.commit()
+
+
+def climb(svc, job=None):
+    """Lê no cliente do LoL as ranqueadas desde o começo da temporada. É uma vez por conta: dali em diante, cada partida nova já vem na sincronização."""
+    db, who, since = svc.db, svc.client.me()["puuid"], floor()
+    if not read(db, who):
+        for block in svc.client.blocks(80):
+            keep(db, who, block)
+            if job:
+                job.done = db.one("SELECT COUNT(*) n FROM games WHERE who=? AND ts>=?", who, since)["n"]
+            if min(g["gameCreation"] for g in block) // 1000 < since:
+                break
+        db.set("climb:" + who, {"v": SCAN, "since": since, "at": int(time.time())})
+    if who == db.get("owner") and not read(db, who, near=True):
+        was = db.get("climb:" + who)
+        try:
+            was["near"] = near(svc)
+        except Exception as e:                                  # o OP.GG fora do ar, ou com outro formato: tenta mais duas vezes, com calma. A temporada já está guardada
+            print(f"! o OP.GG não deu o elo das últimas partidas: {e!r}")
+            was["tries"] = was.get("tries", 0) + 1
+            if was["tries"] > 2:
+                was["near"] = None
+        db.set("climb:" + who, was)
+
+
+def near(svc):
+    """O elo das últimas partidas de antes do app, que o OP.GG anotou. A lista dele só vai até a vigésima. Devolve quantas entraram na linha de PDL."""
     db, who, rid, reg = svc.db, svc.db.get("owner"), svc.db.get("riot_id") or "", region(svc.db)
-    if not who or "#" not in rid or not reg:
-        return None
-    day = time.localtime()
-    floor = time.mktime((day.tm_year - (day.tm_yday < 45), 1, 1, 0, 0, 0, 0, 0, -1))              # em janeiro, a temporada que interessa ainda é a que passou
-    rows, last, how = {}, None, {}
-    for page in range(1, 61):
-        p = svc.gg.climb(reg, *rid.split("#", 1), last=last, page=page)
-        fresh = [r for r in p["rows"] if r[0] not in rows]
-        rows.update({r[0]: r for r in fresh})
-        how, last = p["how"], p["last"]
-        if job:
-            job.done = len(rows)
-        if not p["more"] or p["rows"] and not fresh or min(rows, default=floor) < floor:
-            break
-        time.sleep(pause)
-    kept, way = settle(db, who, [r for r in rows.values() if r[0] >= floor])
-    return {"at": int(time.time()), "pages": page, "games": len(rows), "ranked": sum(bool(r[4]) for r in rows.values()), "kept": kept, "way": way, "how": how}
+    if "#" not in rid or not reg:
+        return 0
+    first = db.one("SELECT MIN(ts) t FROM elo WHERE who=? AND queue='RANKED_SOLO_5x5' AND src='lol'", who)["t"] or time.time()
+    return settle(db, who, svc.gg.near(reg, *rid.split("#", 1), until=first + 120))[0]
 
 
 def settle(db, who, rows):
@@ -140,6 +182,41 @@ def settle(db, who, rows):
     return len(out), [round(after, 2), round(before, 2)]
 
 
+def run(db, who, queue):
+    """O saldo de vitórias, partida a partida. O cliente do LoL diz quantas vitórias e derrotas você tem na temporada: descontando os resultados de trás para
+    a frente, sai a conta exata depois de cada partida, mesmo quando ele não lista mais as primeiras. Quando ela chega a 0 a 0, a temporada começou ali."""
+    l = {r["match_id"]: {"ts": r["ts"], "champ": r["champ"], "win": r["win"], "kda": [r["k"], r["d"], r["a"]], "match": None, "new": False}
+         for r in db.all("SELECT * FROM games WHERE who=? AND queue=?", who, QUEUES[queue])}
+    for r in db.all("SELECT match_id,ts,duration,champ,win FROM mine WHERE queue=?", QUEUES[queue]):
+        l.setdefault(r["match_id"], {"ts": r["ts"] // 1000 + (r["duration"] or 0), "champ": r["champ"], "win": r["win"], "kda": None, "new": False})["match"] = r["match_id"]
+    l, ends = sorted(l.values(), key=lambda g: g["ts"]), []
+    for m in db.all("SELECT ts,wins,losses FROM elo WHERE who=? AND queue=? AND src='lol' AND wins IS NOT NULL ORDER BY ts", who, queue):
+        if ends and m["wins"] + m["losses"] >= sum(ends[-1][1:]):
+            ends.pop()                                          # só a última contagem de cada temporada interessa
+        ends.append(tuple(m))
+    hi = len(l)
+    for ts, w, d in reversed(ends):
+        i = next((i for i in range(hi, 0, -1) if l[i - 1]["ts"] <= ts + 120), 0)
+        a, b = w, d
+        for g in l[i:hi]:                                       # partidas depois da última contagem
+            a, b = a + g["win"], b + (not g["win"])
+            g.update(v=a - b, w=a, l=b)
+        while i and min(w - l[i - 1]["win"], d - (not l[i - 1]["win"])) >= 0:
+            i -= 1
+            l[i].update(v=w - d, w=w, l=d)
+            w, d = w - l[i]["win"], d - (not l[i]["win"])
+        if i < hi:
+            l[i]["new"] = i > 0 or w + d == 0
+        hi = i
+    if ends:
+        return l[hi:]                                           # o que sobra é de temporada que o app não viu, e dela não se sabe a conta
+    v = 0
+    for g in l:                                                 # nenhuma contagem: o saldo começa na primeira partida conhecida
+        v += 1 if g["win"] else -1
+        g.update(v=v, w=None, l=None)
+    return l
+
+
 def renewed(a, b):
     """A temporada virou entre estes dois elos? A contagem de partidas volta para o zero. Quando ela não veio, sobra o tombo na virada do ano."""
     if None not in (a["n"], b["n"]):
@@ -163,6 +240,13 @@ def path(svc, queue="RANKED_SOLO_5x5"):
     out = {"queue": queue, "queues": [q for q in QUEUES if svc.db.one("SELECT 1 FROM elo WHERE who=? AND queue=? LIMIT 1", who, q)], "points": [], "now": None}
     if not marks:
         return out
+    l = run(svc.db, who, queue)[-SHOW:]
+    when = [g["ts"] for g in l]
+    for m in marks:                                           # o elo oficial entra na partida que levou até ele
+        k = bisect.bisect(when, m["ts"] + 120) - 1
+        if k >= 0:
+            l[k]["at"] = m["at"]
+    out.update(run=l, read=read(svc.db, who))
     same = lambda a, b: a["at"] == b["at"] and (None in (a["n"], b["n"]) or a["n"] == b["n"])           # o mesmo elo lido duas vezes
     marks = [b for a, b in zip([None, *marks], marks) if not a or not same(a, b)]
     pts = []

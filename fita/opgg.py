@@ -34,7 +34,7 @@ ELOS = {"": (None, "Esmeralda+", "de Esmeralda para cima"), "all": ("all", "Todo
         "ibsg": ("ibsg", "Ferro ao Ouro", "do Ferro ao Ouro"), "gold_plus": ("gold_plus", "Ouro+", "do Ouro para cima"),
         "platinum_plus": ("platinum_plus", "Platina+", "da Platina para cima"), "diamond_plus": ("diamond_plus", "Diamante+", "do Diamante para cima"),
         "master_plus": ("master_plus", "Mestre+", "do Mestre para cima")}
-PAGER = ("ended_at", "end_time", "before", "until", "cursor", "page", "offset", "start")          # os nomes que o parâmetro de virar a página costuma ter
+DETAIL = "lol_get_summoner_game_detail"
 STALE = 5 * 86400           # na seleção não dá tempo de esperar: resposta de até cinco dias serve, e a nova vem por trás
 
 
@@ -121,6 +121,14 @@ def dig(d, key):
     if isinstance(d, dict) and d.get(key) is not None:
         return d[key]
     return next((r for v in (d.values() if isinstance(d, dict) else d if isinstance(d, list) else ()) for r in [dig(v, key)] if r is not None), None)
+
+
+def walk(d):
+    """Todos os objetos de uma resposta, em qualquer canto dela."""
+    if isinstance(d, dict):
+        yield d
+    for v in d.values() if isinstance(d, dict) else d if isinstance(d, list) else ():
+        yield from walk(v)
 
 
 def pro_card(d):
@@ -546,37 +554,36 @@ class Opgg:
         # perfil que o OP.GG não conhece passa a existir assim que alguém abre a página dele, então pergunta de novo mais cedo
         return self.call(*ask, 6, slim) or self.call(*ask, .2, slim) or {"known": False, "marks": [], "past": [], "peak": None}
 
-    def climb(self, region, name, tag, last=None, page=1):
-        """Uma página do histórico de um jogador, da partida mais nova para a mais velha, com o elo que o OP.GG anotou dele em cada ranqueada solo:
-        {rows: [[quando começou, duração, campeão, venceu, elo, divisão, PDL]], last: até onde foi, more: se dá para pedir a próxima, how: como a conversa foi}.
-        O jeito de virar a página sai do que a ferramenta deles diz que aceita. Nada disto passa pelo cache: é lido uma vez e vira ponto no gráfico."""
-        try:
-            takes = self.call("tools/list", {"name": "lol_list_summoner_matches"}, 24) or {}
-        except RuntimeError:
-            takes = {}
-        by = next((k for k in PAGER if k in takes), None) or next((k for k in takes if re.search("end|before|until|cursor|page|offset", k, re.I)), None) or (None if takes else PAGER[0])
-        limit = min(int((takes.get("limit") or {}).get("maximum") or 20), 50)
-        args = {"region": region, "game_name": name, "tag_line": tag, "limit": limit, "lang": "en_US", "desired_output_fields": ["data.game_history"]}
-        for k, rule in takes.items():                        # se der para pedir só a solo/duo, cada página rende mais
-            solo = next((v for v in (rule if isinstance(rule, dict) else {}).get("enum") or [] if str(v).upper().replace("_", "") == "SOLORANKED"), None)
-            if solo:
-                args[k] = solo
-        if page > 1 and by:
-            kind = (takes.get(by) or {}).get("type") if isinstance(takes.get(by), dict) else None
-            args[by] = page if by == "page" else (page - 1) * limit if by in ("offset", "start") else int(datetime.fromisoformat(last).timestamp() * 1000) if kind in ("integer", "number") else last
+    def near(self, region, name, tag, until):
+        """As últimas ranqueadas solo de um jogador que terminaram até `until`, com o elo que o OP.GG anotou dele em cada uma:
+        [[quando começou, duração, campeão, venceu, elo, divisão, PDL]]. A lista deles vai até a vigésima partida e não diz o elo: quem diz é o detalhe de cada
+        uma, e o nome dos campos sai do que a ferramenta anuncia. Se o primeiro detalhe vier sem elo, não insiste."""
+        takes = self.call("tools/list", {"name": DETAIL}, 24) or {}
+        told = str((takes.get("desired_output_fields") or {}).get("description")).split("Available fields:")[-1].split("\n\n")[0]
+        every = re.findall(r"^- (data\S*)", told, re.M)
+        who = {"region": region, "game_name": name, "tag_line": tag, "lang": "en_US"}
+        base = dict(who, desired_output_fields=[f for f in every if re.search("tier|participant|team|champion", f)] or every or ["data"])
         with self.slots:
-            d = self.ask("lol_list_summoner_matches", args, lambda d: d, True)
-        games, rows = [g for g in dig(d, "game_history") or [] if isinstance(g, dict) and g.get("created_at")], []
-        for g in games:
+            l, rows = self.ask("lol_list_summoner_matches", dict(who, limit=20, desired_output_fields=["data.game_history"]), lambda d: d, True), []
+        for g in dig(l, "game_history") or []:
             p = next((p for p in g.get("participants") or [] if p), None) or {}
-            s, t = p.get("stats") or {}, p.get("tier_info") or {}
-            if g.get("game_type") == "SOLORANKED" and s.get("result") in ("WIN", "LOSE"):
-                div = t.get("division")
-                rows.append([int(datetime.fromisoformat(g["created_at"]).timestamp()), g.get("game_length_second") or 1800, p.get("champion_id"), int(s["result"] == "WIN"),
-                             t.get("tier"), None if t.get("tier") in ("MASTER", "GRANDMASTER", "CHALLENGER") else DIVISION.get(div, div), t.get("lp")])
-        end = min((g["created_at"] for g in games), key=lambda x: datetime.fromisoformat(x).timestamp(), default=None)
-        return {"rows": rows, "last": end, "more": bool(by and games and end != last), "how": {
-            "by": by, "limit": limit, "takes": sorted(takes), "game": sorted(games[0]) if games else [], "player": sorted(next((p for g in games for p in g.get("participants") or [] if p), {}))}}
+            won, champ, start = (p.get("stats") or {}).get("result"), p.get("champion_id"), int(datetime.fromisoformat(g["created_at"]).timestamp())
+            long = g.get("game_length_second") or 1800
+            if g.get("game_type") != "SOLORANKED" or won not in ("WIN", "LOSE") or start + long > until:
+                continue
+            args = {k: v for k, v in base.items() if k in takes}
+            for k, rule in takes.items():
+                if re.search("(^|_)id$", k):
+                    args[k] = g.get("id")
+                elif re.search("creat|time|date", k):
+                    args[k] = start * 1000 if (rule or {}).get("type") in ("integer", "number") else g["created_at"]
+            mine = lambda d, champ=champ: next((x["tier_info"] for x in walk(d) if x.get("champion_id") == champ and (x.get("tier_info") or {}).get("tier")), None)
+            t = self.call(DETAIL, args, 720, mine) or {}               # partida acabada não muda: fica guardado
+            if not t and not rows:
+                break
+            div = t.get("division")
+            rows.append([start, long, champ, int(won == "WIN"), t.get("tier"), None if t.get("tier") in ("MASTER", "GRANDMASTER", "CHALLENGER") else DIVISION.get(div, div), t.get("lp")])
+        return rows
 
     def duos(self, role, champ, other):
         """Com quem `champ` joga junto na outra rota: {campeão: (jogos, vitórias)}. O OP.GG só solta os 10 mais comuns."""

@@ -23,6 +23,8 @@ CREATE TABLE IF NOT EXISTS clips(
   id INTEGER PRIMARY KEY, match_id TEXT, a REAL, b REAL, file TEXT, title TEXT, made INTEGER, kind TEXT, cuts TEXT, score REAL);
 CREATE TABLE IF NOT EXISTS elo(
   who TEXT, queue TEXT, ts INTEGER, src TEXT, tier TEXT, div TEXT, lp INTEGER, wins INTEGER, losses INTEGER, PRIMARY KEY(who, queue, ts));
+CREATE TABLE IF NOT EXISTS games(
+  who TEXT, match_id TEXT, queue INTEGER, ts INTEGER, champ INTEGER, win INTEGER, k INTEGER, d INTEGER, a INTEGER, PRIMARY KEY(who, match_id));
 CREATE TABLE IF NOT EXISTS notes(champ INTEGER PRIMARY KEY, text TEXT, at INTEGER);
 CREATE TABLE IF NOT EXISTS guesses(
   at INTEGER PRIMARY KEY, champ INTEGER, role TEXT, foe INTEGER, p REAL, margin REAL, match_id TEXT, win INTEGER, who TEXT);

@@ -682,13 +682,21 @@ def past_seasons():
 
 
 def fake_elo(db, who):
-    """O elo depois de cada uma das últimas partidas, como se o app já estivesse ligado nelas."""
-    from .ladder import named
-    r, v, w, l = random.Random(5), 1447, 61, 58
-    for g in db.all("SELECT ts,duration,win FROM mine WHERE queue=420 ORDER BY ts DESC LIMIT 40"):
+    """O elo depois de cada uma das últimas partidas, como se o app já estivesse ligado nelas. Das outras da temporada, só o resultado, que é o que o cliente guarda."""
+    from .db import unpack
+    from .ladder import floor, named
+    r, v, w, l, first = random.Random(5), 1447, 61, 58, time.time()
+    for g in db.all("SELECT match_id,ts,duration,win,champ,pid,raw FROM mine WHERE queue=420 ORDER BY ts DESC LIMIT 40"):
         tier, div, lp = named(v)
-        db.run("INSERT OR REPLACE INTO elo(who,queue,ts,src,tier,div,lp,wins,losses) VALUES(?,'RANKED_SOLO_5x5',?,'lol',?,?,?,?,?)", who, g["ts"] // 1000 + g["duration"] + 90, tier, div, lp, w, l)
+        d, first = next(p for p in unpack(g["raw"])["info"]["participants"] if p["participantId"] == g["pid"]), g["ts"] // 1000
+        db.run("INSERT OR REPLACE INTO elo(who,queue,ts,src,tier,div,lp,wins,losses) VALUES(?,'RANKED_SOLO_5x5',?,'lol',?,?,?,?,?)", who, first + g["duration"] + 90, tier, div, lp, w, l)
+        db.run("INSERT OR REPLACE INTO games VALUES(?,?,420,?,?,?,?,?,?)", who, g["match_id"], first + g["duration"], g["champ"], g["win"], d["kills"], d["deaths"], d["assists"])
         v, w, l = v - (r.randint(18, 24) if g["win"] else -r.randint(16, 21)), w - bool(g["win"]), l - (not g["win"])
+    old, start = [1] * w + [0] * l, floor() + 9 * 86400
+    r.shuffle(old)
+    for i, win in enumerate(old):
+        db.run("INSERT OR REPLACE INTO games VALUES(?,?,420,?,?,?,?,?,?)", who, f"BR1_{8000000 + i}", int(start + (first - 7200 - start) * (i + .5 + r.uniform(-.4, .4)) / len(old)),
+               r.choice((103, 103, 61, 134, 90, 51)), win, r.randint(3, 13) + 2 * win, r.randint(2, 9) - win, r.randint(3, 13))
 
 
 def fake_diary(db):

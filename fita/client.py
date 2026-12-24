@@ -141,30 +141,42 @@ class Client:
     def masteries(self):
         return {m["championId"]: m["championPoints"] for m in self.get("/lol-champion-mastery/v1/local-player/champion-mastery")}
 
-    def history(self, want, queues, pages=10):
-        """Ids das partidas das filas pedidas, da mais nova para a mais velha.
+    def blocks(self, most=10):
+        """O histórico do cliente em blocos, da partida mais nova para a mais velha, até acabar ou até `most` blocos.
 
-        Pede um bloco grande de cara; se o cliente só soltar 20, tenta seguir página por página."""
-        out, seen = [], set()
-        for p in range(pages):
-            a, b = (0, 199) if p == 0 else (len(out), len(out) + 19)
+        Pede um bloco grande de cara; se o cliente não aceitar, ou só soltar 20, segue de 20 em 20."""
+        seen, size = set(), 200
+        while most:
+            a = len(seen)
             try:
-                data = self.get(f"/lol-match-history/v1/products/lol/current-summoner/matches?begIndex={a}&endIndex={b}")
+                data = self.get(f"/lol-match-history/v1/products/lol/current-summoner/matches?begIndex={a}&endIndex={a + size - 1}")
             except ClientClosed:
                 raise
             except ClientError:
-                if p:
-                    break
-                data = self.get("/lol-match-history/v1/products/lol/current-summoner/matches?begIndex=0&endIndex=19")
-            fresh = [g for g in (data.get("games") or {}).get("games") or [] if g["gameId"] not in seen]
+                if size > 20:
+                    size = 20
+                    continue
+                if a:
+                    return
+                raise
+            fresh = [g for g in ((data or {}).get("games") or {}).get("games") or [] if g["gameId"] not in seen]
             if not fresh:
-                break
-            out += fresh
+                return
+            if len(fresh) <= 20:
+                size = 20
             seen |= {g["gameId"] for g in fresh}
-            if len([g for g in out if g.get("queueId") in queues]) >= want:
-                break
+            most -= 1
+            yield fresh
             time.sleep(self.pause)
-        out = [g for g in out if g.get("queueId") in queues and g.get("mapId", 11) == 11]
+
+    def history(self, want, queues, each=lambda block: None):
+        """Ids das partidas das filas pedidas, da mais nova para a mais velha. `each` recebe cada bloco do jeito que o cliente mandou."""
+        out = []
+        for block in self.blocks():
+            each(block)
+            out += [g for g in block if g.get("queueId") in queues and g.get("mapId", 11) == 11]
+            if len(out) >= want:
+                break
         out.sort(key=lambda g: -g["gameCreation"])
         return [(f"{g.get('platformId', 'LOL')}_{g['gameId']}", g["gameId"]) for g in out[:want]]
 
