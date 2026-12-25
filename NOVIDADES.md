@@ -2,6 +2,13 @@
 
 O que está aqui aparece no aviso de versão nova, dentro do app. Uma linha por item, na linguagem de quem joga.
 
+## 1.1.11
+
+- Tier das cartas no ARAM do Caos: na hora de escolher, cada carta ganha um selo de S a D para o seu campeão, bem em cima dela.
+- A lista inteira de cartas de cada campeão, por cor, está em Campeões, na aba ARAM, e no Ao vivo durante a partida.
+- Saiu a lista antiga de aprimoramentos mais escolhidos: ela só trazia os mais fracos, e isso enganava.
+- Se um painel der erro no meio do jogo, os outros continuam na tela.
+
 ## 1.1.10
 
 - Resumo da rota assim que você confirma o campeão: jogar avançado ou recuado, em que níveis você e o seu suporte são mais fortes, e o que respeitar neles. Aparece também na tela de carregamento.

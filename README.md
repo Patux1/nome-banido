@@ -13,6 +13,7 @@ Coach pessoal de League of Legends que roda no seu PC. Ele:
 - deixa **escolher e confirmar o campeão** sem ir para o cliente;
 - deixa **trocar qualquer campeão de rota** quando a detecção automática erra;
 - resume a sua rota assim que você confirma o campeão: **como jogar, em que níveis você é mais forte** e o que respeitar, contando o suporte dos dois lados;
+- no **ARAM do Caos**, mostra o **tier de cada carta para o seu campeão**, em cima dela, na hora de escolher;
 - **pisca o minimapa** de tempos em tempos, avisa quando você está **1/todos** e pede uma **pausa** no fim da partida;
 - durante a partida, mostra painéis de farm, ouro, rota, próximo passo, objetivos e mais, que você move, tira e põe de volta segurando Tab, com o fundo transparente na medida que você quiser;
 - **abre junto com o LoL**, se você deixar;
@@ -74,6 +75,7 @@ No modo demo, a tela **Ao vivo** tem um seletor de cena para ver banimento, esco
 | Como terminaram as suas temporadas passadas, o pico desta e, quando ele diz, o elo das últimas partidas antes do app | o seu perfil público no OP.GG, pelo mesmo servidor |
 | Imagem da partida | a janela do LoL, pela captura de tela do próprio Windows |
 | Builds dos pro players em partida oficial | [Leaguepedia](https://lol.fandom.com), texto sob [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) |
+| Tier das cartas do ARAM do Caos | [AramHex, de czgreat](https://github.com/czgreat/aramhex-data), sob [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/): o app compara as cartas entre si e guarda só a letra |
 | Nomes, atributos e ícones | Data Dragon, da Riot |
 | Ícone de cada elo | CommunityDragon, que publica os arquivos do próprio cliente |
 
@@ -200,6 +202,7 @@ Em **Campeões**, a aba **Tier list** traz as cinco rotas lado a lado, do S+ ao 
 |---|---|---|
 | Resumo da rota | como jogar e quem é mais forte em cada nível, com o seu nível marcado. Inteiro no carregamento, curto na partida | no carregamento e até os 3 minutos |
 | Aviso de tilt | o seu placar e um conselho para a cabeça, quando você morreu demais e quase não participou de abate | enquanto você está morto |
+| Tier das cartas | no ARAM do Caos, um selo de S a D em cima de cada carta oferecida | na hora de escolher |
 | Farm | quanto você está acima ou abaixo da meta, com a barra e o risco da meta. O til (~) é estimativa, porque o jogo só informa de 10 em 10 | só quando sai do normal |
 | Ouro | a diferença em itens entre os times e contra o seu rival, com a barra | só quando sai do normal |
 | Próximo passo | o próximo ponto de habilidade e quanto falta de ouro para o próximo item da build | sempre |
@@ -223,11 +226,22 @@ Em **Campeões**, a aba **Tier list** traz as cinco rotas lado a lado, do S+ ao 
 
 **Aviso de tilt.** Aparece quando você morre com 5 mortes ou mais, pelo menos 4 a mais que abates, e menos participações do que mortes. Some quando você volta, e só repete se vierem mais 3 mortes sem melhorar. No ARAM, começa em 9.
 
-O LoL precisa estar em **Sem borda** ou **Janela**. Os painéis são janelas comuns do Windows, sem injetar nada no jogo, e tudo sai do placar, da sua própria barra e dos avisos que o jogo dá para todo mundo.
+O LoL precisa estar em **Sem borda** ou **Janela**. Os painéis são janelas comuns do Windows, sem injetar nada no jogo, e tudo sai do placar, da sua própria barra e dos avisos que o jogo dá para todo mundo. A única exceção são as [cartas do ARAM do Caos](#cartas-do-aram-do-caos), que ele lê na tela.
 
 **Por que não existe um cronômetro dos feitiços inimigos.** As regras da Riot proíbem ferramentas que acompanhem a recarga de feitiço ou ultimate do inimigo, inclusive quando é o jogador que clica. O que o app mostra é a tabela, igual para todo mundo antes da partida começar. O próprio jogo resolve o resto: segure Tab, clique no feitiço do inimigo logo depois que ele usar, e o chat avisa o time.
 
 As mesmas regras proíbem um app que lê a partida e manda o jogador fazer algo. Aqui nada reage ao que o inimigo faz: o resumo da rota fica pronto antes de o jogo começar e não muda, o pisca do minimapa é um relógio, e o aviso de tilt só olha o seu placar. A Riot não publica uma lista do que é aprovado: se quiser ser mais conservador, deixe os painéis em "Só com Tab apertado".
+
+### Cartas do ARAM do Caos
+
+Na hora de escolher, cada uma das três cartas ganha um selo com o tier dela **para o seu campeão**: S, A, B, C ou D. A lista inteira, por cor, está em **Campeões**, na aba **ARAM**, e no **Ao vivo** durante a partida.
+
+- **De onde vem o tier.** Do AramHex, que soma dezenas de milhões de partidas do modo no servidor chinês. A letra compara a carta com as outras da mesma cor naquele campeão, então uma prata S é a melhor entre as pratas, e não melhor que uma prismática B. Carta com menos de 1.500 jogos no campeão aparece com ?, porque com pouco jogo a letra seria chute.
+- **Por que não tem a taxa de vitória.** A Riot não permite que apps mostrem a taxa de aprimoramento. Ela entra na conta e é descartada: não fica nem no banco.
+- **Como ele sabe quais cartas apareceram.** O jogo não informa isso a programa nenhum. Então o app faz o que você faz, olha: fotografa a faixa da tela onde ficam os três títulos e lê com o leitor de texto que já vem no Windows. Só nesse modo, só com o jogo na frente, em um processo separado e de prioridade baixa. A foto é descartada na hora e nada sai do PC.
+- **Quando pode falhar.** Se o Windows não tiver leitor de texto instalado, se o LoL estiver em tela cheia exclusiva, ou se a Riot mudar o desenho da tela de cartas. Sem ter certeza do nome, ele não põe selo nenhum.
+
+Se preferir jogar sem isso, é só desligar em Ajustes. A escolha continua sua: o app não clica em carta nenhuma.
 
 ## Raio-X dos jogadores
 
@@ -459,6 +473,8 @@ fita/rest.py        pausa entre partidas e a conta de quem está 1/todos
 fita/teams.py       os dois times lado a lado: tipo de dano e sinergias
 fita/draft.py       seleção de campeões, feitiços e envio da build
 fita/aram.py        builds de ARAM
+fita/cards.py       tier das cartas do ARAM do Caos e o nome lido na tela
+fita/eye.py         lê o título das cartas na tela, em um processo à parte
 fita/game.py        prepara plano e build quando a partida abre
 fita/scout.py       Raio-X dos jogadores
 fita/hud.py         números dos painéis
@@ -471,7 +487,7 @@ fita/service.py     sincronização e agendamento
 fita/config.py      ajustes e onde ficam os dados
 fita/db.py          banco local (SQLite)
 fita/demo.py        gerador de dados inventados
-web/                interface (logo em logo.svg, escolha do campeão em lock.js, busca de builds em seek.js, minimapa e clipes em stage.js, gráfico do elo em elo.js, coach fase a fase em phases.js, comparação dos times em teams.js, opinião da IA e o que muda contra o rival em advice.js, resumo da rota em brief.js, caderno e avisos em diary.js)
+web/                interface (logo em logo.svg, escolha do campeão em lock.js, busca de builds em seek.js, minimapa e clipes em stage.js, gráfico do elo em elo.js, coach fase a fase em phases.js, comparação dos times em teams.js, opinião da IA e o que muda contra o rival em advice.js, resumo da rota em brief.js, cartas do ARAM em cards.js, caderno e avisos em diary.js)
 ```
 
 ## O que vai junto
