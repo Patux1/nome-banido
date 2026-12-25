@@ -10,12 +10,14 @@ from collections import Counter, OrderedDict
 
 from .aram import face
 from .opgg import ELOS, TIERS
-from .stats import DIMS, center, shrink
+from .stats import DIMS, SMITE, center, shrink
 
 logit = lambda p: math.log(p / (1 - p))
 sig = lambda x: 1 / (1 + math.exp(-x))
 
 FOES = 5                    # quantos confrontos comuns entram na soma
+FEW = 30                    # jogos que a página de runas precisa ter para valer em uma rota em que o campeão quase não aparece
+BARE = {2003, 3865}         # só o suporte começa sem item de rota: o dele vem à parte, e o OP.GG lista as poções
 # que jeito de itemizar cada runa principal costuma acompanhar. Só decide que runa anda com que itens nas opções alternativas.
 # 8359 (Cleptomancia) e 8466 (Titanato) entram no 27.1: a primeira dá ouro para quem alterna habilidade e ataque, a outra rende em luta longa para quem tem vida
 FITS = {8005: "contato critico lutador", 8008: "contato critico", 8021: "contato critico lutador mago", 8010: "lutador magoduro contato mago", 8112: "mago letal magoduro",
@@ -91,6 +93,12 @@ class Sum:
         for x in [x for m in g.get("skill_masteries") or [] for x in m.get("builds") or []] or g.get("skills") or []:
             self.plus(self.orders, tuple(x["order"]), x)
 
+    def feed(self, o):
+        """Quando não há guia de confronto, a amostra é o resumo do campeão na rota: a página, o caminho e os itens mais jogados nela."""
+        self.add(None, {**{k: many(o, k) for k in ("runes", "core_items", "boots", "starter_items", "summoner_spells", "skill_masteries", "skills")},
+                        "single_items": [{"depth": n, "items": many(o, k)} for n, k in ((4, "fourth_items"), (5, "fifth_items"), (6, "sixth_items"))]})
+        self.foes = []
+
     @property
     def n(self):
         return sum(f["n"] for f in self.foes)
@@ -98,6 +106,12 @@ class Sum:
     def best_shape(self, key):
         """A ordem mais jogada dessa opção."""
         return self.shape[key].most_common(1)[0][0]
+
+
+def many(o, k):
+    """As linhas de uma parte do resumo que têm jogo. O OP.GG manda uma só ou uma lista."""
+    v = (o or {}).get(k)
+    return [x for x in ([v] if isinstance(v, dict) else v or []) if x.get("play")]
 
 
 rune_key = lambda b: (b["primary_page_id"], tuple(b["primary_rune_ids"]), b["secondary_page_id"], tuple(sorted(b["secondary_rune_ids"])))
@@ -143,8 +157,8 @@ class Builds:
 
     # --- a soma -----------------------------------------------------------------
     def data(self, champ, role, enemy=None):
-        """Os guias somados, o do confronto e a ficha do campeão na rota. Se ele quase não aparece nela, valem os números da rota mais
-        comum dele, com `lent` dizendo qual é: melhor uma build de verdade do que nenhuma. None se o OP.GG não conhece o campeão."""
+        """Os guias somados, o do confronto e a ficha do campeão NESTA rota. A build muda com ela (Malphite é tanque no topo e mago no meio), então número de outra rota
+        nunca entra. Se ele quase não aparece aqui, valem os poucos jogos que existem, com `rare` avisando. None se ninguém joga com ele nesta rota."""
         stamp = (self.st.version, self.svc.db.get("meta_at"), self.gg.fresh_after, self.gg.turn)
         key = (champ, role, enemy, self.gg.elo())
         with self.lock:
@@ -154,12 +168,11 @@ class Builds:
                 return hit[1]
         lanes = self.gg.base()                           # os guias de confronto são todos de Esmeralda para cima
         lane = {c["champ"]: c for c in lanes[role]}
-        me = lane.get(champ)
+        me, over = lane.get(champ), None
         if not me:
-            plays = {r: c["play"] for r, l in lanes.items() for c in l if c["champ"] == champ}
-            other = max(plays, key=plays.get, default=None)
-            d = other and self.data(champ, other, enemy)
-            return dict(d, lent=other) if d else None
+            me, over = self.rare(champ, role)
+            if not me:
+                return None
         first = self.svc.engine.popular_foe(role, champ)
         ask = lambda foe: self.gg.matchup(role, me["name"], foe["name"])
         # cada guia leva uns dois segundos: em duas levas, tudo ao mesmo tempo, a build inteira fica pronta em cinco
@@ -182,14 +195,36 @@ class Builds:
         if duel:
             one = Sum(self.st)
             one.add(enemy, duel)
-        pick = self.gg.elo()
-        out = {"me": me, "sum": whole, "duel": one, "over": self.gg.overall(role, me["name"]) or {}, "guide": duel or g or {},
+        pick, over = self.gg.elo(), over or self.gg.overall(role, me["name"]) or {}
+        if not whole.runes and over:
+            whole.feed(over)
+        out = {"me": me, "sum": whole, "duel": one, "over": over, "guide": duel or g or {}, "rare": me["play"] if me.get("rare") else 0,
                "elo": pick and self.gg.overall(role, me["name"], ELOS[pick][0]) or None}
         with self.lock:
             self.memo[key] = (stamp, out)
             while len(self.memo) > 24:
                 self.memo.popitem(last=False)
         return out
+
+    def rare(self, champ, role):
+        """(ficha, resumo) de um campeão que o OP.GG não lista nesta rota. Pergunta por ele mesmo assim, e abre para todos os elos se for preciso. (None, None) se ninguém joga."""
+        name, (_, home, _) = self.svc.aram.name(champ), self.gg.spots().get(champ, (0, None, None))
+        if not name:
+            return None, None
+        usual = home and self.gg.overall(home, name)
+        for tier in (None, "all"):
+            o = self.gg.overall(role, name, tier)
+            page = (many(o, "runes") or [None])[0]
+            if page and page["play"] >= FEW and many(o, "core_items") and not self.elsewhere(role, o, usual):
+                return {"champ": champ, "name": name, "play": page["play"], "win": page["win"], "pick": 0., "ban": 0, "tier": None, "rank": 0, "prev": None, "rare": True}, o
+        return None, None
+
+    @staticmethod
+    def elsewhere(role, o, usual=None):
+        """A resposta é de outra rota? Golpear é só da selva, começar sem item de rota é só do suporte, e resposta igual à da rota principal dele é a da rota principal."""
+        ids = lambda k: ((many(o, k) or [{}])[0].get("ids") or [])
+        spells, start = ids("summoner_spells"), ids("starter_items")
+        return bool(spells and (SMITE in spells) != (role == "JUNGLE") or start and (set(start) <= BARE) != (role == "UTILITY") or usual and usual.get("runes") == o.get("runes"))
 
     # --- peças ------------------------------------------------------------------------
     def tables(self, d):
@@ -245,12 +280,11 @@ class Builds:
     def bits(self, d):
         """Começo, bota, feitiços e habilidades mais jogados."""
         s, over = d["sum"], d["over"]
-        many = lambda k: [x for x in ([over[k]] if isinstance(over.get(k), dict) else over.get(k) or []) if x.get("play")]
-        pick = lambda acc, k: list(top(acc) or (many(k)[0]["ids"] if many(k) else []))
+        pick = lambda acc, k: list(top(acc) or (many(over, k)[0]["ids"] if many(over, k) else []))
         order = over.get("skills") if isinstance(over.get("skills"), dict) else None
         skills = pick(s.skills, "skill_masteries")
         same = {o: v for o, v in s.orders.items() if skills and self.maxes(o) == skills}
-        return {"start": [i for i in pick(s.start, "starter_items") if i in self.st.items], "boots": top(s.boots) or next((b for x in many("boots") for b in [self.st.shop(x["ids"][0])] if b), None),
+        return {"start": [i for i in pick(s.start, "starter_items") if i in self.st.items], "boots": top(s.boots) or next((b for x in many(over, "boots") for b in [self.st.shop(x["ids"][0])] if b), None),
                 "spells": pick(s.spells, "summoner_spells"), "skills": skills, "order": list(top(same or s.orders) or (order or {}).get("order") or [])}
 
     @staticmethod
@@ -340,7 +374,7 @@ class Builds:
     def flavor(self, options, champ, role):
         """O que é seu: quantas vezes você já abriu assim e qual delas combina com seu jeito de jogar."""
         eng = self.svc.engine
-        rows = [r for r in eng.data()["me"] if r["champ"] == champ]
+        rows = [r for r in eng.data()["me"] if r["champ"] == champ and r["role"] == role]
         for o in options:
             did = [r for r in rows if len(o["items"]) > 1 and set(o["items"][:2]) <= set(r["data"]["items"])]
             o["mine"] = [len(did), sum(r["win"] for r in did)] if did else None
@@ -363,8 +397,8 @@ class Builds:
 
     def from_overall(self, d, o):
         """A opção de um recorte de elo: o OP.GG só dá a runa e o caminho mais jogados dele."""
-        many = lambda k: [x for x in ([o[k]] if isinstance(o.get(k), dict) else o.get(k) or []) if x.get("play") and x.get("ids")]
-        rune, core = o.get("runes"), many("core_items")
+        rows = lambda k: [x for x in many(o, k) if x.get("ids")]
+        rune, core = o.get("runes"), rows("core_items")
         rune = rune[0] if isinstance(rune, list) and rune else rune
         ids = Sum(self.st).fix(core[0]["ids"]) if core else None
         if not isinstance(rune, dict) or not rune.get("play") or not ids or len(ids) != 3 or rune["play"] < 100:
@@ -372,10 +406,10 @@ class Builds:
         line = lambda x: {"n": x["play"], "wr": x["win"] / x["play"], "vs": None}
         later, seen = [], set(ids)
         for k in ("fourth_items", "fifth_items", "sixth_items"):
-            row = [dict(line(x), id=i) for x in many(k) for i in [self.st.shop(x["ids"][0])] if i and i not in seen and not self.st.clash(i, ids)][:3]
+            row = [dict(line(x), id=i) for x in rows(k) for i in [self.st.shop(x["ids"][0])] if i and i not in seen and not self.st.clash(i, ids)][:3]
             if row:
                 later.append(row)
-        boots = next((b for x in many("boots") for b in [self.st.shop(x["ids"][0])] if b), None)
+        boots = next((b for x in rows("boots") for b in [self.st.shop(x["ids"][0])] if b), None)
         extra = {"page": [list(x) for x in page_of(rune)], "shards": rune.get("stat_mod_ids") or [5008, 5008, 5001], "runes": line(rune), "items": list(ids), "path": line(core[0]),
                  "later": later, "full": self.full(ids, later)}
         if boots:
@@ -392,12 +426,11 @@ class Builds:
         return []
 
     def quick(self, champ, role):
-        """A mais jogada, em um pedido só. É ela que vai para o cliente no segundo em que você confirma o campeão, enquanto a conta inteira chega."""
-        pick, lanes = self.gg.elo(), self.gg.base()
-        plays = {r: next((c for c in lanes[r] if c["champ"] == champ), None) for r in (role, *(x for x in lanes if x != role))}
-        spot = role if plays[role] else max((r for r in plays if plays[r]), key=lambda r: plays[r]["play"], default=None)
-        for tier in ([ELOS[pick][0]] if pick else []) + [None] if spot else []:
-            o = self.gg.overall(spot, plays[spot]["name"], tier)
+        """A mais jogada nesta rota, em um pedido só. É ela que vai para o cliente no segundo em que você confirma o campeão, enquanto a conta inteira chega.
+        None se ele quase não aparece nesta rota: aí a conta inteira é que procura."""
+        pick, me = self.gg.elo(), next((c for c in self.gg.base()[role] if c["champ"] == champ), None)
+        for tier in ([ELOS[pick][0]] if pick else []) + [None] if me else []:
+            o = self.gg.overall(role, me["name"], tier)
             d = {"sum": Sum(self.st), "over": o or {}}
             x = o and self.from_overall(d, o)
             if x:
@@ -408,7 +441,7 @@ class Builds:
     def view(self, champ, role, enemy=None, theirs=(), live=None, have=(), how=None):
         """Tudo que a tela de escolha precisa, menos pros e mains, que chegam depois."""
         d = self.data(champ, role, enemy)
-        out = {"champ": champ, "role": role, "enemy": enemy if d and d["duel"] else None, "asked": enemy, "options": [], "auto": self.svc.cfg["auto_pick"], "lent": d.get("lent") if d else None,
+        out = {"champ": champ, "role": role, "enemy": enemy if d and d["duel"] else None, "asked": enemy, "options": [], "auto": self.svc.cfg["auto_pick"], "rare": d["rare"] if d else 0, "home": self.gg.spots().get(champ, (0, None, None))[1],
                "from": {"foes": d["sum"].foes, "n": d["sum"].n} if d else None, "elo": self.gg.elo(), "thin": bool(self.gg.elo() and d and not (d["elo"] and self.from_overall(d, d["elo"])))}
         if d:
             out["options"] = self.flavor(self.stats(champ, role, enemy), champ, role)

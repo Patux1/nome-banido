@@ -1680,7 +1680,7 @@ class Laboratorio(unittest.TestCase):
 
     def test_tabela(self):
         t = self.lab.everyone("MIDDLE")
-        self.assertEqual((len(t), t[0]["rank"]), (7, 1))
+        self.assertEqual((len(t), t[0]["rank"]), (8, 1))                        # sete do meio e o Malphite, que às vezes vai para lá
         self.assertEqual(next(c["own"][0] for c in t if c["champ"] == 103), 10)
 
     def test_listas_feitas_a_mao(self):

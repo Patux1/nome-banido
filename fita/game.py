@@ -4,11 +4,12 @@ import time
 import traceback
 
 from .extract import ROLES
+from .stats import SMITE
 
 
 class Game:
     def __init__(self, svc):
-        self.svc, self.key, self.info, self.args, self.turn, self.began = svc, None, None, None, 0, 0
+        self.svc, self.key, self.info, self.args, self.turn, self.began, self.smite = svc, None, None, None, 0, 0, False
 
     def feed(self, g, x):
         champs = [(self.svc.st.by_id.get((p.get("rawChampionName") or "").rsplit("_", 1)[-1].lower()), p["team"], p.get("position"), p is x["me"]) for p in g["allPlayers"]]
@@ -17,6 +18,7 @@ class Game:
             return
         self.key, self.info, self.svc.hud.build, self.args = key, {}, None, (champs, x["me"]["team"], g["gameData"]["gameMode"])
         self.svc.hud.spare, self.began = [], time.time() - x["s"]["t"]
+        self.smite = "SummonerSmite" in str(x["me"].get("summonerSpells"))
         self.start()
 
     def start(self):
@@ -40,7 +42,7 @@ class Game:
             else:
                 known = lambda same: {c: p for c, t, p, _ in champs if (t == team) == same and c and p in ROLES}
                 mine = known(True)
-                mine[me] = svc.seats.fix["me"] or mine.get(me) or svc.hud.hint or svc.engine.main_role()
+                mine[me] = svc.seats.fix["me"] or mine.get(me) or svc.hud.hint or svc.engine.spot(me, (SMITE,) if self.smite else ())
                 ours = svc.seats.sure([c for c, t, _, _ in champs if t == team], "ours", mine)
                 theirs, maybe = svc.seats.place(foes, "theirs", known(False))
                 role = next((r for r, c in ours.items() if c == me), mine[me])

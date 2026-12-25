@@ -13,6 +13,7 @@ let S = null, D = null, pick = { role: null, enemy: "", mode: "equilibrado", cha
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const nf = (v, d = 0) => v == null ? "sem dado" : v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d }).replace("-", "−");
 const pct = v => nf(v * 100, 1) + "%";
+const pct0 = v => v > 0 && v < .01 ? "menos de 1%" : Math.round(100 * v) + "%";
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 const sign = v => (v > 0 ? "+" : v < 0 ? "−" : "") + nf(Math.abs(v));
 const patchName = v => { const [a, b] = String(v || "").split("."); return b == null ? "" : `${a >= 15 && a < 25 ? +a + 10 : a}.${b}`; };       // o jogo se chama de 17.1 por dentro, e a Riot chama de 27.1
@@ -145,10 +146,10 @@ function hurry() { let n = 0; const go = async () => { try { await refresh(); } 
 const UPDATE_SAY = () => { const u = S.update; return !u.able ? "" : u.state === "procurando" ? "Procurando." : u.state === "baixando" ? `Baixando a ${esc(u.version)}, ${u.pct}%.` : u.state === "pronta" ? `A ${esc(u.version)} está baixada, pronta para entrar.` : u.state === "marcada" ? `A ${esc(u.version)} entra assim que ${WAITING[u.why] || "der"}.` : u.state === "trocando" ? "Atualizando." : u.error ? esc(u.error) : u.at ? `Você está na mais nova. Procurei ${ago(u.at * 1000)}.` : "Procuro sozinho a cada dez minutos."; };
 
 // ---------- escolher ----------
-const TABS = { "": "Para você", melhores: "Melhores picks", tier: "Tier list", conjunto: "Meu conjunto", tabela: "Tabela", confrontos: "Confrontos", aram: "ARAM" };
+const TABS = { "": "Para você", builds: "Builds", melhores: "Melhores picks", tier: "Tier list", conjunto: "Meu conjunto", tabela: "Tabela", confrontos: "Confrontos", aram: "ARAM" };
 async function viewPick(tabName = "") {
   const head = `<h1>Campeões</h1><div class="tabs">${Object.entries(TABS).map(([k, t]) => `<a href="#escolher${k ? "/" + k : ""}" ${k === tabName ? 'aria-current="page"' : ""}>${t}</a>`).join("")}</div>`;
-  if (tabName) { main.innerHTML = head + '<div id="out"></div>'; return ({ melhores: viewBest, tier: viewTiers, conjunto: viewPool, tabela: viewTable, confrontos: viewDuels, aram: viewAram }[tabName] || viewTiers)(); }
+  if (tabName) { main.innerHTML = head + '<div id="out"></div>'; return ({ builds: viewBuilds, melhores: viewBest, tier: viewTiers, conjunto: viewPool, tabela: viewTable, confrontos: viewDuels, aram: viewAram }[tabName] || viewTiers)(); }
   pick.role ||= S.role;
   const names = Object.entries(D.champs).sort((a, b) => a[1].name.localeCompare(b[1].name, "pt-BR"));
   main.innerHTML = head + `
@@ -191,10 +192,10 @@ async function list() {
 }
 const moved = c => !c.prev || c.prev === c.rank ? "" : c.prev > c.rank ? `, subiu ${c.prev - c.rank} desde o patch passado` : `, caiu ${c.rank - c.prev} desde o patch passado`;
 function why(c, meta) {
-  const wr = `${pct(c.wr)} de vitória em ${games(c.n)}`;
-  if (c.vs) return `${c.vs.n ? `${pct(c.vs.wr)} contra ${esc(cname(pick.enemy))}, em ${games(c.vs.n)}` : `Sem jogos contra ${esc(cname(pick.enemy))} no OP.GG`}. No geral, ${wr}.`;
-  if (meta) return `${c.rank}º da rota${moved(c)}. ${wr}.`;
-  const bits = [];
+  const wr = `${pct(c.wr)} de vitória em ${games(c.n)}`, off = c.guest ? ` Só ${pct0(c.share)} dos jogos dele são ${AT[pick.role]}.` : "";
+  if (c.vs) return `${c.vs.n ? `${pct(c.vs.wr)} contra ${esc(cname(pick.enemy))}, em ${games(c.vs.n)}` : `Sem jogos contra ${esc(cname(pick.enemy))} no OP.GG`}. No geral, ${wr}.${off}`;
+  if (meta) return `${c.rank}º da rota${moved(c)}. ${wr}.${off}`;
+  const bits = off ? [off.trim()] : [];
   if (c.good.length) bits.push(`Combina com você: pede ${c.good.map(wants).join(" e ")}.`);
   if (c.bad.length) bits.push(`Você pode estranhar: pede ${wants(c.bad[0])}.`);
   if (c.own[0] >= 3) bits.push(`Você venceu ${c.own[1]} de ${c.own[0]} com ele.`);
@@ -214,7 +215,7 @@ async function openBuild(id, byUser) {
   if (pick.champ !== id) return;
   const duel = (t, l) => `<section><h3>${t}</h3><ul class="duel">${l.map(m => `<li>${champ(m.champ, 30)} ${esc(cname(m.champ))}<span class="num"><b>${pct(m.wr)}</b> <span class="dim">${nf(m.n)}</span></span></li>`).join("") || '<li class="dim">Sem jogos suficientes</li>'}</ul></section>`;
   const foe = b.foe && esc(cname(b.foe));
-  if (!b.n) { box.innerHTML = `<div class="build">${head("")}<p>O OP.GG quase não tem jogos dele nessa rota.</p></div>`; return; }
+  if (!b.n) { box.innerHTML = `<div class="build">${head("quase ninguém joga com ele aqui")}<div id="bpslot"></div></div>`; return showPicks(); }
   box.innerHTML = `<div class="build">
     ${head(`${pct(b.wr)} em ${games(b.n)}, ${b.rank}º da rota${moved(b)}`)}
     ${b.vs ? `<p>Contra ${foe}: <b>${pct(b.vs.wr)}</b> em ${games(b.vs.n)}.${b.edge ? ` Na rota, quem leva vantagem costuma ser ${esc(cname(b.edge))}.` : ""}</p>` : ""}
@@ -330,14 +331,14 @@ function inDraft(n) {
     ${d.hover ? sentBox(d, d.hover, "ARAM", null, n) : ""}${spellBar(d)}<p style="margin-top:16px"><a class="btn" href="#escolher/aram" data-aram="${d.hover}">Ver as builds de ${esc(cname(d.hover))}</a></p>`;
   const first = d.to_ban && d.ban_ideas.length;
   return `<h1>${d.locked ? `${esc(cname(d.locked))} confirmado` : first ? "Hora de banir" : "Melhores picks para esta partida"}</h1>
-    <p class="dim" style="margin-top:6px">Você joga ${AT[d.role]}${d.guessed_role ? " (o cliente não informou, então vale a sua rota mais jogada)" : ""}${d.foe ? `. Rival provável: ${esc(cname(d.foe))}.` : ". O rival da sua rota ainda não apareceu."}</p>
+    <p class="dim" style="margin-top:6px">Você joga ${AT[d.role]}${d.guessed_role ? " (o cliente não informou a rota, então este é o palpite do app)" : ""}${d.foe ? `. Rival provável: ${esc(cname(d.foe))}.` : ". O rival da sua rota ainda não apareceu."}</p>
     ${d.error ? `<p class="down" style="margin-top:12px">${esc(d.error)}</p>` : ""}${d.turn && !d.locked ? '<div id="lockslot"></div>' : ""}
     <div class="table">${seatsBox(d.seats)}<section class="aside">${faces(d.bans, "Banidos")}${d.spells?.every(Boolean) ? `<div><p class="dim">Seus feitiços</p><div style="margin-top:6px">${keysBox(d.spells)}</div></div>` : ""}</section></div>
     ${d.locked ? `<p class="said">${n.sent && n.sent.champ === d.locked ? esc(sentText(n.sent)) : S.config.auto_build ? "Enviando a build padrão." : "O envio automático está desligado em Ajustes. Escolha uma e importe."}</p><div id="bpslot" class="panel bpslot"></div><div class="cols"><div class="stack">${duelBox(d.duel)}${spareBox(d.spare)}${planBox(d.plan)}${curveBox(d.plan?.curve)}${notesBox(d.plan?.notes)}</div><div class="stack">${chanceBox(d.chance)}${edgeBox(d.chance)}${mixBox(d.teams?.ours, d.teams?.theirs)}${pairsBox(d.teams)}</div></div>`
     : `<div class="cols" style="margin-top:16px"><div>${first ? bansBox(d.ban_ideas, "Banimentos que mais ajudam você", '<p class="help">Considera quanto cada um atrapalha os seus campeões e a chance de ele aparecer contra você. Quem o seu time já mostrou fica de fora.</p>') + '<h2 style="margin:22px 0 10px">Seus melhores picks</h2>' : ""}
       <div class="bar whobar">${seg("who", { meus: "Meus campeões", todos: "Qualquer campeão" }, anyPick ? "todos" : "meus")}${eloPick()}</div>
       ${d.busy ? '<p class="dim" style="margin-bottom:12px" role="status">Refazendo a conta com quem está na mesa agora.</p>' : ""}
-      ${anyPick ? `<p class="dim" style="margin-bottom:12px">Os mais fortes para esta partida, sem contar se você já joga com eles.</p>` : d.from_pool ? "" : `<p style="margin-bottom:12px">Nenhum dos seus campeões está livre nessa rota, então estes são os mais fortes da rota.</p>`}
+      ${anyPick ? `<p class="dim" style="margin-bottom:12px">Os mais fortes para esta partida, sem contar se você já joga com eles.</p>` : d.from_pool ? "" : `<p style="margin-bottom:12px">Nenhum campeão que você joga nessa rota está livre. Estes são os mais fortes dela.</p>`}
       <ol class="picks">${(anyPick ? d.any : d.picks).map(c => pickCard({ ...c, on: d.turn && c.champ === d.hover }, takeBtn(d, c.champ) + `<button class="btn" data-send="${c.champ}" data-role="${d.role}" data-foe="${d.foe || ""}">Enviar build</button>`)).join("")}</ol></div>
       <div class="stack">${duelBox(d.duel)}${chanceBox(d.chance, "O draft até aqui")}${edgeBox(d.chance)}${mixBox(d.teams?.ours, d.teams?.theirs)}${pairsBox(d.teams)}</div></div>`}`;
 }

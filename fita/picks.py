@@ -9,6 +9,7 @@ from . import kits
 from .foes import join
 from .opgg import ELOS
 
+AT = {"TOP": "no topo", "JUNGLE": "na selva", "MIDDLE": "no meio", "BOTTOM": "de atirador", "UTILITY": "de suporte"}
 CLASH, NEED = 10., 11.                             # teto do que as regras somam ou tiram, em pontos da nota: inimigos e time
 
 
@@ -57,17 +58,16 @@ class Picks:
             out.append((-.8, f"{name} desgasta você de longe"))
         return [(p * max(.6, min(1.4, f.load)), t) for p, t in out]
 
-    def needs(self, me, mates, th):
-        """[(pontos, motivo)] do que o candidato traz para o time que já está na mesa."""
+    def needs(self, me, ours, th):
+        """[(pontos, motivo)] do que o candidato traz para o time que já está na mesa. `ours` é a leitura de cada aliado, do jeito que ele joga na rota dele."""
         i, name, out = self.st.champs[me.champ]["id"], self.st.champ_name, []
-        known = [(c, self.st.champs[c]) for c in mates if c in self.st.champs]
-        ids, magic, n = {c: x["id"] for c, x in known}, sum(x["ap"] for _, x in known), len(known)
+        ids, magic, n = {f.champ: self.st.champs[f.champ]["id"] for f in ours}, sum(f.magic / ((f.magic + f.phys) or 1) for f in ours), len(ours)
         has = lambda kit: [c for c in ids if ids[c] in kit]
-        if n >= 3 and (magic <= .5 or magic >= n - .5):
+        if n >= 3 and (magic <= .6 or magic >= n - .6):
             want = magic <= n / 2                                          # True: falta dano mágico
             far = me.magic + me.true if want else me.phys + me.true
             out.append((11 * far - 4, f"o seu time só tem dano {'físico' if want else 'mágico'}, e ele equilibra" if far >= .7 else f"deixa o seu time só com dano {'físico' if want else 'mágico'}" if far <= .3 else ""))
-        if n >= 3 and me.tough and not any((x["tags"] or [""])[0] in ("Tank", "Fighter") for _, x in known):
+        if n >= 3 and me.tough and not any(f.tough for f in ours):
             out.append((6 if me.tank else 4.5, "falta uma linha de frente no seu time"))
         if n >= 3 and i in kits.ENGAGE and not has(kits.ENGAGE):
             out.append((3.5, "o seu time ainda não tem quem inicie as lutas"))
@@ -90,18 +90,21 @@ class Picks:
         mates = [c for c in (where.values() if where else allies) if c]
         lanes = {c: r for r, c in theirs.items() if c} if isinstance(theirs, dict) else svc.foes.lanes(theirs)
         them = [c for c in dict.fromkeys([*([foe] if foe else []), *lanes, *(theirs if not isinstance(theirs, dict) else ())]) if c in self.st.champs]
-        team = [svc.foes.read(c, lanes.get(c), 3, light=True) for c in them]
+        spot = {a: r for r, a in where.items()}
+        who_in = lambda r, a: eng.lab.lane(r).get(a) or eng.lab.lane0(r).get(a)
+        # o que cada um já escolhido costuma fechar NA ROTA dele: Malphite no topo é um tanque, e no meio é um mago
+        eng.gg.many([*(lambda c=c, r=r: svc.foes.usual(c, r) for c, r in [*((c, lanes.get(c)) for c in them), *((a, spot.get(a)) for a in mates if a in self.st.champs)]),
+                     *(lambda r=r, n=who_in(r, a)["name"]: eng.gg.duos(r, n, role) for r, a in where.items() if r != role and who_in(r, a))])
+        team = [svc.foes.read(c, lanes.get(c), 3) for c in them]
+        ours = [svc.foes.read(a, spot.get(a), 3) for a in mates if a in self.st.champs]
         mean = sum(f.load for f in team) / (len(team) or 1)
         for f in team:
             f.load /= mean
         th = svc.tailor.threats(them, team=team)
-        mast = {int(k): v for k, v in (eng.db.get("mastery") or {}).items()}
-        saved, played = set(eng.cfg["pool"].get(role, [])), {r["champ"] for r in eng.data()["me"]}
+        saved = set(eng.cfg["pool"].get(role, []))
         free = [c for c in eng.recommend(role, foe, "todos" if anyone else "partida")["list"] if c["champ"] not in taken]
-        pool = [c for c in free if c["champ"] in saved] if saved else [c for c in free if c["champ"] in played or mast.get(c["champ"], 0) >= 10_000]
+        pool = [c for c in free if c["champ"] in saved] if saved else [c for c in free if c["own"][0] or c["here"] >= 10_000]      # o que você joga NESTA rota
         seen = [c for c in free if c["pick"] * 100 >= eng.cfg["min_pick"]]
-        who_in = lambda r, a: eng.lab.lane(r).get(a) or eng.lab.lane0(r).get(a)
-        eng.gg.many([lambda r=r, n=who_in(r, a)["name"]: eng.gg.duos(r, n, role) for r, a in where.items() if r != role and who_in(r, a)])
         duo = {}                                                           # quem já está no time e com quem ele costuma vencer na sua rota
         for r, a in where.items():
             who = who_in(r, a)
@@ -138,7 +141,7 @@ class Picks:
                 for p, t in rows:
                     if abs(p) >= 1.2:
                         (plus if p > 0 else minus).append((p, t))
-            need = self.needs(me, mates, th)
+            need = self.needs(me, ours, th)
             for p, t in need:
                 if t and abs(p) >= 1.5:
                     (plus if p > 0 else minus).append((p, t))
@@ -146,13 +149,20 @@ class Picks:
             why = [f"{vs['wr']:.1%} contra {name(foe)}".replace(".", ",")] if vs else []
             why += self.merge(plus, 3 - len(why))
             og, ow = c["own"]
-            if og:
-                why.append(f"você venceu {ow} de {og} partida{'s' if og > 1 else ''} com ele")
-            elif c["mastery"] >= 10_000:
-                why.append(f"{c['mastery'] // 1000} mil pontos de maestria")
+            if not anyone:                                                 # na lista de qualquer campeão, a sua experiência fica fora da nota e também dos motivos
+                if og >= 3 and ow / og < .42:                              # com menos de três partidas, o placar ainda não quer dizer nada
+                    minus.append((-2.6, f"você venceu só {ow} de {og} partidas com ele {AT[role]}"))
+                elif og >= 3 and ow / og >= .5:
+                    why.append(f"você venceu {ow} de {og} partidas com ele {AT[role]}")
+                elif c["here"] >= 10_000:
+                    why.append(f"{c['mastery'] // 1000} mil pontos de maestria")
+                if c["away"]:
+                    minus.append((-2.3, f"você joga com ele {AT[c['away']]}, não {AT[role]}"))
+            if c["guest"] and (anyone or not c["away"]):
+                minus.append((-2.3, f"só {c['share']:.0%} dos jogos dele são {AT[role]}"))
             if not vs and (anyone or not why):
                 why.insert(0, f"{c['wr']:.1%} {eng.lab.where()}".replace(".", ","))
-            out.append(dict(c, score=max(0, min(100, c["score"] + bonus)), why=why, but=self.merge(minus, 2), versus=versus, rules=round(bonus, 1), new=not og and c["mastery"] < 10_000))
+            out.append(dict(c, score=max(0, min(100, c["score"] + bonus)), why=why, but=self.merge(minus, 2), versus=versus, rules=round(bonus, 1), new=not og and not c["away"] and c["here"] < 10_000))
         out.sort(key=lambda c: (-c["score"], c["rank"]))
         return {"list": out[:limit], "from_pool": bool(pool) and not anyone}
 

@@ -5,6 +5,8 @@ Servem pra testar a escolha de build com os números que o app encontra na vida 
 from contextlib import nullcontext
 import re
 
+from fita.opgg import Opgg
+
 LETTER = {"H": "Health", "A": "Armor", "M": "SpellBlock", "R": "MagicResist", "D": "Damage", "P": "SpellDamage", "S": "AttackSpeed", "C": "CriticalStrike", "L": "ArmorPenetration",
           "G": "MagicPenetration", "V": "LifeSteal", "v": "SpellVamp", "K": "AbilityHaste", "k": "CooldownReduction", "N": "Mana", "n": "ManaRegen", "h": "HealthRegen",
           "m": "NonbootsMovement", "O": "OnHit", "a": "Active", "s": "Slow", "u": "Aura", "t": "Tenacity", "B": "Boots", "w": "Vision", "g": "GoldPer"}
@@ -184,6 +186,7 @@ def champs():
 
 class Gg:
     """No lugar do OP.GG: os três confrontos guardados aqui."""
+    spots = Opgg.spots
     fresh_after, guides, turn, on = 0, {}, 0, ""
 
     def elo(self):

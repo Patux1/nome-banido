@@ -43,6 +43,11 @@ class Lab:
             self._by0 = (lanes, {r: {c["champ"]: c for c in l} for r, l in lanes.items()})
         return self._by0[1][role]
 
+    def pick(self, role, champ):
+        """Em que fração das partidas ele aparece nessa rota. O OP.GG arredonda a dele para 1%, então a conta sai dos jogos."""
+        c = self.lane(role).get(champ)
+        return c["play"] / (sum(x["play"] for x in self.gg.lanes()[role]) / 2) if c else 0.
+
     def wr(self, role, champ):
         c = self.lane(role).get(champ)
         return (shrink(c["win"], c["play"], 1000), c["play"]) if c else (.5, 0)
@@ -125,7 +130,8 @@ class Lab:
                             parts.append({"kind": "dupla", "ours": sign > 0, "a": team[ra], "b": team[rb], "x": sign * x, "n": n})
                             var += 4 / (n + PAIRS[(ra, rb)])
         if role and ours.get(role):
-            pts, n, w = self.mine(ours[role])
+            pts, n, w = self.mine(ours[role], role)
+            pts = round(self.eng.here(ours[role], role, pts))
             parts.append({"kind": "mao", "a": ours[role], "x": logit(hand(pts, n, w)), "n": n, "mastery": pts})
             var += 4 / (n + 100)
         total = sum(p["x"] for p in parts)
@@ -206,7 +212,8 @@ class Lab:
         if got:
             return got
         mast = {int(k): v for k, v in (self.db.get("mastery") or {}).items()}
-        return [(c, 1) for c in sorted((c for c in self.lane(role) if mast.get(c, 0) >= 10_000), key=lambda c: -mast[c])[:n]]
+        here = {c: self.eng.here(c, role, mast[c]) for c in self.lane(role) if c in mast and self.eng.belongs(c, role)}
+        return [(c, 1) for c in sorted((c for c in here if here[c] >= 10_000), key=lambda c: -here[c])[:n]]
 
     # --- plano da partida ---------------------------------------------------------------
     def plan(self, role, ours, theirs):
@@ -346,7 +353,7 @@ class Lab:
 
     # --- tier list ------------------------------------------------------------------------------------
     def tiers(self):
-        """A tier list das cinco rotas. A nota é a do OP.GG, que junta vitória, escolha e banimento: 0 é o topo e 5 é o fundo."""
+        """A tier list das cinco rotas, só com quem é da rota. A nota é a do OP.GG, que junta vitória, escolha e banimento: 0 é o topo e 5 é o fundo."""
         mast, own = {int(k): v for k, v in (self.db.get("mastery") or {}).items()}, Counter()
         for r in self.eng.data()["me"]:
             own[(r["champ"], r["role"])] += 1
@@ -354,7 +361,7 @@ class Lab:
         for role, lane in self.gg.lanes().items():
             roles[role] = [{"champ": c["champ"], "grade": GRADES[max(0, min(len(GRADES) - 1, c["tier"] if isinstance(c["tier"], int) else 3))], "wr": round(shrink(c["win"], c["play"], 1000), 4), "pick": c["pick"],
                             "ban": c["ban"], "n": c["play"], "rank": c["rank"], "move": c["prev"] - c["rank"] if c["prev"] else 0, "mine": own[(c["champ"], role)], "mastery": mast.get(c["champ"], 0)}
-                           for c in sorted(lane, key=lambda c: c["rank"])]
+                           for c in sorted(lane, key=lambda c: c["rank"]) if self.eng.belongs(c["champ"], role)]
         return {"version": self.st.version, "at": self.gg.on and round(time.time() - 3600 * self.gg.age(self.gg.on)) or self.db.get("meta_at"), "grades": GRADES, "roles": roles, "elo": self.gg.on}
 
     def where(self):

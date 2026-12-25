@@ -469,8 +469,10 @@ class Opgg:
         return out
 
     def matchup(self, role, mine, foe):
-        """Tudo do confronto: builds, runas e a lista de confrontos de `mine`. None se não existir."""
+        """Tudo do confronto: builds, runas e a lista de confrontos de `mine`. None se não existir, ou se a resposta for de outra rota."""
         d = self.call("lol_get_lane_matchup_guide", {"my_champion": slug(mine), "opponent_champion": slug(foe), "position": LANE[role], "lang": "pt_BR"})
+        if d and d.get("position") not in (None, LANE[role]):
+            return None
         if d and d.get("data"):
             seen = self.guides.setdefault((role, mine), [])
             if foe not in seen:

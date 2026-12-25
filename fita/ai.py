@@ -255,7 +255,7 @@ class Ai:
         eng, lab = svc.engine, svc.engine.lab
         pct = lambda r: "sem dado" if not r or r["wr"] is None else f"{r['wr']:.1%} em {r['n']}" + (f"; contra o rival {r['vs']['wr']:.1%} em {r['vs']['n']}" if r["vs"] else "")
         def who(c, r=None):
-            f = svc.foes.read(c, r, 3, light=True)
+            f = svc.foes.read(c, r, 3)
             return f"{name(c)} ({'/'.join(st.champs[c]['tags'])}{', ' + ROUTE[r] if r else ''}): {svc.foes.says(f)}"
         def foe(f):
             built = f", costuma fazer {', '.join(st.item_name(i) for i in f.items[:4])}" if f.items else ""

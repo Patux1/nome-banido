@@ -12,6 +12,7 @@ from .client import BRAND, ClientClosed, ClientError
 from .config import DATA
 from .extract import ROLES
 from .opgg import Cold
+from .picks import AT
 
 NAMES = {"itens": "Itens", "runas": "Runas", "feiticos": "Feitiços"}
 POSITION = {"top": "TOP", "jungle": "JUNGLE", "middle": "MIDDLE", "bottom": "BOTTOM", "utility": "UTILITY"}
@@ -138,7 +139,7 @@ class Draft:
                     # a da IA leva uns segundos: até ela chegar, vai a sob medida, que é a mesma ideia
                     o = next((x for k in dict.fromkeys([want, *(["medida"] if want == "ia" else []), "popular"]) for x in [svc.builds.find(champ, role, enemy, k, theirs, how)] if x), None)
                 if not o:
-                    raise ClientError("Essa build não está mais na lista. Atualize a tela e escolha de novo." if by_hand and id else f"O OP.GG não tem build de {name} nessa rota.")
+                    raise ClientError("Essa build não está mais na lista. Atualize a tela e escolha de novo." if by_hand and id else f"Ninguém joga com {name} {AT[role]} no OP.GG, então não há build para enviar. Se quiser a de outra rota, importe em Campeões, na aba Builds.")
                 d = None if ready else svc.builds.data(champ, role, enemy)
                 foe = enemy if d and d["duel"] else None
                 blocks = self.blocks(o, champ, role, enemy, bool(ready))
@@ -249,7 +250,7 @@ class Draft:
             seats.clear()
             self.svc.ai.new_game()
         seats.hear(d["theirs"])
-        role = seats.fix["me"] or d["role"] or eng.main_role()
+        role = seats.fix["me"] or d["role"] or (eng.spot(d["locked"], d["spells"]) if d["locked"] else eng.main_role())      # sem rota no cliente, quem diz é o campeão
         elo = (self.svc.gg.elo(), self.svc.gg.on)
         key = (d["game"], role, tuple(d["allies"]), tuple(d["taken"]), tuple(d["enemies"]), d["locked"], d["to_ban"], tuple(d["bench"]), d["hover"] if d["aram"] else 0, json.dumps([seats.fix, seats.said], sort_keys=True), elo)
         if d["turn"] and self.free is None:              # uma vez por seleção

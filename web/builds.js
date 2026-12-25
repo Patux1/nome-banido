@@ -120,6 +120,7 @@ class BuildPicker {
     }
     if (sw) return swapSpells(sw);
     if (wear) return swapSpells(wear, wear.dataset.wear.split(",").map(Number));
+    if (hit("[data-lane]")) return seekGo(this.ctx.champ, hit("[data-lane]").dataset.lane);
     if (hit("[data-again]")) return this.load();
     if (hit("[data-retry]")) { const k = hit("[data-retry]").dataset.retry; this[k] = null; return this.need(k); }
     if (hit("[data-redo]")) { this.id = this.tab = "medida"; return this.load(true); }
@@ -245,7 +246,7 @@ class BuildPicker {
   source() {
     const f = this.data.from; if (!f) return "";
     const e = this.data.elo, only = !e ? "" : this.data.thin ? `O OP.GG tem poucos jogos dele ${bandOf(e)[2]}, então a lista é a de Esmeralda para cima. ` : `A mais popular ${bandOf(e)[2]} usa só jogos desse elo, e o OP.GG divulga uma por elo. O resto da lista, inclusive a sob medida, vem de Esmeralda para cima, porque confronto ele não separa por elo. `;
-    return `${only}Números do <a href="https://op.gg" target="_blank" rel="noopener">OP.GG</a>, de Esmeralda para cima, somando ${f.foes.length === 1 ? "o confronto mais comum" : `os ${f.foes.length} confrontos mais comuns`} dele (${esc(list3(f.foes.map(x => cname(x.champ))))}), ${games(f.n)}. Runas e itens vêm separados: a taxa dos itens é mais alta porque só conta quem completou os três.`;
+    return `${only}Números do <a href="https://op.gg" target="_blank" rel="noopener">OP.GG</a>, de Esmeralda para cima, ${f.foes.length ? `somando ${f.foes.length === 1 ? "o confronto mais comum" : `os ${f.foes.length} confrontos mais comuns`} dele ${AT[this.ctx.role]} (${esc(list3(f.foes.map(x => cname(x.champ))))}), ${games(f.n)}` : `do resumo dele ${AT[this.ctx.role]}`}. Jogo de outra rota não entra. Runas e itens vêm separados: a taxa dos itens é mais alta porque só conta quem completou os três.`;
   }
   // o que a IA está fazendo agora, ou como chamar ela
   aiBox(l) {
@@ -258,10 +259,11 @@ class BuildPicker {
   // um grupo da lista: cartões, ou o que dizer quando ainda não tem nenhum
   group(k) {
     const l = this.list(k), st = this[k], c = this.ctx, later = k === "pros" || k === "mains";
-    const none = k === "medida" ? `<p class="dim">${c.onFoes ? "Coloque pelo menos um inimigo ali em cima para montar a build contra ele. Com o time inteiro, fica bem melhor." : "Assim que o primeiro inimigo aparecer, a build contra eles aparece aqui."}</p>`
+    const none = k === "medida" ? `<p class="dim">${!this.data.from ? "Sem jogos dele nessa rota, não há de onde tirar uma build sob medida." : c.onFoes ? "Coloque pelo menos um inimigo ali em cima para montar a build contra ele. Com o time inteiro, fica bem melhor." : "Assim que o primeiro inimigo aparecer, a build contra eles aparece aqui."}</p>`
       : later && !st ? `<button class="btn" data-tab="${k}">${k === "pros" ? "Procurar partidas oficiais" : "Procurar monos"}</button>`
       : st?.wait ? `<p class="dim">${k === "pros" ? "Procurando partidas oficiais recentes." : "Procurando quem mais joga com ele no Brasil, na Coreia e na Europa. Leva uns dez segundos."}</p>`
       : st?.error ? `<p class="dim">${esc(st.error)}</p><button class="btn" data-retry="${k}">Tentar de novo</button>`
+      : k === "numeros" && this.data.home && this.data.home !== c.role ? `<p class="dim">Ninguém joga com ${esc(cname(c.champ))} ${AT[c.role]} no OP.GG, então não existe build dessa rota.</p><button class="btn" data-lane="${this.data.home}">Ver a build dele ${AT[this.data.home]}</button>`
       : `<p class="dim">${k === "pros" ? (st?.slow ? "A Leaguepedia pediu para esperar. Tente de novo daqui a pouco." : "Nenhum pro player jogou com ele nessa rota em partidas oficiais no último ano.") : k === "mains" ? "Os especialistas dele não apareceram nessa rota nas últimas partidas." : "O OP.GG não tem jogos suficientes dele nessa rota."}</p>`;
     const ai = k === "medida" && l.length ? this.aiBox(l) : "", open = !!this.open[k];
     const fold = later ? `<button class="bp-fold" data-fold="${k}" aria-expanded="${open}">${ARROW}<span>${GROUPS[k]}</span><small>${st?.wait ? "procurando" : l.length || (st ? "nenhum" : "")}</small><span class="its" title="Os itens que mais aparecem nas builds deles">${open ? "" : this.common(l).map(i => icon(i, 22)).join("")}</span></button>` : "";
@@ -273,7 +275,7 @@ class BuildPicker {
     const tabs = Object.entries(GROUPS).map(([k, t]) => `<button data-tab="${k}" aria-pressed="${k === this.tab}">${t}<small>${this[k]?.wait ? "…" : this.list(k).length || ""}</small></button>`).join("");
     const slots = c.onFoes ? Array.from({ length: 5 }, (_, i) => `<button class="chip" data-foe="${i}" title="${foes[i] ? `Trocar ${esc(cname(foes[i]))}` : "Adicionar um inimigo"}">${foes[i] ? champ(foes[i], 34) : '<span class="pic" style="--s:34px">+</span>'}</button>`).join("") : foes.map(f => champ(f, 34)).join("") || '<span class="dim">ninguém apareceu ainda</span>';
     this.el.innerHTML = `<header class="bp-head"><h2>${c.where === "partida" ? "Builds para esta partida" : "Escolha a build"}</h2>${c.where === "campeao" ? "" : eloPick()}<div class="row foes"><span class="dim">Contra</span>${slots}${c.where === "partida" ? '<button class="btn" data-redo title="Considera o que está na sua mochila e quem está mais forte agora">Refazer com a partida atual</button>' : ""}</div></header>
-      ${this.data.lent ? `<p class="help">O OP.GG quase não tem jogos de ${esc(cname(c.champ))} ${AT[c.role]}. Os números abaixo são de quem joga com ele ${AT[this.data.lent]}, a rota mais comum.</p>` : ""}
+      ${this.data.rare ? `<p class="help">Quase ninguém joga com ${esc(cname(c.champ))} ${AT[c.role]}. A build é de quem joga ali, mas a página mais usada tem só ${games(this.data.rare)}.</p>` : ""}
       <div class="bp-tabs" role="group" aria-label="De onde vem a build">${tabs}</div>
       <div class="bp-grid"><div class="bp-groups">${Object.keys(GROUPS).map(k => this.group(k)).join("")}</div>${o ? this.detail(o) : ""}</div>`;
   }

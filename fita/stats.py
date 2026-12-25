@@ -28,6 +28,11 @@ MODES = {               # pesos: encaixe com seu estilo, força no meta, sua exp
     "todos": (.08, .92, .0)}            # qualquer campeão na seleção: quase só força, e a sua experiência fica fora
 
 
+# as classes que moram em cada rota. Quem é de outra classe precisa aparecer mais nela para contar como campeão da rota
+HOME = {"TOP": ("Fighter", "Tank"), "JUNGLE": ("Fighter", "Tank", "Assassin"), "MIDDLE": ("Mage", "Assassin"), "BOTTOM": ("Marksman",), "UTILITY": ("Support", "Mage")}
+SMITE = 11
+
+
 def shrink(wins, n, k=30, prior=.5):
     """Winrate puxada para a média quando a amostra é pequena. 3 vitórias em 3 não é 100%."""
     return (wins + prior * k) / (n + k)
@@ -128,11 +133,15 @@ class Engine:
             d = dict(r)
             d["data"] = json.loads(d["data"])
             rows.append(d)
-        base, by_champ = role_baseline(rows), defaultdict(list)
+        base, by_champ, own = role_baseline(rows), defaultdict(list), {}
         for r in rows:
             r["z"] = dims_of(base, r["role"], r["data"]["m"])
             by_champ[r["champ"]].append(r)
-        return {"base": base, "by_champ": by_champ, "rows": rows, "me": sorted((r for r in rows if r["me"]), key=lambda r: -r["ts"])}
+            if r["me"]:
+                x = own.setdefault(r["champ"], {}).setdefault(r["role"], [0, 0])
+                x[0] += 1
+                x[1] += r["win"]
+        return {"base": base, "by_champ": by_champ, "rows": rows, "own": own, "me": sorted((r for r in rows if r["me"]), key=lambda r: -r["ts"])}
 
     # --- estilo ----------------------------------------------------------
     def main_role(self):
@@ -168,7 +177,32 @@ class Engine:
         """O adversário mais comum na rota, sempre de Esmeralda para cima: é de lá que vêm os guias de confronto, então o mesmo guia serve para qualquer filtro."""
         return max((c for c in self.gg.base()[role] if c["champ"] != champ), key=lambda c: c["play"], default=None)
 
+    def belongs(self, champ, role):
+        """Esse campeão é mesmo da rota?
+
+        O OP.GG lista em cada rota todo mundo que passa de meio por cento das partidas dela, e aí cabe quem só vai às vezes: Swain de atirador, Darius na selva. Por mais que
+        vençam, eles não respondem a quem quer um campeão da rota. Aqui, da rota é quem faz nela uma boa parte dos próprios jogos ou é comum de verdade nela. Quem você já joga
+        ali e quem você pôs no seu conjunto entra sempre."""
+        if self.yours(champ, role):
+            return True
+        tag = (self.st.champs.get(champ, {}).get("tags") or [""])[0]
+        return self.role_odds(champ)[role] >= (.25 if tag in HOME[role] else .35) or self.lab.pick(role, champ) >= .03
+
+    def yours(self, champ, role):
+        """Está no seu conjunto desta rota, ou você já jogou com ele nela pelo menos três vezes?"""
+        return champ in self.cfg["pool"].get(role, []) or self.data()["own"].get(champ, {}).get(role, (0,))[0] >= 3
+
+    def guest(self, champ, role):
+        """Quantos pontos da nota ele perde por ser de outra rota na maioria dos jogos: Warwick, que é da selva, não abre a lista do topo. Quem é comum aqui ou já é seu não perde nada."""
+        return 0. if self.yours(champ, role) or self.lab.pick(role, champ) >= .03 else 45 * max(0., .5 - self.role_odds(champ)[role])
+
+    def here(self, champ, role, pts):
+        """Quanto da sua maestria vale nesta rota. Ela soma todas: vale a fração dos seus jogos com ele que foi aqui e, sem jogo seu guardado, a fração de todo mundo."""
+        own = self.data()["own"].get(champ, {})
+        return pts * (own.get(role, (0,))[0] + 5 * self.role_odds(champ)[role]) / (sum(n for n, _ in own.values()) + 5)
+
     def recommend(self, role, enemy=None, mode="equilibrado"):
+        """Os campeões da rota, do melhor para o pior. Quem só aparece nela de vez em quando fica de fora."""
         d, me = self.data(), self.my_vector(role)
         lane = self.gg.lanes()[role]
         wf, ws, we = MODES.get(mode, MODES["equilibrado"])
@@ -176,11 +210,6 @@ class Engine:
             w = self.cfg["weights"]
             wf, ws, we = (w[k] / (sum(w.values()) or 1) for k in ("estilo", "forca", "mao"))
         mast = {int(k): v for k, v in (self.db.get("mastery") or {}).items()}
-        own = defaultdict(lambda: [0, 0])
-        for r in d["me"]:
-            if r["role"] == role:
-                own[r["champ"]][0] += 1
-                own[r["champ"]][1] += r["win"]
         duel = {}
         foe = next((c for c in lane if c["champ"] == enemy), None)
         if foe:                                  # a lista de confrontos do inimigo, vista do outro lado
@@ -193,9 +222,11 @@ class Engine:
         out = []
         for c in lane:
             champ = c["champ"]
-            if champ == enemy:
+            if champ == enemy or not self.belongs(champ, role):
                 continue
-            pts, (og, ow) = mast.get(champ, 0), own[champ]
+            own = d["own"].get(champ, {})
+            pts, (og, ow) = mast.get(champ, 0), own.get(role, (0, 0))
+            here, most = self.here(champ, role, pts), max(own, key=lambda r: own[r][0], default=None)
             if mode == "novo" and (pts > 25_000 or og >= 5):
                 continue
             style, seen = self.champ_style(champ, middle)
@@ -209,12 +240,14 @@ class Engine:
             # do mesmo tamanho da régua da sua mão: assim a nota e a chance da partida contam a mesma história
             wide = vs or mode in ("partida", "todos")
             strength = max(0., min(100., ((vs or {"wr": wr})["wr"] - .43) / .14 * 100 if wide else (wr - .465) / .07 * 100))
-            exp = max(0., min(100., (hand(pts, og, ow) - .44) / .14 * 100))
+            exp = max(0., min(100., (hand(here, og, ow) - .44) / .14 * 100))
+            cut = self.guest(champ, role)
             pull = sorted(((a * b, i, b) for i, (a, b) in enumerate(zip(center(me["vec"]), center(style)))), reverse=True)
             out.append({
                 "champ": champ, "n": c["play"], "wr": wr, "pick": c["pick"], "tier": c["tier"], "rank": c["rank"], "prev": c["prev"],
                 "vs": vs, "fit": fit, "strength": strength, "exp": exp, "mastery": pts, "own": [og, ow], "seen": seen,
-                "score": wf * fit + ws * strength + we * exp,
+                "share": round(self.role_odds(champ)[role], 4), "guest": round(cut, 1), "here": round(here), "away": most if not og and most and own[most][0] >= 3 else None,      # você joga com ele, mas em outra rota
+                "score": max(0., wf * fit + ws * strength + we * exp - cut),
                 # [dimensão, 1 se o campeão pede muito disso, -1 se pede pouco]
                 "good": [[DIMS[i], 1 if b > 0 else -1] for p, i, b in pull[:2] if p > .02] if knows_me else [],
                 "bad": [[DIMS[i], 1 if b > 0 else -1] for p, i, b in pull[-1:] if p < -.03] if knows_me else []})
@@ -224,9 +257,27 @@ class Engine:
     # --- na seleção de campeões ------------------------------------------
     def role_odds(self, champ):
         """Em que rota esse campeão costuma ir, pelos jogos do OP.GG."""
-        play = {role: next((c["play"] for c in lane if c["champ"] == champ), 0) for role, lane in self.gg.lanes().items()}
+        play = {role: (self.lab.lane(role).get(champ) or {"play": 0})["play"] for role in ROLES}
         tot = sum(play.values())
         return {r: n / tot for r, n in play.items()} if tot else {r: .2 for r in play}
+
+    def spots(self, champ):
+        """As rotas de um campeão, da mais comum para a mais rara: quanto ele aparece em cada uma e quanto você já jogou com ele ali."""
+        odds, own = self.role_odds(champ), self.data()["own"].get(champ, {})
+        rows = [{"role": r, "n": self.lab.wr(r, champ)[1], "share": round(odds[r], 4) if self.lab.wr(r, champ)[1] else 0, "wr": round(self.lab.wr(r, champ)[0], 4), "fits": self.belongs(champ, r),
+                 "mine": list(own.get(r, (0, 0)))} for r in ROLES]
+        return sorted(rows, key=lambda x: -x["n"])
+
+    def spot(self, champ=None, spells=()):
+        """A sua rota quando nem o cliente nem o jogo dizem. Com Golpear, é a selva. Senão, a rota em que você joga com esse campeão e, se você quase não joga com ele, a mais
+        comum dele. Sem campeão, a que você mais joga."""
+        if SMITE in spells:
+            return "JUNGLE"
+        own, odds = self.data()["own"].get(champ, {}), self.role_odds(champ) if champ else {}
+        most = max(own, key=lambda r: own[r][0], default=None)
+        if most and own[most][0] >= 3:
+            return most
+        return max(odds, key=odds.get) if odds and len(set(odds.values())) > 1 else self.main_role()
 
     def guess_lanes(self, champs, roles=ROLES, sure=.15):
         """O cliente não diz a rota do inimigo: acha a divisão mais provável. {rota: campeão}, sem quem ficou num lugar improvável."""

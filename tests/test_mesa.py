@@ -122,17 +122,6 @@ class SobMedida(unittest.TestCase):
         self.assertFalse(any("ninguém do time deles" in x["why"] for x in o["out"]))
 
 
-class ForaDaRota(unittest.TestCase):
-    """Campeão que quase ninguém joga naquela rota: valem os números da rota mais comum dele, com aviso."""
-    def test_empresta_os_numeros(self):
-        s = big("fora")
-        v = s.builds.view(IDS["Jinx"], "TOP", IDS["Darius"], [IDS["Darius"]])
-        self.assertEqual((v["lent"], v["goes"], v["options"][0]["id"]), ("BOTTOM", "medida", "medida"))
-        self.assertIsNone(s.builds.view(IDS["Jinx"], "BOTTOM", None, [])["lent"])
-        self.assertIsNone(s.builds.data(999999, "TOP"))
-        self.assertEqual((s.builds.view(999999, "TOP")["options"], s.builds.view(999999, "TOP")["goes"]), ([], None))
-
-
 class Escolhas(unittest.TestCase):
     """Os picks com a mesma lógica."""
     @classmethod

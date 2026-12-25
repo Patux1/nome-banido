@@ -2,6 +2,14 @@
 
 O que está aqui aparece no aviso de versão nova, dentro do app. Uma linha por item, na linguagem de quem joga.
 
+## 1.1.7
+
+- Aba nova em Campeões, Builds: busque o campeão, escolha a rota e veja as builds de quem joga com ele ali. Malphite no topo sai de tanque, e no meio sai de mago.
+- Nenhuma build usa mais números de outra rota. Se quase ninguém joga com o campeão ali, o app avisa em vez de mostrar a da rota mais comum.
+- Os picks e a tier list só trazem campeões da rota. Quem joga mais em outra perde pontos, e a tela diz quanto ele aparece ali.
+- Em Meus campeões, vale a sua experiência naquela rota: maestria feita na selva não conta no topo.
+- Os picks leem cada inimigo e cada aliado pela build da rota dele. Malphite de mago não conta mais como tanque.
+
 ## 1.1.6
 
 - O gráfico do Início ganhou a vista Saldo: vitórias menos derrotas, partida a partida, desde o começo da temporada ou até onde o cliente do LoL guardar. Abra o LoL uma vez com o app ligado para as partidas antigas entrarem.

@@ -7,6 +7,7 @@ verdade quando a partida já está rolando. Quem cura, prende, apaga em um combo
 from types import SimpleNamespace
 
 from . import kits
+from .aram import face
 
 LEVEL = (1, 8, 10, 12, 14, 16, 17)                 # nível provável quando o item de número n fecha
 NEAR = {1: 7., 2: 2.6, 3: 1.4}                     # quantas vezes o rival da rota pesa mais que os outros: quase tudo no primeiro item, e depois a rota acaba
@@ -39,8 +40,15 @@ class Foes:
 
     st = property(lambda self: self.svc.st)
 
-    def kind(self, c):
-        return (self.st.champs[c]["tags"] or ["Fighter"])[0]
+    def kind(self, c, role=None):
+        """A classe do campeão. No meio, o tanque ou lutador que também é mago vai de mago: Malphite, Gragas, Galio."""
+        tags = self.st.champs[c]["tags"] or ["Fighter"]
+        return "Mage" if role == "MIDDLE" and tags[0] in ("Tank", "Fighter") and "Mage" in tags else tags[0]
+
+    def nature(self, cls, items):
+        """A classe pelo que ele faz na rota em que está: Malphite de mago não é um tanque, e quem fecha três itens de tanque é. Se os itens não contradizem, vale a classe do jogo."""
+        way = face(self.st, items[:3]) if len(items) >= 3 else None
+        return {"mago": "Mage", "letal": "Assassin"}.get(way, cls) if cls == "Tank" else "Tank" if way == "tanque" and cls != "Support" else cls
 
     def total(self, items):
         """Soma dos atributos de uma lista de itens."""
@@ -80,9 +88,11 @@ class Foes:
     def read(self, c, role=None, stage=3, seen=None, light=False):
         """Um campeão na altura do item de número `stage`. `seen` é o que a partida mostra dele agora: {"items": [...], "level": n}.
         `light` não pergunta nada para o OP.GG: usa o item médio da classe."""
-        st, info, cls = self.st, self.st.champs[c], self.kind(c)
+        st, info, cls = self.st, self.st.champs[c], self.kind(c, role)
         cid, base = info["id"], info.get("st") or BASE.get(cls, BASE["Fighter"])
         items, boots = ([], None) if light else self.usual(c, role)
+        cls = self.nature(cls, items)
+        turned = self.kind(c) == "Tank" and cls != "Tank"                  # o tanque que foi de dano: mata em um combo e não aguenta
         if seen and seen.get("items"):
             has = [i for i in (st.shop(x) for x in seen["items"]) if i]
             big = [i for i in has if i in st.legendary]
@@ -102,7 +112,7 @@ class Foes:
             hp=grown(base, 0, level) + get("hp"), ar=grown(base, 2, level) + get("ar"), mr=grown(base, 4, level) + get("mr"),
             phys=(1 - magic) * (1 - true), magic=magic * (1 - true), true=true, swing=.62 if cid in kits.AUTO else SWING.get(cls, .4), pct=kits.MELT.get(cid, 0),
             let=get("let"), arpen=min(60, get("arpen")), mpen=get("mpen"), mpenp=min(60, get("mpenp")), crit=min(100, get("crit")) if cid in kits.CRIT or get("crit") >= 25 else 0,
-            heal=1. if cid in kits.HEAL_BIG else .45 if cid in kits.HEAL else 0., shield=cid in kits.SHIELD, hold=cid in kits.HOLD, burst=cls == "Assassin" or cid in kits.BURST,
+            heal=1. if cid in kits.HEAL_BIG else .45 if cid in kits.HEAL else 0., shield=cid in kits.SHIELD, hold=cid in kits.HOLD, burst=cls == "Assassin" or turned or cid in kits.BURST,
             dive=cid in kits.DIVE, poke=cid in kits.POKE, tank=cls == "Tank", tough=cls in ("Tank", "Fighter"), melee=info.get("range", 0) <= 250 if info.get("range") else cls in ("Tank", "Fighter", "Assassin"))
 
     def team(self, theirs, stage=3, foe=None, live=None, lanes=None):

@@ -54,7 +54,7 @@ O meta se atualiza a cada 12 horas **enquanto o app estiver aberto**.
 | Início | a sua conta com ícone e elo, o seu resumo, a trajetória de elo, as últimas partidas e o que treinar primeiro |
 | Ao vivo | bans, picks, rotas, feitiços, escolha de build, chance, vantagens, tipo de dano, sinergias e plano da partida; no jogo, os números dos painéis e o Raio-X dos jogadores |
 | Simulador | qualquer draft montado à mão, sorteado ou copiado da seleção aberta, com a mesma conta da partida de verdade |
-| Campeões | recomendação pelo seu estilo, melhores picks, tier list, todas as builds do campeão, caderno de confrontos, montador de conjunto, tabela da rota e ARAM |
+| Campeões | recomendação pelo seu estilo, busca de builds por campeão e rota, melhores picks, tier list, caderno de confrontos, montador de conjunto, tabela da rota e ARAM |
 | Coach | nota por fase, três treinos, erros que se repetem e quanto custaram, o quanto a previsão do draft acerta, onde você estava em cada objetivo, o que mais pesa nos seus times e todas as estatísticas com tendência |
 | Partidas | cada jogo por dentro: os clipes da partida, o parecer, os seus erros, rota por rota, objetivos, lutas, números e perguntas ao coach |
 | Highlights | as suas melhores jogadas de todas as partidas, em vídeo, com filtro por tipo e campeão |
@@ -111,15 +111,23 @@ O seletor **Elo** aparece no **Ao vivo**, em **Campeões** e no **Simulador**, e
 
 O cliente informa as rotas do seu time e o jogo informa as de todos depois que abre, mas os dois às vezes erram. A partir do patch 27.1, o cliente também mostra a rota de cada inimigo nos últimos 15 segundos da seleção: o app lê, corrige o seu rival e refaz a build na hora. Até lá, o que falta é deduzido pelas rotas em que cada campeão costuma aparecer. Se a dedução errar, abra **Ao vivo**, clique em um campeão do quadro **Quem joga em cada rota** e depois em outro do mesmo time: os dois trocam. Vale para o seu time e para o deles, na seleção e na partida, e o rival, os picks, a build, a chance e os painéis passam a seguir a troca até o jogo acabar.
 
+Quando o cliente não informa nem a sua rota, como na escolha às cegas, vale o campeão que você confirmou: com Golpear é a selva, e sem ele é a rota em que você costuma jogar com esse campeão ou, se você quase não joga com ele, a mais comum dele.
+
 ### Como a nota de um pick é feita
 
-1. **Números:** a taxa do campeão contra o seu rival de rota, no OP.GG, mais o seu estilo e a sua experiência com ele. Na lista **Qualquer campeão**, a sua experiência fica de fora: é o melhor pick mesmo que você nunca tenha jogado com ele.
-2. **Cada outro inimigo:** se o campeão derrete o tanque deles, se é alvo fácil para quem pula na linha de trás, se atrapalha quem vive de ataque básico, se elimina o atirador em um combo. O OP.GG não mede isso, porque só cruza quem se enfrenta na rota, então são regras escritas à mão, com peso pequeno e teto.
+Antes da nota vem o filtro: **só entra campeão da rota**. O OP.GG lista em cada rota todo mundo que aparece em meio por cento das partidas dela, e aí cabe quem só vai às vezes, como Swain de atirador. O app fica com quem é comum na rota (3% das partidas) ou faz nela uma boa parte dos próprios jogos: um quarto, se a classe dele é a de costume ali, e pouco mais de um terço, se não é. Quem passa, mas joga mais em outra rota, perde até 11 pontos, e a tela diz quanto ele aparece ali. Quem você já jogou três vezes na rota ou pôs no seu conjunto entra sempre. Os outros continuam na aba **Tabela**.
+
+1. **Números:** a taxa do campeão contra o seu rival de rota, no OP.GG, mais o seu estilo e a sua experiência com ele. A experiência vale por rota: a maestria que você fez com Warwick na selva não conta no topo. Na lista **Qualquer campeão**, ela fica de fora: é o melhor pick mesmo que você nunca tenha jogado com ele.
+2. **Cada outro inimigo:** se o campeão derrete o tanque deles, se é alvo fácil para quem pula na linha de trás, se atrapalha quem vive de ataque básico, se elimina o atirador em um combo. O OP.GG não mede isso, porque só cruza quem se enfrenta na rota, então são regras escritas à mão, com peso pequeno e teto. Cada um é lido pelos itens que costuma fazer na rota em que está: Malphite no topo é tanque, e no meio é mago.
 3. **O que falta no seu time:** dano mágico ou físico, linha de frente, iniciação, controle, proteção.
 
 Os pesos de estilo, força e experiência são seus, no Simulador. Os rostos embaixo de cada pick mostram a favor (+) ou contra (−) de quem ele joga; passe o mouse para ler o motivo.
 
 ### Escolher a build
+
+**A build segue a rota.** O mesmo campeão muda de build conforme a rota, então tudo sai só de jogos dele naquela rota: runas, itens, feitiços, pro players, monos e a sob medida. Se quase ninguém joga com ele ali, o app procura os poucos jogos que existem e avisa quantos são. Com menos de 30 jogos na página de runas mais usada, ele não mostra nem envia build nenhuma, e oferece a da rota mais comum em um botão.
+
+**Buscar uma build.** Em **Campeões**, a aba **Builds** tem a busca por nome e um botão por rota, com quanto o campeão aparece em cada uma. A tier list, a tabela e os melhores picks abrem a build por ali, já na rota certa.
 
 | Grupo | O que é | De onde sai a taxa |
 |---|---|---|
@@ -169,7 +177,7 @@ Ele nunca escolhe, bane nem aceita partida por conta própria. Em Arena, URF e m
 
 ## Tier list
 
-Em **Campeões**, a aba **Tier list** traz as cinco rotas lado a lado, do S+ ao D, com taxa de vitória, escolha, banimento e quanto cada campeão subiu ou desceu no patch. A nota é a do OP.GG, de Esmeralda para cima, e se atualiza com o meta. Os seus campeões aparecem marcados.
+Em **Campeões**, a aba **Tier list** traz as cinco rotas lado a lado, do S+ ao D, com taxa de vitória, escolha, banimento e quanto cada campeão subiu ou desceu no patch. A nota é a do OP.GG, de Esmeralda para cima, e se atualiza com o meta. Os seus campeões aparecem marcados. Quem só vai para a rota de vez em quando fica de fora e aparece na aba **Tabela**.
 
 ## Painéis na partida
 
@@ -434,7 +442,7 @@ fita/service.py     sincronização e agendamento
 fita/config.py      ajustes e onde ficam os dados
 fita/db.py          banco local (SQLite)
 fita/demo.py        gerador de dados inventados
-web/                interface (logo em logo.svg, escolha do campeão em lock.js, minimapa e clipes em stage.js, gráfico do elo em elo.js, coach fase a fase em phases.js, comparação dos times em teams.js, caderno e avisos em diary.js)
+web/                interface (logo em logo.svg, escolha do campeão em lock.js, busca de builds em seek.js, minimapa e clipes em stage.js, gráfico do elo em elo.js, coach fase a fase em phases.js, comparação dos times em teams.js, caderno e avisos em diary.js)
 ```
 
 ## O que vai junto

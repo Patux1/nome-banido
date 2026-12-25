@@ -174,23 +174,29 @@ class App:
         many = lambda k: [int(x) for x in (one(k) or "").split(",") if x.isdigit()]
         if path == "/api/card":
             self.need_static()
-            return eng.card(num("champ") or 0, role or eng.main_role(), num("enemy"))
+            return eng.card(num("champ") or 0, role or eng.spot(num("champ")), num("enemy"))
         if path == "/api/elo":                       # a trajetória; com past=1, também o que o OP.GG tem das temporadas passadas
             past = ladder.fetch(svc) if one("past") else None
             return dict(ladder.path(svc, one("queue") if one("queue") in ladder.QUEUES else "RANKED_SOLO_5x5"), **(past or {}))
+        if path == "/api/spots":                     # as rotas de um campeão ou, sem campeão, os que você mais joga e onde
+            self.need_static()
+            if num("champ"):
+                return {"champ": num("champ"), "spots": eng.spots(num("champ"))}
+            own = [{"champ": c, "role": r, "n": n, "w": w} for c, x in eng.data()["own"].items() for r, (n, w) in x.items()]
+            return {"mine": sorted(own, key=lambda x: -x["n"])[:8]}
         if path == "/api/builds":                    # as opções com taxa; pros e mains vêm à parte, porque demoram mais
             self.need_static()
             live = dict(live=svc.hud.seen, have=svc.hud.bag) if one("live") and svc.hud.view() else {}
-            return svc.builds.view(num("champ") or 0, role or eng.main_role(), num("enemy"), many("foes"), how=one("how"), **live)
+            return svc.builds.view(num("champ") or 0, role or eng.spot(num("champ")), num("enemy"), many("foes"), how=one("how"), **live)
         if path == "/api/mains":
             self.need_static()
-            return {"list": svc.pros.mains(num("champ") or 0, role or eng.main_role())}
+            return {"list": svc.pros.mains(num("champ") or 0, role or eng.spot(num("champ")))}
         if path == "/api/pros":
             self.need_static()
-            return svc.pros.pros(num("champ") or 0, role or eng.main_role())
+            return svc.pros.pros(num("champ") or 0, role or eng.spot(num("champ")))
         if path == "/api/ranks":                     # o elo dos pros, depois da lista e em levas: são alguns pedidos por jogador
             self.need_static()
-            return svc.pros.ranks(num("champ") or 0, role or eng.main_role())
+            return svc.pros.ranks(num("champ") or 0, role or eng.spot(num("champ")))
         if path == "/api/tiers":
             self.need_static()
             return eng.lab.tiers()
@@ -338,12 +344,13 @@ class App:
             return {"focus": self.cfg["focus"]}
         if path == "/api/send":
             self.need_static()
-            role = b.get("role") if b.get("role") in (*ROLES, "ARAM") else svc.engine.main_role()
+            role = b.get("role") if b.get("role") in (*ROLES, "ARAM") else svc.engine.spot(int(b["champ"]))
             svc.draft.send(int(b["champ"]), role, int(b["enemy"]) if b.get("enemy") else None, str(b["id"]) if b.get("id") else None, b.get("parts"),
                            [int(c) for c in b["foes"]] if b.get("foes") else None, by_hand=True)
             return svc.draft.view()["sent"]
         if path == "/api/follow":                    # no meio da partida: o painel de próximo item passa a seguir outra build
-            champ, role = int(b["champ"]), b["role"] if b.get("role") in ROLES else svc.engine.main_role()
+            champ = int(b["champ"])
+            role = b["role"] if b.get("role") in ROLES else svc.engine.spot(champ)
             o = svc.builds.pick(champ, role, int(b["enemy"]) if b.get("enemy") else None, str(b.get("id")))
             if not o:
                 raise ValueError("Essa build não está mais na lista. Atualize a tela e escolha de novo.")
@@ -360,13 +367,14 @@ class App:
             if b.get("error"):
                 svc.pros.slow_down()
                 return {"ok": True}
-            champ, role = int(b["champ"]), b["role"] if b.get("role") in ROLES else svc.engine.main_role()
+            champ = int(b["champ"])
+            role = b["role"] if b.get("role") in ROLES else svc.engine.spot(champ)
             out = svc.pros.take(champ, role, b.get("rows") or [])
             svc.draft.relist(champ, role)
             return out
         if path == "/api/ai":
             self.need_static()
-            role = b["role"] if b.get("role") in ROLES else svc.engine.main_role()
+            role = b["role"] if b.get("role") in ROLES else svc.engine.spot(int(b["champ"]))
             now = svc.draft.now if svc.draft.phase == "ChampSelect" else svc.game.info if svc.hud.view() else None
             ours = (now or {}).get("mates") or (now or {}).get("ours") if (now or {}).get("role") == role else None
             return svc.ai.build(int(b["champ"]), role, int(b["enemy"]) if b.get("enemy") else None, [int(c) for c in b.get("foes") or []], ours)

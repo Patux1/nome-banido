@@ -5,9 +5,9 @@ const list3 = l => l.length > 1 ? l.slice(0, -1).join(", ") + " e " + l.at(-1) :
 const num = (v, s) => v == null ? "" : nf(v, s.d) + (s.pct ? "%" : "");
 
 // ---------- escolher um campeão ----------
+const fold = s => s.normalize("NFD").replace(/[\u0300-\u036f'’. ]/g, "").toLowerCase();       // para achar pelo nome sem acento nem apóstrofo
 function askChamp(title, opts = {}) {
   const box = $("#picker"), all = Object.entries(D.champs).map(([id, c]) => ({ id: +id, name: c.name })).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
-  const fold = s => s.normalize("NFD").replace(/[\u0300-\u036f'’. ]/g, "").toLowerCase();
   box.innerHTML = `<form method="dialog"><div class="headline"><h2>${esc(title)}</h2><button class="btn" value="">Fechar</button></div>
     <input type="search" placeholder="Nome do campeão" aria-label="Nome do campeão" autocomplete="off" spellcheck="false">
     <div class="faces"></div>${opts.clear ? `<button class="btn" value="0">Deixar vazio</button>` : ""}</form>`;
@@ -124,7 +124,7 @@ async function runSim() {
   $("#mid").innerHTML = (r.chance ? chanceBox(r.chance) : `<section class="panel chance"><h2>Chance de vocês</h2><p class="dim">Coloque pelo menos um campeão de cada lado para a conta fazer sentido.</p></section>`) + mixBox(r.teams?.ours, r.teams?.theirs, { small: true });
   const open = $("#tune")?.open;
   res.innerHTML = `<div class="cols"><section><div class="headline"><h2>Melhores picks para jogar ${AT[sim.role]}</h2><button class="btn" data-do="anyone">${sim.anyone ? "Ver só os meus campeões" : "Ver qualquer campeão"}</button></div>
-      ${r.from_pool || sim.anyone ? "" : `<p class="dim" style="margin-bottom:10px">Nenhum dos seus campeões está livre nessa rota, então estes são os mais fortes do meta.</p>`}
+      ${r.from_pool || sim.anyone ? "" : `<p class="dim" style="margin-bottom:10px">Nenhum campeão que você joga nessa rota está livre. Estes são os mais fortes dela.</p>`}
       <ol class="picks">${r.picks.map(c => pickCard(dict(c, { on: sim.ours[sim.role] === c.champ }), sim.ours[sim.role] === c.champ ? '<span class="tag">no draft</span>' : `<button class="btn" data-use="${c.champ}">Usar</button>`, 46)).join("") || '<li class="dim">Ninguém livre com esse filtro.</li>'}</ol>
       <details id="tune" class="panel" ${open ? "open" : ""}><summary>Ajustar os pesos da nota</summary><form id="weights" onsubmit="return false">${[["estilo", "Combina com meu estilo"], ["forca", "Força contra este draft"], ["mao", "Minha experiência com ele"]].map(([k, t]) => `<label class="field"><span>${t}</span><input type="range" name="${k}" min="0" max="100" step="5" value="${w[k]}"></label>`).join("")}
         <label class="field"><span>Esconder campeões com taxa de escolha menor que, em %</span><input name="min_pick" inputmode="decimal" value="${String(S.config.min_pick).replace(".", ",")}"></label>
@@ -157,7 +157,7 @@ async function viewBest() {
       return runBest();
     }
     if (e.target.closest("[data-wipe]")) { best.foe = 0; best.theirs = []; best.ours = []; return runBest(); }
-    if (go) { pick.role = best.role; pick.champ = +go.dataset.open; pick.enemy = best.foe ? String(best.foe) : ""; pick.foes = [best.foe, ...best.theirs].filter(Boolean); location.hash = "#escolher"; }
+    if (go) seekGo(+go.dataset.open, best.role, best.foe ? String(best.foe) : "", [best.foe, ...best.theirs].filter(Boolean));
   };
   runBest();
 }
@@ -173,7 +173,7 @@ async function runBest() {
   try { r = await api("/api/picks", { role: best.role, foe: best.foe, theirs: best.theirs, ours: best.ours, anyone: best.anyone, limit: 12 }); } catch (e) { if (turn === bestTurn && $("#best")) out.innerHTML = `<div class="empty"><p>${esc(e.message)}</p></div>`; return; }
   if (turn !== bestTurn || !$("#best")) return;
   const some = best.foe || best.theirs.length;
-  out.innerHTML = `<p class="dim" style="margin-bottom:12px">${best.anyone ? "A força de cada campeão na rota, sem contar a sua experiência com ele." : r.from_pool ? "Entre os campeões que você joga, contando a sua experiência e o seu estilo." : "Nenhum dos seus campeões aparece nessa rota, então a lista é geral."} ${some ? "Cada um foi comparado com cada inimigo: azul ajuda, vermelho atrapalha. Passe o mouse para ver o motivo." : "Adicione inimigos e aliados para a lista mudar conforme a partida."}</p>
+  out.innerHTML = `<p class="dim" style="margin-bottom:12px">${best.anyone ? "A força de cada campeão na rota, sem contar a sua experiência com ele." : r.from_pool ? "Entre os campeões que você joga nessa rota, contando a sua experiência nela e o seu estilo." : "Nenhum campeão que você joga nessa rota está livre, então a lista é geral."} ${some ? "Cada um foi comparado com cada inimigo: azul ajuda, vermelho atrapalha. Passe o mouse para ver o motivo." : "Adicione inimigos e aliados para a lista mudar conforme a partida."}</p>
     <ol class="picks wide">${r.list.map(c => pickCard(c, `<button class="btn" data-open="${c.champ}">Ver builds</button>`, 46)).join("") || '<li class="dim">Ninguém livre com esse filtro.</li>'}</ol>
     <p class="help" style="margin-top:12px">${S.elo_on ? `Vitória na rota: OP.GG, ${bandOf(S.elo_on)[2]}. Confronto direto ele só divulga de Esmeralda para cima, então entra ajustado pela força dos dois no elo escolhido.` : "Vitória na rota e contra o rival: OP.GG, de Esmeralda para cima."} Contra os outros inimigos ninguém publica essa estatística, então valem regras do app sobre o que cada campeão faz, e elas pesam menos.</p>`;
 }
@@ -185,7 +185,7 @@ async function viewTiers() {
   main.onclick = async e => {
     const b = e.target.closest('[data-seg="tierrole"] button'), go = e.target.closest("[data-go]"), up = e.target.closest("[data-fresh]");
     if (b) { tl.role = b.dataset.v; b.parentNode.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); return drawTiers(); }
-    if (go) { const [r, c] = go.dataset.go.split("."); pick.role = r; pick.champ = +c; pick.enemy = ""; pick.foes = []; location.hash = "#escolher"; }
+    if (go) { const [r, c] = go.dataset.go.split("."); seekGo(+c, r); }
     if (up) { up.disabled = true; try { const r = await api("/api/meta", {}); toast(r.started ? "Buscando os números de agora no OP.GG. A lista se atualiza sozinha." : "Isso já está rodando."); refresh(); } catch (x) { toast(x.message); } }
   };
   try { tl.data = await api("/api/tiers"); drawTiers(); } catch (e) { $("#tiers").innerHTML = `<div class="empty"><p>${esc(e.message)}</p></div>`; }
@@ -204,7 +204,7 @@ function drawTiers() {
   $("#tiers").innerHTML = `<div class="headline"><p class="dim">Patch ${esc(patchName(d.version))}, ${bandOf(d.elo)[2]}.${d.at ? ` Atualizada ${ago(d.at * 1000)}.` : ""} O app busca de novo a cada ${S.config.meta_hours} horas.</p><button class="btn" data-fresh ${S.demo ? "disabled" : ""}>Atualizar agora</button></div>
     ${tl.role ? one(tl.role) : all()}
     <div class="two" style="margin-top:16px">${side(top, "Subiram neste patch")}${side(low, "Caíram neste patch")}</div>
-    <p class="help" style="margin-top:12px">A nota é a do <a href="https://op.gg" target="_blank" rel="noopener">OP.GG</a>, que junta vitória, escolha e banimento. O ponto dourado marca os campeões que você joga.</p>`;
+    <p class="help" style="margin-top:12px">A nota é a do <a href="https://op.gg" target="_blank" rel="noopener">OP.GG</a>, que junta vitória, escolha e banimento. O ponto dourado marca os campeões que você joga. Quem só vai para a rota de vez em quando fica de fora daqui e aparece na Tabela.</p>`;
 }
 
 // ---------- meu conjunto ----------
@@ -259,7 +259,7 @@ async function viewTable() {
     const b = e.target.closest('[data-seg="tabrole"] button'), by = e.target.closest("[data-by]")?.dataset.by, go = e.target.closest("[data-go]");
     if (b) { tab.role = b.dataset.v; b.parentNode.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); return load(); }
     if (by) { tab.up = tab.by === by ? !tab.up : true; tab.by = by; return draw(); }
-    if (go) { pick.role = tab.role; pick.champ = +go.dataset.go; pick.enemy = ""; location.hash = "#escolher"; }
+    if (go) seekGo(+go.dataset.go, tab.role);
   };
   load();
 }

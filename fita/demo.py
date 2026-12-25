@@ -709,6 +709,15 @@ def fake_diary(db):
         db.run("INSERT OR REPLACE INTO notes VALUES(?,?,?)", row["opp"], ("Segura a habilidade principal até ele gastar a dele. No nível 6, joga atrás das tropas.", "Perde a troca longa. Bate, sai e volta quando a passiva dele cair.")[n], db.get("meta_at") or 0)
 
 
+# quem também aparece em outra rota, e o que faz nela: {campeão: {rota: (jeito, jogos)}}
+ALSO = {54: {"MIDDLE": ("mage", 11000)}, 122: {"JUNGLE": ("bruiser", 13000)}, 112: {"BOTTOM": ("mage", 9000)}}
+
+
+def does(champ, role):
+    """O jeito de itemizar do campeão nessa rota. None se ele não aparece nela."""
+    return CHAMPS[champ][12] if CHAMPS[champ][2] == role else ALSO.get(champ, {}).get(role, (None,))[0]
+
+
 def fake_opgg(tool, args):
     """Responde como o MCP do OP.GG: ora no formato compacto, ora em JSON."""
     seed = lambda *k: random.Random(hashlib.md5(repr(k).encode()).hexdigest())
@@ -720,11 +729,11 @@ def fake_opgg(tool, args):
         cols = "champion,is_rip,play,win,win_rate,pick_rate,role_rate,ban_rate,kda,tier,rank,rank_prev_patch"
         lanes = []
         for role in ROLES:
-            pool = sorted((i for i, v in CHAMPS.items() if v[2] == role), key=lambda i: -CHAMPS[i][10])
+            pool = sorted((i for i, v in CHAMPS.items() if v[2] == role), key=lambda i: -CHAMPS[i][10]) + [i for i in ALSO if role in ALSO[i]]
             rows = []
             for n, i in enumerate(pool):
                 r = seed(role, i)
-                play = r.randint(60000, 230000)
+                play = r.randint(60000, 230000) if CHAMPS[i][2] == role else ALSO[i][role][1]
                 rows.append(f'Top({json.dumps(CHAMPS[i][1])},false,{play},{round(play * (.5 + CHAMPS[i][10] * .8))},0.5,{play / 2.2e6:.2f},0.9,0.05,2.3,{1 + n // 2},{n + 1},{r.randint(1, 7)})')
             lanes.append("[" + ",".join(rows) + "]")
         return (f"class LolListLaneMetaChampions: data\nclass Data: positions\nclass Positions: {','.join(LANE.values())}\nclass Top: {cols}\n\n"
@@ -768,7 +777,7 @@ def fake_opgg(tool, args):
     role = next(k for k, v in LANE.items() if v == args["position"])
     if aram:
         role = next((v[2] for v in CHAMPS.values() if slug(v[1]) == args["champion"]), role)
-    find = lambda s: next((i for i, v in CHAMPS.items() if slug(v[1]) == s and v[2] == role), None)
+    find = lambda s: next((i for i, v in CHAMPS.items() if slug(v[1]) == s and does(i, role)), None)
     if tool == "lol_get_champion_analysis" and any("positions" in f for f in args["desired_output_fields"]):       # a força em um elo só
         me = find(args["champion"])
         if me is None:
@@ -784,7 +793,7 @@ def fake_opgg(tool, args):
         me = find(args["champion"])
         if me is None:
             raise OpggError("sem-dado")
-        r, prof, tier = seed("geral", me, args.get("tier")), CHAMPS[me][12], args.get("tier")
+        r, prof, tier = seed("geral", me, args.get("tier")), does(me, role), args.get("tier")
         core = CORES[prof][2 if tier == "master_plus" else 1 if tier in ("iron", "bronze", "silver", "platinum", "diamond") else 0]
         three, n = list(core) + [next(i for i in LATE[prof] if i not in core)], r.randint(4000, 9000)
         P = OTHER[prof][0] if tier == "master_plus" else PAGE[prof]
@@ -801,7 +810,7 @@ def fake_opgg(tool, args):
     me, foe = find(args["my_champion"]), find(args["opponent_champion"])
     if me is None or foe is None:
         raise OpggError("sem-dado")
-    r, prof = seed("duelo", me, foe), CHAMPS[me][12]
+    r, prof = seed("duelo", me, foe), does(me, role)
     hit = lambda n, x: {"play": n, "win": round(n * x)}
     cores = []
     for k, c in enumerate(CORES[prof] + ([(3157, 3102), (6655, 3102)] if prof == "mage" else [])):
