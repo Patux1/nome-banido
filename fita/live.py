@@ -66,7 +66,7 @@ def calls(g, me):
 class Recorder:
     def __init__(self, db, on_end, idle=8, step=2, on_read=None):
         self.db, self.on_end, self.idle, self.step, self.on_read = db, on_end, idle, step, on_read
-        self.session, self.last, self.other = None, None, False      # other: partida que a gente acompanha sem gravar
+        self.session, self.last, self.other = None, None, ""      # other: o modo da partida que a gente acompanha sem gravar
 
     def view(self):
         s = self.session
@@ -81,9 +81,12 @@ class Recorder:
                 misses = 0
             except (urllib.error.URLError, OSError, ValueError):
                 misses += 1
-                self.other = self.other and misses < 4
-                if self.session and misses >= 4:
-                    self.finish()
+                if misses >= 4:
+                    mode, self.other = self.other, ""
+                    if self.session:
+                        self.finish()
+                    elif mode and mode not in ("PRACTICETOOL", "TUTORIAL", "TFT"):          # sem análise, mas o placar dela entra na lista de partidas
+                        self.on_end()
                 continue
             try:
                 self.feed(g)
@@ -95,7 +98,7 @@ class Recorder:
         if not x:
             return
         if g["gameData"]["gameMode"] != "CLASSIC":      # fora do Rift normal só os painéis funcionam: não tem gravação para analisar
-            self.other = True
+            self.other = g["gameData"]["gameMode"]
             if self.on_read:
                 self.on_read(g, x)
             return

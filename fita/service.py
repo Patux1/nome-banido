@@ -4,7 +4,7 @@ import threading
 import time
 import traceback
 
-from . import coach, extract, ladder, macro, sevens, stage
+from . import board, coach, extract, ladder, macro, sevens, stage
 from .ai import Ai
 from .aram import Aram
 from .builds import Builds
@@ -156,6 +156,7 @@ class Service:
             time.sleep(self.client.pause)            # devagar: é o cliente que você está usando
         if skipped:
             self.db.set("skipped", ((self.db.get("skipped") or []) + skipped)[-300:])
+        board.learn(self)
         self.link_live()
         self.diary.settle()
         self.clips.claim()
@@ -382,8 +383,9 @@ class Service:
                 "mates": [{"role": role, "who": SEAT.get(role, "time"), "code": f["code"], "title": f["title"], "n": n} for n, role, f in top]}
 
     def _climb(self, job):
-        job.text = "Lendo as ranqueadas da temporada no cliente do LoL"
+        job.text = "Lendo o resto do seu histórico no cliente do LoL"
         ladder.climb(self, job)
+        board.learn(self)
 
     # --- meta ---------------------------------------------------------------------
     def _meta(self, job):
@@ -487,7 +489,8 @@ class Service:
         """A partida leva um tempinho para aparecer no histórico: tenta por alguns minutos."""
         def run():
             last = lambda: self.db.one("SELECT match_id, ts, duration, champ, win FROM mine ORDER BY ts DESC LIMIT 1")
-            before = last()
+            before, r = last(), board.newest(self.db, self.db.get("owner"))
+            known = r["ts"] if r else 0
             for wait in (20, 30, 45, 60, 90, 120):
                 time.sleep(wait)
                 self.run_now("sync")
@@ -499,6 +502,9 @@ class Service:
                         time.sleep(90)
                         self.auto_coach()
                     break
+                r = board.newest(self.db, self.db.get("owner"))
+                if r and r["ts"] > known and (r["queue"] not in self.cfg["queues"] or r["match_id"] in (self.db.get("skipped") or [])):
+                    break                                  # já está na lista, e não vai ter análise: é de outro modo, ou foi refeita
             self.db.close()
         self.after = threading.Thread(target=run, daemon=True)
         self.after.start()

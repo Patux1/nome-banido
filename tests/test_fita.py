@@ -2112,9 +2112,12 @@ class AoVivo(unittest.TestCase):
         self.assertEqual((s["hp"], s["hpm"], s["g"], s["aa"], s["ea"]), (400, 900, 813, 4, 3))
 
     def test_aram_nao_grava(self):
-        self.mode = "ARAM"
-        db, ended = self.record(.4)
-        self.assertEqual((db.one("SELECT COUNT(*) c FROM live")["c"], ended), (0, []))
+        for self.mode, calls in (("ARAM", [1]), ("PRACTICETOOL", [])):            # o fim dela só serve para buscar o placar. O treino nem no histórico entra
+            db, ended = self.record(.4)
+            self.assertEqual((db.one("SELECT COUNT(*) c FROM live")["c"], ended), (0, calls), self.mode)
+            live.BASE = self.old
+            self.setUp()
+        self.srv.shutdown(); self.srv.server_close()
 
 
 class Servidor(unittest.TestCase):

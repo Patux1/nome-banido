@@ -103,6 +103,7 @@ async function refresh() {
   $('nav a[href="#agora"]').classList.toggle("live", ["ChampSelect", "InProgress", "GameStart"].includes(S.phase));
   const climbing = !!S.jobs.climb?.running;          // as partidas de antes do app entram no gráfico assim que chegam
   if ($("#elo") && (climbing || wasClimbing)) eloBox();
+  if (location.hash === "#partidas" && boardOf.drawn && (S.board !== boardOf.seen || climbing !== boardOf.reading)) viewGames();
   wasClimbing = climbing;
   const busy = sync.running || meta.running || reread.running || byElo.running;
   if (wasBusy && !busy) { wasBusy = false; if (!location.hash.startsWith("#ajustes")) route(); }
@@ -380,20 +381,14 @@ function inGame(n) {
 // ---------- partidas ----------
 const gameRow = g => `<a class="game ${g.win ? "win" : "loss"}" href="#partida/${g.id}">
     <span class="vs">${champ(g.champ, 46)}${g.opp ? champ(g.opp, 26) : ""}</span>
-    <span><b class="${g.win ? "up" : "down"}">${g.win ? "Vitória" : "Derrota"}</b><small>${esc(cname(g.champ))}</small></span>
+    <span><b class="${g.win ? "up" : "down"}">${g.win ? "Vitória" : "Derrota"}</b><small>${esc(cname(g.champ))}</small>${g.label ? modeOf(g.label) : ""}</span>
     <span class="num"><b>${g.kda.join(" / ")}</b><small>${nf((g.kda[0] + g.kda[2]) / Math.max(1, g.kda[1]), 1)} de KDA</small></span>
     <span class="num farm"><b>${g.cs}</b><small>${nf(g.cs / g.duration * 60, 1)} por min</small></span>
     <span class="bag">${g.items.map(i => i ? icon(i, 28) : '<span class="pic" style="--s:28px"></span>').join("")}</span>
     <span class="err">${esc(g.top || "Nada grave nesta")}${g.high ? `<small class="best">${esc(g.high)}</small>` : ""}${g.live ? `<small>${filmed(g.id) ? "com vídeo" : "acompanhada ao vivo"}</small>` : ""}</span>
-    <span class="dim ago">${ago(g.ts)}</span></a>`;
+    <span class="dim ago">${ago(g.ts)}${g.label ? `<small>${esc(g.label)}</small>` : ""}</span></a>`;
 const noGames = () => `<div class="empty"><h2>Nenhuma partida ainda</h2><p>${S.client_open ? "O cliente está aberto. Se ele acabou de abrir, aguarde alguns segundos." : "Abra o cliente do LoL e faça login. O Nome Banido o encontra sozinho, busca o seu histórico e analisa partida por partida."}</p>${S.jobs.sync.error ? `<p class="down">${esc(S.jobs.sync.error)}</p>` : ""}<button class="btn main" id="pull">Procurar agora</button></div>`;
 const wirePull = () => { if ($("#pull")) $("#pull").onclick = async () => { await api("/api/sync", {}); refresh(); }; };
-async function viewGames() {
-  const [l] = await Promise.all([api("/api/matches"), loadFilm()]); main.onclick = null;
-  main.innerHTML = `<h1>Partidas</h1>` + (l.length ? `<div class="games">${l.map(gameRow).join("")}</div>` : noGames());
-  wirePull();
-}
-
 // ---------- início ----------
 async function viewHome() {
   const [l, v, k, hs] = await Promise.all([api("/api/matches"), api("/api/style"), api("/api/macro"), api("/api/highlights?last=10"), loadFilm()]), top = hs.find(h => filmOf(boardClip(h))) || hs[0]; main.onclick = null;
@@ -459,6 +454,7 @@ async function viewSettings() {
     <fieldset ${dis}><legend>Suas partidas</legend>
       <p class="help">Não precisa de chave nem de Riot ID. Com o cliente do LoL aberto e conectado, o Nome Banido lê o seu perfil e o seu histórico direto dele.</p>
       <div class="checks">${[[420, "Solo/duo"], [440, "Flex"], [400, "Normal"]].map(([v, n]) => `<label><input type="checkbox" name="queues" value="${v}" ${c.queues.includes(v) ? "checked" : ""}> ${n}</label>`).join("")}</div>
+      <p class="help">São as filas que o coach analisa e que contam nas suas médias. A tela Partidas mostra todas, de qualquer modo.</p>
       <label class="field"><span>Quantas partidas buscar</span><input type="number" name="my_matches" min="5" max="100" value="${c.my_matches}"></label>
       <label class="field"><span>Pasta do LoL</span><input name="lol_dir" value="${esc(c.lol_dir)}" placeholder="Só se o app não encontrar sozinho" autocomplete="off" spellcheck="false"></label></fieldset>
     <fieldset><legend>Coach</legend>
@@ -494,7 +490,7 @@ async function viewSettings() {
       <p class="help">A do Gemini é gratuita em <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>. No plano gratuito, o Google pode usar o que recebe para melhorar os produtos dele. Daqui saem só campeões, itens e números, nada da sua conta. Com as duas chaves, quem responde é o Claude, e como ele é cobrado por uso, só entra sozinho se você marcar a opção acima.</p></fieldset>
     <div class="stay"><button class="btn main">Salvar ajustes</button></div></form>
     <div class="side-col">
-      <section><h2>Situação</h2><p style="margin:10px 0">Cliente do LoL: <b>${S.demo ? "de mentira" : S.client_open ? "conectado" : "fechado"}</b><br>${S.riot_id ? `Conta: <b>${esc(S.riot_id)}</b><br>` : ""}Partidas guardadas: <b>${S.mine}</b><br>${S.away?.length ? `Outras contas guardadas: ${S.away.map(([who, n]) => `<b>${esc(who)}</b> (${nf(n)} ${n === 1 ? "partida" : "partidas"})`).join(", ")}<br>` : ""}Versão: <b>${esc(S.app)}</b>${S.meta_at ? `<br>Meta atualizado: ${ago(S.meta_at * 1000)}` : ""}</p>
+      <section><h2>Situação</h2><p style="margin:10px 0">Cliente do LoL: <b>${S.demo ? "de mentira" : S.client_open ? "conectado" : "fechado"}</b><br>${S.riot_id ? `Conta: <b>${esc(S.riot_id)}</b><br>` : ""}Partidas analisadas: <b>${S.mine}</b><br>${S.away?.length ? `Outras contas guardadas: ${S.away.map(([who, n]) => `<b>${esc(who)}</b> (${nf(n)} ${n === 1 ? "partida" : "partidas"})`).join(", ")}<br>` : ""}Versão: <b>${esc(S.app)}</b>${S.meta_at ? `<br>Meta atualizado: ${ago(S.meta_at * 1000)}` : ""}</p>
         ${[S.jobs.sync, S.jobs.meta].filter(j => j.error).map(j => `<p class="down" style="margin-bottom:10px">${esc(j.error)}</p>`).join("")}
         <div class="row"><button class="btn" id="sync" ${dis}>Buscar minhas partidas</button><button class="btn" id="meta" ${dis}>Atualizar o meta</button></div></section>
       ${S.update.able ? `<section><h2>Atualização</h2><p id="upsay" style="margin:8px 0 10px">${UPDATE_SAY()}</p>
@@ -561,8 +557,8 @@ async function route() {
   if ($("#picker").open) $("#picker").close();
   if ($("#stage").open) $("#stage").close();
   const [v, id] = (location.hash.slice(1) || "inicio").split("/"); main.onclick = null;
-  document.querySelectorAll("nav a").forEach(a => a.hash === "#" + (v === "partida" ? "partidas" : v) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
-  try { await ({ inicio: viewHome, agora: viewNow, draft: viewSim, escolher: () => viewPick(id), coach: () => id === "fases" ? viewPhases() : viewCoach(), partidas: viewGames, partida: () => viewGame(id), highlights: viewHighlights, estilo: () => viewStyle(id), ajustes: viewSettings }[v] || viewHome)(); }
+  document.querySelectorAll("nav a").forEach(a => a.hash === "#" + (v === "partida" || v === "placar" ? "partidas" : v) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+  try { await ({ inicio: viewHome, agora: viewNow, draft: viewSim, escolher: () => viewPick(id), coach: () => id === "fases" ? viewPhases() : viewCoach(), partidas: viewGames, partida: () => viewGame(id), placar: () => viewScore(id), highlights: viewHighlights, estilo: () => viewStyle(id), ajustes: viewSettings }[v] || viewHome)(); }
   catch (e) { main.innerHTML = `<div class="empty"><h2>Não foi possível abrir esta tela</h2><p>${esc(e.message)}</p></div>`; }
 }
 addEventListener("pagehide", () => { if (S?.windowed) fetch("/api/bye", { method: "POST", headers: { "X-Fita": "1" }, body: "{}", keepalive: true }); });

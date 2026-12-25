@@ -2,6 +2,14 @@
 
 O que está aqui aparece no aviso de versão nova, dentro do app. Uma linha por item, na linguagem de quem joga.
 
+## 1.1.12
+
+- Filtro em Partidas: veja todas as suas partidas, ou só Solo/duo, Flex, Normal, ARAM, ARAM do Caos, Arena e os outros modos que você jogou.
+- Cada filtro tem o seu resumo: vitórias, KDA, tempo de jogo e campeões mais jogados.
+- As partidas que o coach não analisa abrem o placar completo, com itens e, no ARAM do Caos, as cartas de cada um com o tier.
+- As ranqueadas também ganharam o placar, em um link no alto da análise.
+- Depois de um ARAM ou de uma normal, a partida entra na lista em um ou dois minutos.
+
 ## 1.1.11
 
 - Tier das cartas no ARAM do Caos: na hora de escolher, cada carta ganha um selo de S a D para o seu campeão, bem em cima dela.

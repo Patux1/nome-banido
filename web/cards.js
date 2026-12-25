@@ -10,7 +10,7 @@ function cardsBox(k) {
   const cols = k.groups.map(g => { const l = allCards ? g.list : g.list.filter(c => c.tier === "S" || c.tier === "A"); return `<div class="${g.color}"><h3>${COLOR[g.color]}</h3><ul>${l.map(cardRow).join("")}</ul></div>`; }).join("");
   return `<section class="panel caos">${head}<div class="ccols">${cols}</div>
     <p class="help">A letra compara a carta com as outras da mesma cor neste campeão. Na partida, ela aparece em cima de cada carta na hora de escolher. A taxa de vitória não aparece porque a Riot não permite.
-      Dados do <a href="${esc(k.credit)}" target="_blank" rel="noopener">AramHex, de czgreat</a>, CC BY-NC 4.0: ${k.matches ? `${nf(Math.round(k.matches / 1e6))} milhões de partidas` : "partidas"} do servidor chinês no patch ${esc(k.patch || "?")}${k.until ? `, até ${k.until.split("-").reverse().slice(0, 2).join("/")}` : ""}.</p></section>`;
+      Dados do <a href="${esc(k.credit)}" target="_blank" rel="noopener">AramHex, de czgreat</a>, CC BY-NC 4.0: ${k.matches ? `${nf(Math.round(k.matches / 1e6))} milhões de partidas` : "partidas"} do servidor chinês no patch ${esc(patchName(k.patch) || "?")}${k.until ? `, até ${k.until.split("-").reverse().slice(0, 2).join("/")}` : ""}.</p></section>`;
 }
 document.addEventListener("click", e => {
   const b = e.target.closest?.("[data-allcards]"); if (!b) return;

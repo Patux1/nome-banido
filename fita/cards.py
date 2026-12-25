@@ -162,15 +162,23 @@ class Cards:
             english = {x["id"]: x.get("nameTRA") for x in self.get(CD + "default/v1/cherry-augments.json")}
         except (OSError, ValueError, KeyError, TypeError):
             english = {}
-        out = {}
+        out, arena = {}, {}
         for x in mine:
             i = x.get("id")
-            if not isinstance(i, int) or i < 1000 and str(i) not in have:           # abaixo de mil são as da Arena
+            if not isinstance(i, int):
                 continue
             path = str(x.get("augmentSmallIconPath") or "").lower()
-            out[str(i)] = [x.get("nameTRA") or "", english.get(i) or "", CD + "default/" + path.split("/lol-game-data/assets/")[-1] if path else "", RARITY.get(x.get("rarity"), "")]
+            (arena if i < 1000 and str(i) not in have else out)[str(i)] = [         # abaixo de mil são as da Arena, com os mesmos nomes: o olho não pode confundir
+                x.get("nameTRA") or "", english.get(i) or "", CD + "default/" + path.split("/lol-game-data/assets/")[-1] if path else "", RARITY.get(x.get("rarity"), "")]
         if out:
-            self.db.set("cartas_nomes", {"at": time.time(), "list": out})
+            self.db.set("cartas_nomes", {"at": time.time(), "list": out, "arena": arena})
+
+    def hand(self, champ, ids, chaos=True):
+        """As cartas que alguém escolheu na partida, na ordem. O tier só existe no ARAM do Caos. A que ainda não tem nome fica de fora."""
+        arena, tiers = (self.db.get("cartas_nomes") or {}).get("arena") or {}, self.tiers(champ) if chaos else {}
+        out = [dict(self.card(i), tier=tiers.get(i)) if str(i) in self.named else {"id": i, "name": arena[str(i)][0] or arena[str(i)][1], "icon": arena[str(i)][2], "color": arena[str(i)][3], "tier": None}
+               for i in ids if str(i) in self.named or str(i) in arena]
+        return [c for c in out if c["name"]]
 
     def card(self, i):
         name, english, icon, color = self.named.get(str(i)) or ["", "", "", ""]
@@ -191,7 +199,7 @@ class Cards:
 
     # --- o que o olho leu ----------------------------------------------------------------------------------
     def index(self):
-        """[(nome limpo, carta)], com o nome no idioma do jogo e em inglês."""
+        """{nome limpo: [cartas]}, com o nome no idioma do jogo e em inglês."""
         if self.book is None:
             have, out = self.table.get("rarity") or {}, {}
             for i, (name, english, _, _) in self.named.items():

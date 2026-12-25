@@ -632,6 +632,8 @@ class FakeClient(Client):
             return [c for c in CHAMPS if c not in (157, 517)]                # esta conta não tem Yasuo nem Sylas
         if "champ-select" in path:
             return self.session()
+        if path.endswith("/lol-game-queues/v1/queues"):
+            return [{"id": q, "name": n, "shortName": n, "description": n, "gameMode": m} for q, n, m in ((420, "Ranqueada Solo/Duo", "CLASSIC"), (450, "ARAM", "ARAM"), (1020, "Um por Todos", "ONEFORALL"))]
         if path.endswith("game-settings"):
             return {"HUD": {"MinimapScale": 1.0, "FlipMiniMap": False}}
         if path.endswith("/perks/v1/pages") or path.endswith("/lol-perks/v1/pages"):
@@ -709,6 +711,51 @@ def fake_diary(db):
         db.run("INSERT OR REPLACE INTO guesses(at,champ,role,foe,p,margin,match_id,win,who) VALUES(?,?,?,NULL,?,4,?,?,?)", g["ts"] // 1000, g["champ"], g["role"], round(p, 4), g["match_id"], g["win"], db.get("owner"))
     for n, row in enumerate(db.all("SELECT opp, COUNT(*) n FROM parts WHERE source='mine' AND me=1 AND opp IS NOT NULL GROUP BY opp ORDER BY n DESC LIMIT 2")):
         db.run("INSERT OR REPLACE INTO notes VALUES(?,?,?)", row["opp"], ("Segura a habilidade principal até ele gastar a dele. No nível 6, joga atrás das tropas.", "Perde a troca longa. Bate, sai e volta quando a passiva dele cair.")[n], db.get("meta_at") or 0)
+
+
+NICKS = ("Pedrinho do Mid", "Sem Mana", "GG Izi", "Tia do Zap", "Smite Cego", "Zé Flash", "Cadê o Jungle", "Bronze Eterno", "Rei do Kiting", "Última Ward", "Café Frio", "Só Mais Uma", "Dona Redenção", "Farm é Vida", "Ping de Perigo", "Sem Flash")
+
+
+def scoreboard(gid, queue, mode, start, champ, win):
+    """Uma partida de modo rápido, com o placar completo, no formato do cliente do LoL. É só o resultado: esses modos não têm análise."""
+    r, arena, chaos = random.Random(f"placar-{gid}"), mode == "CHERRY", mode == "KIWI"
+    who = [champ, *r.sample([c for c in CHAMPS if c != champ], 15 if arena else 9)]
+    size, minutes = 2 if arena else 5, r.uniform(16, 24) if mode != "CLASSIC" else r.uniform(22, 34)
+    first = r.randrange(4) if win else r.randrange(4, 8)
+    order, busy = [first, *r.sample([n for n in range(8) if n != first], 7)], {"ARAM": 2.4, "KIWI": 2.9, "CHERRY": 1.1}.get(mode, 1)
+    parts, ids, nicks = [], [], r.sample(NICKS, 16)
+    for i, c in enumerate(who):
+        team, prof = i // size, CHAMPS[c][12]
+        won = order[team] < 4 if arena else win == (team == 0)
+        k, d, a = (max(0, round(r.gauss(m * busy, 1.8 * busy))) for m in ((6.4 if won else 4.6), (4.4 if won else 6.6), (8 if won else 5.5)))
+        bag = [BOOTS[prof], *r.choice(CORES[prof]), *LATE[prof]]
+        bag = list(dict.fromkeys(bag))[:r.randint(4, 6)]
+        cards = r.sample([i for l in CARDS.values() for i, _ in l], 4) if chaos else []
+        parts.append({"participantId": i + 1, "teamId": 100 if team == 0 or arena else 200, "championId": c, "spell1Id": 4, "spell2Id": 32 if mode in ("ARAM", "KIWI") else 14, "stats": {
+            "win": won, "kills": k, "deaths": d, "assists": a, "champLevel": r.randint(15, 18), "goldEarned": round(minutes * r.uniform(520, 700)), "totalDamageDealtToChampions": round((k * 1500 + a * 600 + 6000) * r.uniform(.8, 1.25)),
+            "totalMinionsKilled": 0 if arena else round(minutes * r.uniform(1.4, 3.6) * (1.9 if mode == "CLASSIC" else 1)), "neutralMinionsKilled": 0, **{f"item{n}": x for n, x in enumerate(bag)},
+            **{f"playerAugment{n + 1}": x for n, x in enumerate(cards)}, **({"playerSubteamId": team + 1, "subteamPlacement": order[team] + 1} if arena else {})}})
+        ids.append({"participantId": i + 1, "player": {"puuid": "eu" if not i else f"x{gid}-{i}", "gameName": "Demo" if not i else nicks[i]}})
+    return {"gameId": gid, "platformId": "BR1", "queueId": queue, "gameMode": mode, "mapId": 11 if mode == "CLASSIC" else 30 if arena else 12, "gameCreation": start, "gameDuration": round(minutes * 60), "participants": parts, "participantIdentities": ids}
+
+
+def fake_board(svc):
+    """As partidas dos outros modos, no meio das ranqueadas."""
+    from . import board
+    from .db import pack
+    db, who = svc.db, svc.db.get("owner")
+    r, now, gid = random.Random(12), int(time.time() * 1000), 7000000
+    modes = [(450, "ARAM")] * 9 + [(2400, "KIWI")] * 8 + [(400, "CLASSIC")] * 6 + [(480, "SWIFTPLAY")] * 3 + [(1700, "CHERRY")] * 4 + [(900, "URF")] * 3 + [(1020, "ONEFORALL")] * 2 + [(0, "CLASSIC"), (890, "CLASSIC")]
+    r.shuffle(modes)
+    for n, (queue, mode) in enumerate(modes):
+        g = scoreboard(gid - n, queue, mode, now - round(3600_000 * (1.2 + n * 6.1 + r.uniform(0, 3))), r.choice((103, 103, 61, 222, 51, 81, 412, 64, 777)), n % 9 not in (1, 4, 6, 8))
+        if n == 11:                                      # uma refeita, que não entra na conta
+            g["gameDuration"] = 92
+            g["participants"][0]["stats"].update(kills=0, deaths=0, assists=0, totalMinionsKilled=0, totalDamageDealtToChampions=0, goldEarned=500, win=False, gameEndedInEarlySurrender=True, item1=0, item2=0, item3=0, item4=0, item5=0)
+        board.keep(db, who, [g])
+        l = [dict(board.score(p), side=p["teamId"], who=i["player"]["gameName"], me=i["player"]["puuid"] == who) for p, i in zip(g["participants"], g["participantIdentities"])]
+        db.run("UPDATE board SET more=? WHERE who=? AND match_id=?", pack(l), who, f"BR1_{g['gameId']}")
+    board.learn(svc)
 
 
 # quem também aparece em outra rota, e o que faz nela: {campeão: {rota: (jeito, jogos)}}

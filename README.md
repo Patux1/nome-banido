@@ -59,7 +59,7 @@ O meta se atualiza a cada 12 horas **enquanto o app estiver aberto**.
 | Simulador | qualquer draft montado à mão, sorteado ou copiado da seleção aberta, com a mesma conta da partida de verdade |
 | Campeões | recomendação pelo seu estilo, busca de builds por campeão e rota, melhores picks, tier list, caderno de confrontos, montador de conjunto, tabela da rota e ARAM |
 | Coach | nota por fase, três treinos, erros que se repetem e quanto custaram, o quanto a previsão do draft acerta, onde você estava em cada objetivo, o que mais pesa nos seus times e todas as estatísticas com tendência |
-| Partidas | cada jogo por dentro: os clipes da partida, o parecer, os seus erros, rota por rota, objetivos, lutas, números e perguntas ao coach |
+| Partidas | todas as suas partidas, com filtro por modo: Solo/duo, Flex, Normal, ARAM, ARAM do Caos, Arena e os outros. As que o coach analisa abrem por dentro: clipes, parecer, erros, rota por rota, objetivos, lutas, números e perguntas. As outras abrem o placar |
 | Highlights | as suas melhores jogadas de todas as partidas, em vídeo, com filtro por tipo e campeão |
 | Meu estilo | os seus traços comparados com a rota e o quiz que ajusta as suas preferências |
 
@@ -242,6 +242,16 @@ Na hora de escolher, cada uma das três cartas ganha um selo com o tier dela **p
 - **Quando pode falhar.** Se o Windows não tiver leitor de texto instalado, se o LoL estiver em tela cheia exclusiva, ou se a Riot mudar o desenho da tela de cartas. Sem ter certeza do nome, ele não põe selo nenhum.
 
 Se preferir jogar sem isso, é só desligar em Ajustes. A escolha continua sua: o app não clica em carta nenhuma.
+
+## Partidas
+
+A lista traz tudo o que o histórico do seu cliente do LoL guarda, de qualquer modo, com um filtro no alto e a contagem de cada um. Só aparecem os modos que você já jogou. Em cima da lista fica o resumo do filtro: vitórias, KDA, tempo de jogo e os campeões que você mais joga nele. Partida refeita aparece na lista e fica fora da conta.
+
+- **As que o coach analisa** (Solo/duo e Flex, ou as filas que você marcar em Ajustes) abrem na análise de sempre.
+- **As outras** abrem o placar, com todos os jogadores: abates, dano, ouro, farm e itens. No ARAM do Caos, também as cartas de cada um, com o tier. Na Arena, os times pela colocação. Os nomes e os números dos outros jogadores chegam na primeira vez que você abre, então nessa hora o cliente precisa estar aberto.
+- **Uma coisa não se mistura com a outra.** ARAM, normal e os demais modos não entram nas suas médias, no estilo, no gráfico de elo nem na conferência da previsão. O Jogo Dinâmico também fica de fora do coach, porque ouro, ondas e objetivos têm outro ritmo.
+
+Na primeira vez, o app lê em segundo plano tudo o que o cliente soltar, até pelo menos o começo do ano passado. Dali em diante, cada partida entra sozinha, um ou dois minutos depois do fim.
 
 ## Raio-X dos jogadores
 
@@ -463,6 +473,7 @@ fita/sound.py       grava o som do jogo, em um processo à parte
 fita/update.py      procura, confere e prepara a versão nova
 fita/clips.py       lista os vídeos e grava a partir do replay
 fita/ladder.py      trajetória do elo
+fita/board.py       todas as partidas, de qualquer modo, e o placar de cada uma
 fita/lab.py         chance da partida, bans, plano, conjunto, tier list e itens de resposta
 fita/kits.py        o que cada campeão traz: cura, escudo, entrada, combo, controle, tipo de dano
 fita/macro.py       coach: medidas por fase, prioridade de treino e metas
@@ -487,7 +498,7 @@ fita/service.py     sincronização e agendamento
 fita/config.py      ajustes e onde ficam os dados
 fita/db.py          banco local (SQLite)
 fita/demo.py        gerador de dados inventados
-web/                interface (logo em logo.svg, escolha do campeão em lock.js, busca de builds em seek.js, minimapa e clipes em stage.js, gráfico do elo em elo.js, coach fase a fase em phases.js, comparação dos times em teams.js, opinião da IA e o que muda contra o rival em advice.js, resumo da rota em brief.js, cartas do ARAM em cards.js, caderno e avisos em diary.js)
+web/                interface (logo em logo.svg, escolha do campeão em lock.js, busca de builds em seek.js, minimapa e clipes em stage.js, gráfico do elo em elo.js, coach fase a fase em phases.js, comparação dos times em teams.js, opinião da IA e o que muda contra o rival em advice.js, resumo da rota em brief.js, cartas do ARAM em cards.js, lista de partidas e placar em board.js, caderno e avisos em diary.js)
 ```
 
 ## O que vai junto

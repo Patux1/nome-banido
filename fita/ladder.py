@@ -8,6 +8,8 @@ import bisect
 import time
 import urllib.parse
 
+from . import board
+
 TIERS = ["IRON", "BRONZE", "SILVER", "GOLD", "PLATINUM", "EMERALD", "DIAMOND"]
 APEX = ["MASTER", "GRANDMASTER", "CHALLENGER"]
 DIVS = ["IV", "III", "II", "I"]
@@ -69,7 +71,8 @@ def fetch(svc):
 
 
 # --- as partidas de antes do app ---------------------------------------------------------
-SCAN = 2                                         # muda quando a leitura do histórico melhora, e aí ela é refeita uma vez
+SCAN = 3                                         # muda quando a leitura do histórico melhora, e aí ela é refeita uma vez
+YEAR = 365 * 86400
 
 
 def floor(now=None):
@@ -85,7 +88,8 @@ def read(db, who, near=False):
 
 
 def keep(db, who, games):
-    """Guarda o resultado de cada ranqueada que aparece no histórico do cliente. Remake fica de fora, porque a Riot também não conta."""
+    """Guarda o resultado de cada ranqueada que aparece no histórico do cliente. Remake fica de fora, porque a Riot também não conta. O placar de todas vai para `board`."""
+    board.keep(db, who, games)
     rows = []
     for g in games:
         ids = {i.get("participantId"): (i.get("player") or {}).get("puuid") for i in g.get("participantIdentities") or []}
@@ -102,16 +106,19 @@ def keep(db, who, games):
 
 
 def climb(svc, job=None):
-    """Lê no cliente do LoL as ranqueadas desde o começo da temporada. É uma vez por conta: dali em diante, cada partida nova já vem na sincronização."""
+    """Lê no cliente do LoL as ranqueadas desde o começo da temporada, e o placar das outras até um ano antes. É uma vez por conta: dali em diante, cada partida nova já vem na sincronização."""
     db, who, since = svc.db, svc.client.me()["puuid"], floor()
     if not read(db, who):
+        was, past = db.get("climb:" + who) or {}, False
         for block in svc.client.blocks(80):
-            keep(db, who, block)
+            (board.keep if past else keep)(db, who, block)          # antes desta temporada, só o placar: o gráfico de elo não mistura temporadas
             if job:
                 job.done = db.one("SELECT COUNT(*) n FROM games WHERE who=? AND ts>=?", who, since)["n"]
-            if min(g["gameCreation"] for g in block) // 1000 < since:
+            last = min(g["gameCreation"] for g in block) // 1000
+            past = past or last < since
+            if last < since - YEAR:
                 break
-        db.set("climb:" + who, {"v": SCAN, "since": since, "at": int(time.time())})
+        db.set("climb:" + who, dict({k: was[k] for k in ("near", "tries") if k in was}, v=SCAN, since=since, at=int(time.time())))      # o elo de antes do app se pede uma vez só: depois ele some da lista do OP.GG
     if who == db.get("owner") and not read(db, who, near=True):
         was = db.get("climb:" + who)
         try:
@@ -140,6 +147,8 @@ def settle(db, who, rows):
     resultados: depois de uma vitória o elo sobe, depois de uma derrota ele cai. Quando várias partidas foram lidas de uma vez, todas ficam com o mesmo
     elo, e só a última delas vale. O que contradiz os resultados fica de fora."""
     q = "RANKED_SOLO_5x5"
+    if not rows:
+        return 0, [0, 0]                                        # nada novo: o que já está na linha fica
     first = db.one("SELECT ts,wins,losses FROM elo WHERE who=? AND queue=? AND src='lol' AND wins IS NOT NULL ORDER BY ts LIMIT 1", who, q)
     until = first["ts"] if first else time.time()
     rows = sorted(r for r in rows if r[0] + r[1] <= until + 120)

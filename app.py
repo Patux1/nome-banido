@@ -20,7 +20,7 @@ from urllib.parse import parse_qs, urlsplit
 if sys.version_info < (3, 9):
     sys.exit("Precisa de Python 3.9 ou mais novo. Baixe em https://www.python.org/downloads/")
 
-from fita import __version__, cards, coach, config, ladder, live, panels, pix, service, sevens, sound, together, update, window
+from fita import __version__, board, cards, coach, config, ladder, live, panels, pix, service, sevens, sound, together, update, window
 from fita.config import Config
 from fita.db import DB
 from fita.extract import ROLES
@@ -120,9 +120,11 @@ class App:
                 d.fake_elo(self.db, self.db.get("owner"))
             if not self.db.one("SELECT 1 FROM guesses LIMIT 1"):
                 d.fake_diary(self.db)
+            if not self.db.one("SELECT 1 FROM board LIMIT 1"):
+                d.fake_board(self.svc)
             return
         print("Montando os dados de demonstração (uns segundos)...")
-        for t in ("live", "mine", "parts", "cache", "kv"):       # sobrou de uma versão antiga: começa do zero
+        for t in ("live", "mine", "parts", "cache", "kv", "board"):       # sobrou de uma versão antiga: começa do zero
             self.db.run(f"DELETE FROM {t}")
         for job in ("sync", "meta"):
             err = self.svc.run_now(job)
@@ -135,6 +137,7 @@ class App:
         self.svc.reanalyze(True)
         d.fake_elo(self.db, self.db.get("owner"))
         d.fake_diary(self.db)
+        d.fake_board(self.svc)
 
     # --- rotas -------------------------------------------------------------------
     def watched(self):
@@ -155,7 +158,7 @@ class App:
             self.update.awake.set()
             return {"update": self.update.view(), "config": self.cfg.public(), "demo": self.cfg.demo, "jobs": {k: j.view() for k, j in svc.jobs.items()},
                     "live": self.watched(), "client_open": svc.client_open, "meta_at": self.db.get("meta_at"), "riot_id": self.db.get("riot_id"), "icon": self.db.get("icon"),
-                    "rank": self.db.get("rank") or [], "mine": self.db.one("SELECT COUNT(*) n FROM mine")["n"],
+                    "rank": self.db.get("rank") or [], "mine": self.db.one("SELECT COUNT(*) n FROM mine")["n"], "board": self.db.one("SELECT COUNT(*) n FROM board WHERE who=?", self.db.get("owner"))["n"],
                     "role": eng.main_role(), "version": svc.st.version, "app": __version__, "windowed": bool(self.window), "away": self.db.away(), "together": together.state(), "film": svc.film.view(), "phase": svc.draft.phase, "overlay": self.overlay.view(), "elo_on": svc.gg.on, "elo_now": svc.elo(), "tilt": svc.diary.tilt(), "rest": svc.rest.view(), "done": svc.done}
         if path == "/api/now":
             hud = svc.hud.view()
@@ -234,6 +237,10 @@ class App:
                             **{k: rep[k] for k in ("champ", "opp", "role", "win", "kda", "cs", "duration", "items")},
                             "top": rep["findings"][0]["title"] if rep["findings"] else None, "high": next((h["title"] for h in rep.get("high") or [] if h["score"] >= 45), None)})
             return out
+        if path == "/api/board":                     # todas as partidas, de qualquer modo
+            return board.view(svc, one("kind", ""), max(10, min(2000, num("n") or 40)))
+        if path == "/api/board/game":                # o placar inteiro de uma delas
+            return board.game(svc, one("id", ""))
         if path == "/api/clips":
             return svc.clips.view()
         if path == "/api/film":
