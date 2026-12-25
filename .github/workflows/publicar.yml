@@ -33,10 +33,14 @@ jobs:
           sys.path.insert(0, '.')
           from types import SimpleNamespace
           from fita import cards, eye
+          c0 = cards.download
           class B(dict):
               def set(s, k, v): s[k] = json.loads(json.dumps(v))
               def close(s): pass
           def fechado(p): raise RuntimeError('fechado')
+          for h in cards.HOMES:
+              try: print(h, c0(h + 'latest.json').get('seq'))
+              except Exception as e: print(h, repr(e))
           c = cards.Cards(SimpleNamespace(db=B(), client=SimpleNamespace(get=fechado)))
           t = time.time(); c.pull(); print('baixou em', round(time.time() - t, 1), 's, erro:', c.error)
           T, N = c.db.get('cartas') or {}, (c.db.get('cartas_nomes') or {}).get('list') or {}
@@ -48,8 +52,8 @@ jobs:
           for i in ('1134', '1004', '3081'):
               try:
                   with urllib.request.urlopen(N[i][2], timeout=20) as r: print(i, r.status, r.headers['content-type'], len(r.read()))
-              except Exception as e: print(i, N[i][2], repr(e))
-          raw = c.get(cards.CD + 'pt_br/v1/cherry-augments.json'); print('formato:', json.dumps(next(x for x in raw if x['id'] == 1134), ensure_ascii=False)[:600])
+              except Exception as e: print(i, N.get(i), repr(e))
+          raw = c.get(cards.CD + 'pt_br/v1/cherry-augments.json'); print(len(raw), 'formato:', json.dumps(next(x for x in raw if x['id'] == 1134), ensure_ascii=False)[:600])
           def png(url):
               with urllib.request.urlopen(url, timeout=30) as r: d = r.read()
               w, h, bits, kind = struct.unpack('>IIBB', d[16:26]); n = {0: 1, 2: 3, 4: 2, 6: 4}[kind]; p, z = 8, b''

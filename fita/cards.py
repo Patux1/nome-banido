@@ -17,7 +17,7 @@ import urllib.request
 from difflib import SequenceMatcher
 from statistics import median, pstdev
 
-HOME = "https://raw.githubusercontent.com/czgreat/aramhex-data/main/"
+HOMES = ("https://raw.githubusercontent.com/czgreat/aramhex-data/main/", "https://cdn.jsdelivr.net/gh/czgreat/aramhex-data@main/")      # o segundo é um espelho, para quando o primeiro estiver lotado
 CREDIT = "https://github.com/czgreat/aramhex-data"
 CD = "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/"
 NAMES = "/lol-game-data/assets/v1/cherry-augments.json"             # a mesma lista no cliente do LoL, já no idioma dele
@@ -30,8 +30,15 @@ MODE = "KIWI"                                                       # como o jog
 
 
 def download(url, timeout=25):
-    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "NomeBanido"}), timeout=timeout) as r:
-        return json.loads(r.read())
+    """Baixa e abre um JSON. Servidor lotado costuma passar em segundos, então tenta de novo antes de desistir."""
+    for n in range(3):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "NomeBanido"}), timeout=timeout) as r:
+                return json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            if e.code < 500 or n == 2:
+                raise
+        time.sleep(1.5 * (n + 1))
 
 
 def grade(base, rows, rarity):
@@ -90,12 +97,21 @@ class Cards:
         t = self.table
         return time.time() - (t.get("at") or 0) > FRESH or not (self.db.get("cartas_nomes") or {}).get("list")
 
+    def source(self):
+        """(endereço, latest.json) do primeiro lugar que responder."""
+        for n, home in enumerate(HOMES):
+            try:
+                return home, self.get(home + "latest.json")
+            except (OSError, ValueError):
+                if n == len(HOMES) - 1:
+                    raise
+
     def pull(self):
         with self.lock:
             try:
-                top, old = self.get(HOME + "latest.json"), self.table
+                (home, top), old = self.source(), self.table
                 if old.get("seq") != top.get("seq") or old.get("v") != 1:
-                    base = HOME + str(top["path"]).strip("/") + "/"
+                    base = home + str(top["path"]).strip("/") + "/"
                     heroes, pairs, kinds = (self.get(base + f) for f in ("heroes.json", "hero_augments.json", "augments.json"))
                     rarity = {i: RARITY[x["rarity"]] for i, x in kinds.items() if x.get("rarity") in RARITY}
                     tiers = {c: grade(h["win_rate"], pairs.get(c) or {}, rarity) for c, h in heroes.items()}

@@ -116,6 +116,26 @@ class Tabela(unittest.TestCase):
         with mock.patch.object(empty, "refresh"):
             self.assertEqual((empty.view(103)["groups"], "sem rede" in empty.view(103)["error"]), ([], True))
 
+    def test_servidor_lotado(self):
+        """Lotado, tenta de novo. Fora do ar, vai para o espelho."""
+        import io
+        busy = lambda: cards.urllib.error.HTTPError("x", 503, "lotado", {}, None)
+        with mock.patch.object(cards.time, "sleep"), mock.patch.object(cards.urllib.request, "urlopen", side_effect=[busy(), busy(), io.BytesIO(b'{"seq": 7}')]) as go:
+            self.assertEqual((cards.download("https://x/latest.json"), go.call_count), ({"seq": 7}, 3))
+        gone = cards.urllib.error.HTTPError("x", 404, "sumiu", {}, None)
+        with mock.patch.object(cards.urllib.request, "urlopen", side_effect=[gone]) as go:
+            self.assertRaises(cards.urllib.error.HTTPError, cards.download, "https://x/latest.json")
+            self.assertEqual(go.call_count, 1)
+        asked = []
+        def get(url, *a):
+            asked.append(url)
+            if url.startswith(cards.HOMES[0]):
+                raise OSError("fora do ar")
+            return demo.fake_cards(url)
+        c = shelf(get)
+        self.assertTrue(c.table["tiers"] and c.error is None)
+        self.assertTrue(asked[2].startswith(cards.HOMES[1]), asked)
+
     def test_nome_vem_do_cliente(self):
         mine = [{"id": 1134, "nameTRA": "Saque a sua Espada", "rarity": "kPrismatic", "augmentSmallIconPath": "/lol-game-data/assets/ASSETS/UX/Kiwi/Augments/Icons/Espada_small.png"},
                 {"id": 134, "nameTRA": "A da Arena", "rarity": "kPrismatic"}]
