@@ -27,7 +27,7 @@ STANCE = {"defensive": "defensivo", "aggressive": "agressivo", "even": "equilibr
 class Lab:
     def __init__(self, engine):
         self.eng, self.st, self.gg, self.db, self.cfg = engine, engine.st, engine.gg, engine.db, engine.cfg
-        self._by, self._by0 = (None, None), (None, None)
+        self._by, self._by0, self._spots = (None, None), (None, None), (None, None)
 
     # --- tijolos --------------------------------------------------------------
     def lane(self, role):
@@ -43,10 +43,20 @@ class Lab:
             self._by0 = (lanes, {r: {c["champ"]: c for c in l} for r, l in lanes.items()})
         return self._by0[1][role]
 
+    def places(self):
+        """(fração dos jogos de cada campeão em cada rota, fração das partidas de cada rota em que ele aparece). Uma conta só para todos, refeita quando os números mudam."""
+        lanes = self.gg.lanes()
+        if self._spots[0] is not lanes:
+            play, games = {}, {r: sum(c["play"] for c in l) / 2 or 1 for r, l in lanes.items()}          # cada partida tem dois de cada rota
+            for r, l in lanes.items():
+                for c in l:
+                    play.setdefault(c["champ"], {k: 0 for k in lanes})[r] = c["play"]
+            self._spots = (lanes, ({c: {r: n / sum(x.values()) for r, n in x.items()} for c, x in play.items() if sum(x.values())}, {c: {r: n / games[r] for r, n in x.items()} for c, x in play.items()}))
+        return self._spots[1]
+
     def pick(self, role, champ):
         """Em que fração das partidas ele aparece nessa rota. O OP.GG arredonda a dele para 1%, então a conta sai dos jogos."""
-        c = self.lane(role).get(champ)
-        return c["play"] / (sum(x["play"] for x in self.gg.lanes()[role]) / 2) if c else 0.
+        return self.places()[1].get(champ, {}).get(role, 0.)
 
     def wr(self, role, champ):
         c = self.lane(role).get(champ)
@@ -212,7 +222,8 @@ class Lab:
         if got:
             return got
         mast = {int(k): v for k, v in (self.db.get("mastery") or {}).items()}
-        here = {c: self.eng.here(c, role, mast[c]) for c in self.lane(role) if c in mast and self.eng.belongs(c, role)}
+        home = self.eng.homes
+        here = {c: home.here(c, role, mast[c]) for c in self.lane(role) if c in mast and home.belongs(c, role)}
         return [(c, 1) for c in sorted((c for c in here if here[c] >= 10_000), key=lambda c: -here[c])[:n]]
 
     # --- plano da partida ---------------------------------------------------------------
@@ -357,11 +368,11 @@ class Lab:
         mast, own = {int(k): v for k, v in (self.db.get("mastery") or {}).items()}, Counter()
         for r in self.eng.data()["me"]:
             own[(r["champ"], r["role"])] += 1
-        roles = {}
+        roles, home = {}, self.eng.homes
         for role, lane in self.gg.lanes().items():
             roles[role] = [{"champ": c["champ"], "grade": GRADES[max(0, min(len(GRADES) - 1, c["tier"] if isinstance(c["tier"], int) else 3))], "wr": round(shrink(c["win"], c["play"], 1000), 4), "pick": c["pick"],
                             "ban": c["ban"], "n": c["play"], "rank": c["rank"], "move": c["prev"] - c["rank"] if c["prev"] else 0, "mine": own[(c["champ"], role)], "mastery": mast.get(c["champ"], 0)}
-                           for c in sorted(lane, key=lambda c: c["rank"]) if self.eng.belongs(c["champ"], role)]
+                           for c in sorted(lane, key=lambda c: c["rank"]) if home.belongs(c["champ"], role)]
         return {"version": self.st.version, "at": self.gg.on and round(time.time() - 3600 * self.gg.age(self.gg.on)) or self.db.get("meta_at"), "grades": GRADES, "roles": roles, "elo": self.gg.on}
 
     def where(self):

@@ -35,6 +35,7 @@ ELOS = {"": (None, "Esmeralda+", "de Esmeralda para cima"), "all": ("all", "Todo
         "platinum_plus": ("platinum_plus", "Platina+", "da Platina para cima"), "diamond_plus": ("diamond_plus", "Diamante+", "do Diamante para cima"),
         "master_plus": ("master_plus", "Mestre+", "do Mestre para cima")}
 DETAIL = "lol_get_summoner_game_detail"
+DOWN = 60                   # segundos sem insistir em uma pergunta que falhou, quando já existe uma resposta guardada
 STALE = 5 * 86400           # na seleção não dá tempo de esperar: resposta de até cinco dias serve, e a nova vem por trás
 
 
@@ -150,7 +151,7 @@ class Opgg:
         self.gate, self.slots, self.calm, self.keys = threading.Lock(), threading.BoundedSemaphore(8), threading.BoundedSemaphore(2), {}
         self.local, self.lines, self.old, self.tls, self.busy = threading.local(), [], {}, None, False
         self.mem, self.guides, self._lanes = OrderedDict(), {}, (None, None)      # o que já foi lido, para não abrir o mesmo JSON mil vezes
-        self._at = (None, 0, None)
+        self._at, self._ids, self.down = (None, 0, None), (None, None), {}        # down: quando cada pergunta falhou pela última vez
 
     # --- pressa -------------------------------------------------------------------
     @property
@@ -274,6 +275,8 @@ class Opgg:
         old = row and (lambda: self.keep(key, row["ts"], lambda: json.loads(row["v"])))
         if row and row["ts"] >= self.fresh_after and time.time() - row["ts"] < (hours or self.max_age()) * 3600:
             return old()
+        if row and self.down.get(key, 0) > max(self.fresh_after, time.time() - DOWN):     # acabou de falhar: vale a guardada, sem insistir a cada pergunta
+            return old()
         if row and mode in ("ja", "cache") and time.time() - row["ts"] < STALE:
             self.renew(key, lambda: self.call(tool, args, hours, slim))
             return old()
@@ -282,6 +285,7 @@ class Opgg:
         try:
             return self.fetch(key, row, tool, args, slim)
         except OpggError:
+            self.down[key] = time.time()
             if row:
                 return old()
             raise
@@ -377,10 +381,13 @@ class Opgg:
         """nome em inglês -> id. Existem cópias de um modo especial ('Jade_Ahri') com o
         mesmo nome e outro id; vale sempre o menor, que é o campeão de verdade."""
         d = self.call("lol_list_champions", {"lang": "en_US", "desired_output_fields": ["data.champions[].{champion_id,key,name}"]}, 168)
+        if self._ids[0] is d:
+            return self._ids[1]
         out = {}
         for c in sorted(d["data"]["champions"], key=lambda c: -c["champion_id"]):
             if not c["key"].startswith("Jade_"):
                 out[c["name"]] = c["champion_id"]
+        self._ids = (d, out)
         return out
 
     def lanes(self):

@@ -2,6 +2,10 @@
 
 O que está aqui aparece no aviso de versão nova, dentro do app. Uma linha por item, na linguagem de quem joga.
 
+## 1.1.8
+
+- Corrigido: na 1.1.7, a lista de picks travava quando o OP.GG estava fora do ar. Agora ela abre na hora, com os últimos números guardados, e o app volta a tentar a cada minuto.
+
 ## 1.1.7
 
 - Aba nova em Campeões, Builds: busque o campeão, escolha a rota e veja as builds de quem joga com ele ali. Malphite no topo sai de tanque, e no meio sai de mago.

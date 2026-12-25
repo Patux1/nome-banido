@@ -3,7 +3,9 @@
 Roda junto com os outros: python -m unittest discover tests
 """
 import json
+import time
 import unittest
+from collections import Counter
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -257,6 +259,49 @@ class QuaseNinguem(unittest.TestCase):
         for said, want in (("top", True), (None, True), ("mid", False)):
             gg = opgg.Opgg(DB(Path(table.TMP) / f"guia-{said}.db"), 12, send=lambda tool, args: json.dumps({"data": {"rune_pages": []}, "counters": [], **({"position": said} if said else {})}))
             self.assertEqual(gg.matchup("TOP", "Darius", "Garen") is not None, want, said)
+
+
+class ForaDoAr(unittest.TestCase):
+    """O OP.GG caiu e o que está guardado já venceu: a lista sai do guardado, sem insistir a cada campeão."""
+    def setUp(self):
+        c = Config(demo=True)
+        self.s = Service(c, old.fresh(f"foradoar-{self._testMethodName}")[0], demo.FakeClient(), demo.fake_opgg, demo.static)
+        self.s.st.refresh()
+        self.ask = lambda: [self.s.picks.best(r, foe, {}, {r: foe}, {foe}, anyone=True)["list"] for r, foe in (("TOP", DARIUS), ("MIDDLE", 238))]
+        self.first = self.ask()
+        self.s.db.run("UPDATE cache SET ts=ts-?", 30 * 3600)
+        self.s.gg.mem.clear()
+        self.tries = Counter()
+        self.s.gg.send = self.fall
+
+    def fall(self, tool, args):
+        self.tries[tool + json.dumps(args, sort_keys=True)] += 1
+        raise opgg.OpggError("Sem conexão com o OP.GG: caiu")
+
+    def test_uma_tentativa_por_pergunta(self):
+        self.assertEqual([[c["champ"] for c in l] for l in self.ask()], [[c["champ"] for c in l] for l in self.first])
+        self.assertTrue(self.tries)
+        self.assertEqual(set(self.tries.values()), {1})
+        self.ask()
+        self.assertEqual(set(self.tries.values()), {1})
+        with mock.patch.object(opgg, "DOWN", 0):                                           # passado um minuto, tenta de novo
+            self.s.gg.lanes()
+        self.assertEqual(max(self.tries.values()), 2)
+
+    def test_na_selecao_tambem(self):
+        with self.s.gg.rush("ja"):
+            self.assertTrue(all(self.ask()))
+        for _ in range(100):
+            if not self.s.gg.busy:
+                break
+            time.sleep(.02)
+        self.assertLessEqual(max(self.tries.values()), 1)
+
+    def test_pedir_agora_insiste(self):
+        self.ask()
+        self.s.gg.fresh_after = time.time() + 1                                            # o botão Atualizar agora
+        self.s.gg.lanes()
+        self.assertEqual(max(self.tries.values()), 2)
 
 
 class SemRota(unittest.TestCase):
