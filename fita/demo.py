@@ -870,7 +870,7 @@ def fake_players(tool, args):
 
 
 # cartas de verdade do ARAM do Caos, com números inventados: {cor: [(número, nome)]}
-CARDS = {"prismatic": [(1134, "Saque a sua Espada"), (1335, "Laceração Dourada"), (1389, "Mão do Barão"), (1361, "Queda de Icathia"), (1225, "Ataque Duplo"), (1325, "Canhão de Vidro"), (1194, "Magia Feérica"), (2107, "Possuído"), (1004, "Voltando ao Básico"),
+CARDS = {"prismatic": [(1134, "Saque sua Espada"), (1335, "Laceração Dourada"), (1389, "Mão do Barão"), (1361, "Queda de Icathia"), (1225, "Ataque Duplo"), (1325, "Canhão de Vidro"), (1194, "Magia Feérica"), (2107, "Possuído"), (1004, "Voltando ao Básico"),
                        (1048, "Manopla Adornada"), (1030, "Eureca"), (1195, "Mata-Gigantes"), (3079, "Dança da Morte"), (1018, "Coragem do Colosso"), (1062, "Omnialma")],
          "gold": [(1301, "Intervenção Divina"), (2119, "Superextensão"), (2102, "Panela de Pressão"), (1077, "Sifão da Alma"), (1038, "Do Início ao Fim"), (1353, "Motor de Tanque"), (1152, "Endureça seu Coração"), (1150, "Pão com Geleia"),
                   (1151, "Pão com Queijo"), (1328, "Ritmo Crítico"), (1047, "Crítico e Crucial"), (1373, "Engenho do Encolhimento"), (2100, "Busca por Aceleração"), (1036, "Incendiário")],

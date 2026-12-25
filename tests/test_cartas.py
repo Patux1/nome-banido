@@ -50,6 +50,12 @@ def shelf(get=demo.fake_cards, client=closed):
 BY = {n: i for l in demo.CARDS.values() for i, n in l}
 
 
+def at(text, x, y, h=H):
+    """Uma linha com o meio em (x, y), da largura que o texto teria na tela."""
+    half = len(text) * .0052 * h
+    return [text, x - half, x + half, y]
+
+
 class Letras(unittest.TestCase):
     def test_da_melhor_para_a_pior_dentro_da_cor(self):
         rarity = {str(i): "ouro" for i in range(1, 21)}
@@ -137,12 +143,12 @@ class Tabela(unittest.TestCase):
         self.assertTrue(asked[2].startswith(cards.HOMES[1]), asked)
 
     def test_nome_vem_do_cliente(self):
-        mine = [{"id": 1134, "nameTRA": "Saque a sua Espada", "rarity": "kPrismatic", "augmentSmallIconPath": "/lol-game-data/assets/ASSETS/UX/Kiwi/Augments/Icons/Espada_small.png"},
+        mine = [{"id": 1134, "nameTRA": "Saque sua Espada", "rarity": "kPrismatic", "augmentSmallIconPath": "/lol-game-data/assets/ASSETS/UX/Kiwi/Augments/Icons/Espada_small.png"},
                 {"id": 134, "nameTRA": "A da Arena", "rarity": "kPrismatic"}]
         c = shelf(client=lambda p: mine)
         self.assertEqual(list(c.db["cartas_nomes"]["list"]), ["1134"])          # as de número baixo são da Arena
         x = c.card(1134)
-        self.assertEqual((x["name"], x["color"]), ("Saque a sua Espada", "prisma"))
+        self.assertEqual((x["name"], x["color"]), ("Saque sua Espada", "prisma"))
         self.assertTrue(x["icon"].startswith("https://raw.communitydragon.org/") and x["icon"].endswith("/default/assets/ux/kiwi/augments/icons/espada_small.png"), x["icon"])
         self.assertEqual(c.card(9999)["name"], "Carta 9999")
 
@@ -153,11 +159,11 @@ class Leitura(unittest.TestCase):
         cls.c = shelf()
 
     def names(self, lines, w=W, h=H):
-        return [(x["slot"], self.c.card(x["id"])["name"]) for x in self.c.read(lines, w, h)]
+        return [(x["slot"], self.c.card(x["id"])["name"]) for x in self.c.read([at(*l, h=h) for l in lines], w, h)]
 
     def test_nome_com_erro_de_leitura(self):
         f = lambda t: (self.c.find(t) or [None])[0]
-        for read, name in (("Saque a sua Espada", "Saque a sua Espada"), ("SAQUE A SUA ESPADA", "Saque a sua Espada"), ("Saque a sua Espacia", "Saque a sua Espada"), ("Pao com Que1jo", "Pão com Queijo"),
+        for read, name in (("Saque sua Espada", "Saque sua Espada"), ("SAQUE SUA ESPADA", "Saque sua Espada"), ("Saque sua Espacia", "Saque sua Espada"), ("Pao com Que1jo", "Pão com Queijo"),
                            ("Voltando ao Basico", "Voltando ao Básico"), ("Endureca seu Coracäo", "Endureça seu Coração"), ("Eureca", "Eureca"), ("ADAPte-se", "ADAPte-se")):
             self.assertEqual(f(read), BY[name], read)
         for junk in ("", "a", "Resistência", "Ganhe 217 de escudo depois de imobilizar", "Utilidade", "Atributos", "30% de Poder de Habilidade", "Escolha um aprimoramento"):
@@ -172,6 +178,17 @@ class Leitura(unittest.TestCase):
         lines = [["Aprimorar", MID[0], 428], ["Dança da Morte", MID[0], 454], ["Dança da Morte", MID[1], 441], ["Engenho do", MID[2], 428], ["Encolhimento", MID[2], 454]]
         self.assertEqual(self.names(lines), [(0, "Aprimorar Dança da Morte"), (1, "Dança da Morte"), (2, "Engenho do Encolhimento")])
 
+    def test_linha_partida_em_pedacos(self):
+        """Aconteceu com uma carta de verdade: "First" e "-Aid Kit" vieram como duas linhas, lado a lado."""
+        lines = [["Endureça", MID[0] - 62, 440], ["seu Coração", MID[0] + 40, 441], ["Eureca", MID[1], 440], ["Pão", MID[2] - 58, 439], ["com", MID[2] - 14, 440], ["Queijo", MID[2] + 40, 441]]
+        self.assertEqual(self.names(lines), [(0, "Endureça seu Coração"), (1, "Eureca"), (2, "Pão com Queijo")])
+
+    def test_palavra_da_descricao_que_tambem_e_carta(self):
+        """"30% de Ability Power." tem o nome da carta POWER. Só o que está na altura dos títulos conta."""
+        lines = [["Mao do Barao", MID[0], 440], ["Eurecca", MID[1], 440], ["Eureca", MID[1], 528], ["Omnialma", MID[2], 441], ["Possuído", MID[2], 530]]
+        self.assertEqual(self.names(lines), [(0, "Mão do Barão"), (1, "Eureca"), (2, "Omnialma")])
+        self.assertTrue(all(abs(x["y"] - 440) < 5 for x in self.c.read([at(*l) for l in lines], W, H)))
+
     def test_outras_telas_e_tamanhos(self):
         for w, h in ((2560, 1440), (3440, 1440), (1366, 768), (1280, 1024)):
             mid = [w / 2 + k * cards.PITCH * h for k in (-1, 0, 1)]
@@ -183,7 +200,7 @@ class Leitura(unittest.TestCase):
 
     def test_selo_em_cima_da_carta_certa(self):
         c, box = shelf(), [100, 50, W, H]
-        three = [["Eureca", MID[0], 440], ["Omnialma", MID[1], 440], ["Possuído", MID[2], 440]]
+        three = [at("Eureca", MID[0], 440), at("Omnialma", MID[1], 440), at("Possuído", MID[2], 440)]
         self.assertEqual(c.look(three, box, 103), 3)
         got = c.now()
         self.assertEqual([x["name"] for x in got], ["Eureca", "Omnialma", "Possuído"])
@@ -193,20 +210,20 @@ class Leitura(unittest.TestCase):
 
     def test_aparece_com_duas_e_so_some_depois_de_duas_faltas(self):
         c, box = shelf(), [0, 0, W, H]
-        one = [["Eureca", MID[0], 440]]
+        one, mid, last = [at("Eureca", MID[0], 440)], at("Omnialma", MID[1], 440), at("Possuído", MID[2], 440)
         self.assertEqual((c.look(one, box, 103), c.now()), (0, None))                        # um nome solto na tela não é a escolha de cartas
-        c.look(one + [["Omnialma", MID[1], 440], ["Possuído", MID[2], 440]], box, 103)
+        c.look([*one, mid, last], box, 103)
         self.assertEqual(c.look(one, box, 103), 3)                                           # o brilho atrapalhou uma leitura
         c.look([], box, 103)
         self.assertEqual(len(c.now()), 1)
         c.look([], box, 103)
         self.assertIsNone(c.now())
-        c.look(one + [["Omnialma", MID[1], 440]], box, 103)
-        c.look(one + [["Mão do Barão", MID[1], 440]], box, 103)                              # trocou uma carta: vale a nova
+        c.look([*one, mid], box, 103)
+        c.look([*one, at("Mão do Barão", MID[1], 440)], box, 103)                              # trocou uma carta: vale a nova
         self.assertEqual([x["name"] for x in c.now()], ["Eureca", "Mão do Barão"])
         c.at -= 5
         self.assertIsNone(c.now())                                                           # o olho parou: nada fica preso na tela
-        c.look(one + [["Omnialma", MID[1], 440]], box, 999_999)
+        c.look([*one, mid], box, 999_999)
         self.assertEqual([x["tier"] for x in c.now()], [None, None])                         # campeão sem tabela: o selo mostra que não sabe
 
 
@@ -220,8 +237,8 @@ class Olho(unittest.TestCase):
 
     def test_posicao_volta_para_a_escala_do_jogo(self):
         x, y, w, h, zoom = eye.band(W, H)
-        reader = SimpleNamespace(read=lambda pixels, a, b: [["Eureca", (MID[0] - x) * zoom, (440 - y) * zoom]])
-        self.assertEqual(eye.glance(reader, [30, 20, W, H], lambda *a: (b"", 1, 1)), [["Eureca", MID[0], 440]])
+        reader = SimpleNamespace(read=lambda pixels, a, b: [["Eureca", (MID[0] - 30 - x) * zoom, (MID[0] + 30 - x) * zoom, (440 - y) * zoom]])
+        self.assertEqual(eye.glance(reader, [30, 20, W, H], lambda *a: (b"", 1, 1)), [["Eureca", MID[0] - 30, MID[0] + 30, 440]])
 
     def test_so_fala_com_o_app_e_para_quando_ele_some(self):
         said, stop = [], threading.Event()
@@ -288,7 +305,7 @@ class PelaTela(unittest.TestCase):
         s.cards.get = demo.fake_cards
         s.cards.pull()
         s.eye.champ = 103
-        seen = {"lines": [["Eureca", MID[0], 440], ["Omnialma", MID[1], 440], ["Possuído", MID[2], 440]], "box": [0, 0, W, H]}
+        seen = {"lines": [at("Eureca", MID[0], 440), at("Omnialma", MID[1], 440), at("Possuído", MID[2], 440)], "box": [0, 0, W, H]}
         self.assertEqual(self.call("/api/olho", seen)[0], 403)                               # sem a senha do app, ninguém fala por ele
         self.assertEqual(self.go("/api/olho", seen), (200, {"found": 3}))
         with mock.patch.object(s.hud, "view", lambda: {"t": 400, "mode": "KIWI", "rift": False}):
@@ -350,7 +367,7 @@ class NoWindows(unittest.TestCase):
             self.skipTest(f"este Windows não tem leitor de texto: {e}")
         c = shelf()
         x, y, w, h, zoom = eye.band(W, H)
-        for names in (("Saque a sua Espada", "Eureca", "Pão com Geleia"), ("Voltando ao Básico", "Endureça seu Coração", "Mão do Barão"), ("Canhão de Vidro", "Coragem do Colosso", "Corrida das Sombras")):
+        for names in (("Saque sua Espada", "Eureca", "Pão com Geleia"), ("Voltando ao Básico", "Endureça seu Coração", "Mão do Barão"), ("Canhão de Vidro", "Coragem do Colosso", "Corrida das Sombras")):
             titles = [(n, (m - x) * zoom, (440 - y) * zoom) for n, m in zip(names, MID)]
             size = (round(w * zoom), round(h * zoom))
             t = time.perf_counter()

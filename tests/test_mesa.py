@@ -274,7 +274,7 @@ class PaineisDoJogo(unittest.TestCase):
         self.assertEqual((g["foe"], l["name"], [r[0] for r in l["rows"]]), ("Zed", "Zed", ["Farm", "Ouro em itens", "Nível", "Abates"]))
         self.assertEqual((len(v["rows"]), len(v["foes"])), (5, 5))
         self.assertTrue(all(len(x["spells"]) == 2 and all(cd >= 60 for _, cd in x["spells"]) for x in v["foes"]))
-        self.assertEqual(v["opts"], {"brief": "auto", "tilt": "auto", "map": "sempre", "farm": "auto", "gold": "auto", "lane": "tab", "plan": "sempre", "kit": "tab", "objs": "sempre", "rows": "tab", "dmg": "tab", "foes": "tab", "focus": "tab", "picks": "sempre", "builds": "sempre"})
+        self.assertEqual(v["opts"], {"brief": "auto", "tilt": "auto", "cards": "sempre", "map": "sempre", "farm": "auto", "gold": "auto", "lane": "tab", "plan": "sempre", "kit": "tab", "objs": "sempre", "rows": "tab", "dmg": "tab", "foes": "tab", "focus": "tab", "picks": "sempre", "builds": "sempre"})
 
     def test_nada_que_o_jogo_nao_mostra(self):
         """A Riot proíbe contar recarga de feitiço ou ultimate do inimigo, até na mão. Só a tabela, que é a mesma antes da partida."""

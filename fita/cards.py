@@ -189,30 +189,43 @@ class Cards:
         n, x = max(((n, alike(t, n)) for n in self.index()), key=lambda y: y[1], default=("", 0.))
         return (self.index()[n][0], x) if x >= (.9 if len(n) < 8 else .8) else None
 
-    def read(self, lines, w, h):
-        """Do texto da tela para as cartas: até três, da esquerda para a direita. `lines`: [[texto, x do meio, y do meio]] em pixels do jogo.
-        Cada coluna aceita uma linha ou duas seguidas, porque nome comprido quebra."""
-        cols = {}
-        for text, x, y in lines:
-            k = round((x - w / 2) / (PITCH * h))
-            if abs(k) <= 1 and abs(x - w / 2 - k * PITCH * h) < .06 * h:             # título é centralizado: linha fora do meio da carta é outra coisa
-                cols.setdefault(k, []).append((y, x, text))
+    def rows(self, lines, mid, h):
+        """O que está escrito em uma carta, linha por linha: [(texto, x do meio, y)]. O leitor às vezes parte uma linha em pedaços, e aqui eles se juntam.
+        Título é centralizado: linha fora do meio da carta é outra coisa."""
         out = []
-        for k in sorted(cols):
-            rows, best = sorted(cols[k]), None
-            tries = [(t, x, y) for y, x, t in rows] + [(f"{a[2]} {b[2]}", (a[1] + b[1]) / 2, (a[0] + b[0]) / 2) for a, b in zip(rows, rows[1:]) if b[0] - a[0] < .05 * h]
-            for text, x, y in tries:
+        for text, x0, x1, y in sorted((l for l in lines if abs((l[1] + l[2]) / 2 - mid) < .135 * h), key=lambda l: l[3]):
+            if out and y - out[-1][0][3] < .014 * h:
+                out[-1].append((text, x0, x1, y))
+            else:
+                out.append([(text, x0, x1, y)])
+        rows = [(" ".join(p[0] for p in sorted(r, key=lambda p: p[1])), (min(p[1] for p in r) + max(p[2] for p in r)) / 2, sum(p[3] for p in r) / len(r)) for r in out]
+        return [r for r in rows if abs(r[1] - mid) < .05 * h]
+
+    def read(self, lines, w, h):
+        """Do texto da tela para as cartas: até três, da esquerda para a direita. `lines`: [[texto, onde começa, onde termina, y do meio]] em pixels do jogo.
+        Em cada carta vale uma linha ou duas seguidas, porque nome comprido quebra. E os três títulos ficam na mesma altura: é isso que separa o título de uma palavra
+        da descrição que também é nome de carta, como Power."""
+        found = []                                                  # (lugar, carta, semelhança, tamanho, x, y)
+        for k in (-1, 0, 1):
+            rows = self.rows(lines, w / 2 + k * PITCH * h, h)
+            pairs = [(f"{a[0]} {b[0]}", (a[1] + b[1]) / 2, (a[2] + b[2]) / 2) for a, b in zip(rows, rows[1:]) if b[2] - a[2] < .05 * h]
+            for text, x, y in rows + pairs:
                 got = self.find(text)
-                if got and (best is None or (got[1], len(text)) > (best["sure"], best["long"])):          # "Aprimorar Dança da Morte" em duas linhas ganha de "Dança da Morte"
-                    best = {"id": got[0], "sure": got[1], "long": len(text), "x": round(x), "y": round(y), "slot": k + 1}
-            if best:
-                out.append(best)
-        ys = [c["y"] for c in out]
-        if len(out) > 1 and max(ys) - min(ys) > .06 * h:            # os títulos ficam na mesma altura
-            return []
-        for c in out:                                               # o título é centralizado: a carta está no meio da coluna, e não onde a letra treme
-            mid = w / 2 + (c["slot"] - 1) * PITCH * h
-            c["x"], c["y"] = round(mid) if abs(c["x"] - mid) < .02 * h else c["x"], round(median(ys))
+                if got:
+                    found.append((k + 1, got[0], got[1], len(text), x, y))
+        best = []
+        for _, _, _, _, _, y in sorted(found, key=lambda f: f[5]):
+            row = {}
+            for f in found:
+                if abs(f[5] - y) < .03 * h and (f[0] not in row or f[2:4] > row[f[0]][2:4]):          # "Aprimorar Dança da Morte" em duas linhas ganha de "Dança da Morte"
+                    row[f[0]] = f
+            if (len(row), sum(f[2] for f in row.values())) > (len(best), sum(f[2] for f in best)):
+                best = list(row.values())
+        y = median(f[5] for f in best) if best else 0
+        out = []
+        for slot, i, sure, _, x, _ in sorted(best):                  # a carta está no meio da coluna, e não onde a letra treme
+            mid = w / 2 + (slot - 1) * PITCH * h
+            out.append({"slot": slot, "id": i, "sure": sure, "x": round(mid if abs(x - mid) < .02 * h else x), "y": round(y)})
         return out
 
     def look(self, lines, box, champ):

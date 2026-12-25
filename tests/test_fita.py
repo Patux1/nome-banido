@@ -1097,7 +1097,7 @@ class PaineisNaTela(unittest.TestCase):
         self.assertEqual((m.pos, m.w, m.h), ([804, 12], 312, 294))       # aberto, cresce em volta do botão
         self.click(m, 30, 30 + 20)
         self.assertEqual(self.sent[-1], {"show": {"brief": False}})
-        self.click(m, 190, 30 + 8 + 150 + 12)                            # os feitiços deles estavam desligados
+        self.click(m, 30, 30 + 8 + 180 + 12)                             # os feitiços deles estavam desligados
         self.assertEqual(self.sent[-1], {"show": {"foes": True}})
         self.click(m, 60, 15)
         self.assertEqual(self.sent[-1], {"menu": False})

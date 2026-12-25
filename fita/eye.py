@@ -100,7 +100,7 @@ class Reader:
                 drop(one)
 
     def read(self, pixels, w, h):
-        """[[texto da linha, x do meio, y do meio]] de uma imagem de 32 bits por ponto."""
+        """[[texto da linha, onde começa, onde termina, y do meio]] de uma imagem de 32 bits por ponto."""
         held = []
 
         def new():
@@ -131,7 +131,7 @@ class Reader:
                 drop(words)
                 if box:
                     x0, y0, x1, y1 = (f(b[k] for b in box) for k, f in enumerate((min, min, max, max)))
-                    out.append([self.text(line, 7), (x0 + x1) / 2, (y0 + y1) / 2])
+                    out.append([self.text(line, 7), x0, x1, (y0 + y1) / 2])
             return out
         finally:
             for x in reversed(held):
@@ -185,7 +185,7 @@ def window():
 def glance(reader, box, snap=shot):
     """Uma olhada: as linhas da faixa, com a posição já em pixels do jogo."""
     x, y, w, h, zoom = band(box[2], box[3])
-    return [[text, round(x + a / zoom), round(y + b / zoom)] for text, a, b in reader.read(*snap(box[0] + x, box[1] + y, w, h, zoom))]
+    return [[text, round(x + a / zoom), round(x + b / zoom), round(y + c / zoom)] for text, a, b, c in reader.read(*snap(box[0] + x, box[1] + y, w, h, zoom))]
 
 
 # --- o processo ---------------------------------------------------------------------------------------------
@@ -281,5 +281,5 @@ class Eye:
         if b.get("error"):
             self.why = str(b["error"])[:200]
             return {"found": 0}
-        lines = [[str(t)[:120], float(x), float(y)] for t, x, y in (b.get("lines") or [])[:60]]
+        lines = [[str(t)[:120], float(x0), float(x1), float(y)] for t, x0, x1, y in (b.get("lines") or [])[:60]]
         return {"found": self.svc.cards.look(lines, [int(x) for x in b["box"]][:4], self.champ) if self.champ else 0}

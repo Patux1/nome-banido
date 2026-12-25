@@ -51,7 +51,7 @@ jobs:
           print('nomes repetidos:', [(n, l) for n, l in c.index().items() if len(l) > 1][:12])
           for i in ('1134', '1004', '3081'):
               try:
-                  with urllib.request.urlopen(N[i][2], timeout=20) as r: print(i, r.status, r.headers['content-type'], len(r.read()))
+                  with urllib.request.urlopen(urllib.request.Request(N[i][2], headers={'User-Agent': 'Mozilla/5.0'}), timeout=20) as r: print(i, r.status, r.headers['content-type'], len(r.read()))
               except Exception as e: print(i, N.get(i), repr(e))
           raw = c.get(cards.CD + 'pt_br/v1/cherry-augments.json'); print(len(raw), 'formato:', json.dumps(next(x for x in raw if x['id'] == 1134), ensure_ascii=False)[:600])
           def png(url):
@@ -77,7 +77,8 @@ jobs:
           for f in ('mayhem_cards_lux.png', 'mayhem_cards.png'):
               d, w, h = png('https://raw.githubusercontent.com/michadasis/Counterbuild/main/testdata/' + f)
               t = time.time(); got = r.read(d, w, h); print(f, w, h, round(1000 * (time.time() - t)), 'ms')
-              for text, x, y in got: print('   ', repr(text), round(x), round(y), c.find(text) and (c.card(c.find(text)[0])['name'], round(c.find(text)[1], 2)))
+              mid, H2 = (728, 1080) if 'lux' in f else (528, 1080)
+              print('   ', [(q['slot'], c.card(q['id'])['name'], q['x'], q['y']) for q in c.read([[t, a + 960 - mid, b + 960 - mid, y] for t, a, b, y in got], 1920, 1080)])
           FIM
           python -W ignore -B "$(cygpath -w /tmp/real.py)"
   publicar:
