@@ -334,7 +334,7 @@ class Pausa(unittest.TestCase):
         self.assertIn("vitória", v["title"])
         r.close()
         self.assertIsNone(r.view())
-        self.play(end="Win")                                             # partida nova: avisa de novo
+        self.play(end="Win", ago=2)                                      # partida nova: avisa de novo
         self.assertTrue(r.view())
 
     def test_partida_ruim_pede_mais_tempo(self):

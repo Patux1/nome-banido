@@ -24,6 +24,58 @@ jobs:
         run: |
           export PYTHONIOENCODING=utf-8
           for t in cartas resumo; do python -W ignore -B "tests/test_$t.py"; done
+      - name: Conferir com os dados e as cartas de verdade
+        continue-on-error: true
+        run: |
+          export PYTHONIOENCODING=utf-8
+          cat > /tmp/real.py <<'FIM'
+          import sys, json, zlib, struct, time, urllib.request, collections
+          sys.path.insert(0, '.')
+          from types import SimpleNamespace
+          from fita import cards, eye
+          class B(dict):
+              def set(s, k, v): s[k] = json.loads(json.dumps(v))
+              def close(s): pass
+          def fechado(p): raise RuntimeError('fechado')
+          c = cards.Cards(SimpleNamespace(db=B(), client=SimpleNamespace(get=fechado)))
+          t = time.time(); c.pull(); print('baixou em', round(time.time() - t, 1), 's, erro:', c.error)
+          T, N = c.db.get('cartas') or {}, (c.db.get('cartas_nomes') or {}).get('list') or {}
+          print('patch', T.get('patch'), 'ate', T.get('until'), 'campeoes', len(T.get('tiers') or {}), 'cartas', len(T.get('rarity') or {}), 'nomes', len(N))
+          print('sem nome:', [i for i in T.get('rarity') or {} if i not in N][:20], '| sem portugues:', [i for i in T.get('rarity') or {} if i in N and not N[i][0]][:20])
+          print('Graves e a espada:', c.tiers(104).get(1134), c.card(1134))
+          v = c.view(104); print({g['color']: [(x['tier'], x['name']) for x in g['list'][:5]] for g in v['groups']})
+          print('nomes repetidos:', [(n, l) for n, l in c.index().items() if len(l) > 1][:12])
+          for i in ('1134', '1004', '3081'):
+              try:
+                  with urllib.request.urlopen(N[i][2], timeout=20) as r: print(i, r.status, r.headers['content-type'], len(r.read()))
+              except Exception as e: print(i, N[i][2], repr(e))
+          raw = c.get(cards.CD + 'pt_br/v1/cherry-augments.json'); print('formato:', json.dumps(next(x for x in raw if x['id'] == 1134), ensure_ascii=False)[:600])
+          def png(url):
+              with urllib.request.urlopen(url, timeout=30) as r: d = r.read()
+              w, h, bits, kind = struct.unpack('>IIBB', d[16:26]); n = {0: 1, 2: 3, 4: 2, 6: 4}[kind]; p, z = 8, b''
+              while p < len(d):
+                  size, name = struct.unpack('>I4s', d[p:p + 8]); z += d[p + 8:p + 8 + size] if name == b'IDAT' else b''; p += size + 12
+              z = zlib.decompress(z); row, old, out = w * n, bytearray(w * n), bytearray()
+              for y in range(h):
+                  f, l = z[y * (row + 1)], bytearray(z[y * (row + 1) + 1:(y + 1) * (row + 1)])
+                  for i in range(row):
+                      a, b, q = l[i - n] if i >= n else 0, old[i], old[i - n] if i >= n else 0
+                      if f == 1: l[i] = (l[i] + a) & 255
+                      elif f == 2: l[i] = (l[i] + b) & 255
+                      elif f == 3: l[i] = (l[i] + (a + b) // 2) & 255
+                      elif f == 4:
+                          e = a + b - q; k = min((abs(e - a), 0, a), (abs(e - b), 1, b), (abs(e - q), 2, q))[2]; l[i] = (l[i] + k) & 255
+                  old = l
+                  for x in range(w):
+                      px = l[x * n:x * n + n]; out += bytes((px[0],) * 3 if n < 3 else (px[2], px[1], px[0])) + b'\xff'
+              return bytes(out), w, h
+          r = eye.Reader()
+          for f in ('mayhem_cards_lux.png', 'mayhem_cards.png'):
+              d, w, h = png('https://raw.githubusercontent.com/michadasis/Counterbuild/main/testdata/' + f)
+              t = time.time(); got = r.read(d, w, h); print(f, w, h, round(1000 * (time.time() - t)), 'ms')
+              for text, x, y in got: print('   ', repr(text), round(x), round(y), c.find(text) and (c.card(c.find(text)[0])['name'], round(c.find(text)[1], 2)))
+          FIM
+          python -W ignore -B "$(cygpath -w /tmp/real.py)"
   publicar:
     needs: windows
     runs-on: ubuntu-24.04
