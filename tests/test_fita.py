@@ -23,7 +23,7 @@ TMP = tempfile.mkdtemp()
 os.environ["FITA_DATA"] = TMP
 os.environ.pop("ANTHROPIC_API_KEY", None)
 
-from fita import ai, aram, builds, client, coach, config, demo, draft, extract, hud, kits, lab, live, macro, opgg, panels, picks, pix, pros, review, scout, stats, window  # noqa: E402
+from fita import ai, aram, builds, cards, client, coach, config, demo, draft, extract, hud, kits, lab, live, macro, opgg, panels, picks, pix, pros, review, scout, stats, window  # noqa: E402
 from fita.config import Config  # noqa: E402
 from fita.db import DB, unpack  # noqa: E402
 from fita.extract import ROLES  # noqa: E402
@@ -34,6 +34,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 import mesa  # noqa: E402
 import real  # noqa: E402
 
+REFRESH, cards.Cards.refresh = cards.Cards.refresh, lambda self, wait=False: None        # nenhum teste baixa a tabela das cartas sem querer
 config.ROOT = Path(TMP) / "sem" / "dados" / "antigos"        # rodando na pasta do app, os testes não leem o histórico de verdade
 
 

@@ -268,6 +268,7 @@ class Draft:
             try:
                 if d["aram"]:
                     now["bench_power"] = self.svc.aram.bench(d["hover"], d["bench"])
+                    self.svc.cards.refresh()                 # a tabela das cartas do Caos é grande: baixa já, enquanto a partida não abre
                 else:
                     ours, m1 = seats.place(d["allies"], "ours", {c: r for r, c in d["mates"].items()}, taken=(role,))
                     theirs, m2 = seats.place(d["enemies"], "theirs")

@@ -15,7 +15,6 @@ import unicodedata
 import urllib.error
 import urllib.request
 from difflib import SequenceMatcher
-from statistics import median, pstdev
 
 HOMES = ("https://raw.githubusercontent.com/czgreat/aramhex-data/main/", "https://cdn.jsdelivr.net/gh/czgreat/aramhex-data@main/")      # o segundo é um espelho, para quando o primeiro estiver lotado
 CREDIT = "https://github.com/czgreat/aramhex-data"
@@ -27,6 +26,18 @@ PRIOR = 300                                                         # jogos no r
 CUT = ((1.2, "S"), (.45, "A"), (-.4, "B"), (-1.1, "C"), (-99, "D"))  # em desvios da carta do meio, entre as da mesma cor
 RARITY = {"prismatic": "prisma", "gold": "ouro", "silver": "prata", "kPrismatic": "prisma", "kGold": "ouro", "kSilver": "prata"}
 MODE = "KIWI"                                                       # como o jogo chama o ARAM do Caos
+
+
+def median(l):
+    """O do meio. O módulo statistics do Python não vai no executável."""
+    l = sorted(l)
+    return (l[(len(l) - 1) // 2] + l[len(l) // 2]) / 2
+
+
+def spread(l):
+    """O desvio padrão."""
+    m = sum(l) / len(l)
+    return (sum((x - m) ** 2 for x in l) / len(l)) ** .5
 
 
 def download(url, timeout=25):
@@ -53,7 +64,7 @@ def grade(base, rows, rarity):
         if len(l) < 6:                                              # pouca carta para comparar: melhor não dizer nada
             continue
         mid = median(x for x, _ in l)
-        wide = max(.008, pstdev(max(-.06, min(.06, x - mid)) for x, _ in l))       # um punhado de cartas absurdas não estica a régua das outras
+        wide = max(.008, spread([max(-.06, min(.06, x - mid)) for x, _ in l]))       # um punhado de cartas absurdas não estica a régua das outras
         out += [[i, next(t for c, t in CUT if (x - mid) / wide >= c)] for x, i in l]
     return out
 
@@ -76,13 +87,23 @@ def alike(a, b):
 
 class Cards:
     def __init__(self, svc):
-        self.svc, self.db, self.lock, self.get, self.error = svc, svc.db, threading.Lock(), download, None
+        self.svc, self.db, self.lock, self.get, self.error, self._table, self._named = svc, svc.db, threading.Lock(), download, None, None, None
         self.tried, self.book, self.held, self.at = 0., None, {}, 0.        # book: o índice de nomes já limpo. held: {lugar: (carta, leituras sem ver)} do que está na tela agora
 
     # --- a tabela ---------------------------------------------------------------------------------
     @property
     def table(self):
-        return self.db.get("cartas") or {}
+        """A tabela guardada. Fica na memória: a tela pergunta por ela várias vezes por segundo."""
+        if self._table is None:
+            self._table = self.db.get("cartas") or {}
+        return self._table
+
+    @property
+    def named(self):
+        """{carta: [nome no idioma do jogo, nome em inglês, ícone, cor]}"""
+        if self._named is None:
+            self._named = (self.db.get("cartas_nomes") or {}).get("list") or {}
+        return self._named
 
     def refresh(self, wait=False):
         """Baixa a tabela se ela tem mais de um dia. Em segundo plano, a não ser que alguém esteja esperando."""
@@ -95,7 +116,7 @@ class Cards:
 
     def stale(self):
         t = self.table
-        return time.time() - (t.get("at") or 0) > FRESH or not (self.db.get("cartas_nomes") or {}).get("list")
+        return time.time() - (t.get("at") or 0) > FRESH or not self.named
 
     def source(self):
         """(endereço, latest.json) do primeiro lugar que responder."""
@@ -117,13 +138,14 @@ class Cards:
                     tiers = {c: grade(h["win_rate"], pairs.get(c) or {}, rarity) for c, h in heroes.items()}
                     old = {"v": 1, "seq": top.get("seq"), "patch": top.get("patch"), "until": str(top.get("snapshot_at") or "")[:10], "matches": top.get("matches"), "rarity": rarity, "tiers": tiers}
                 self.db.set("cartas", dict(old, at=time.time()))
+                self._table = None
                 self.names()
                 self.error = None
             except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
                 self.error = f"Não consegui baixar o tier das cartas: {e}"
                 print("! " + self.error)
             finally:
-                self.book = None
+                self._table = self._named = self.book = None
                 self.db.close()
 
     # --- os nomes -----------------------------------------------------------------------------------
@@ -151,7 +173,7 @@ class Cards:
             self.db.set("cartas_nomes", {"at": time.time(), "list": out})
 
     def card(self, i):
-        name, english, icon, color = (self.db.get("cartas_nomes") or {}).get("list", {}).get(str(i)) or ["", "", "", ""]
+        name, english, icon, color = self.named.get(str(i)) or ["", "", "", ""]
         return {"id": int(i), "name": name or english or f"Carta {i}", "icon": icon, "color": (self.table.get("rarity") or {}).get(str(i)) or color}
 
     # --- o que aparece no app -------------------------------------------------------------------------
@@ -172,7 +194,7 @@ class Cards:
         """[(nome limpo, carta)], com o nome no idioma do jogo e em inglês."""
         if self.book is None:
             have, out = self.table.get("rarity") or {}, {}
-            for i, (name, english, _, _) in ((self.db.get("cartas_nomes") or {}).get("list") or {}).items():
+            for i, (name, english, _, _) in self.named.items():
                 for n in {plain(name), plain(english)} - {""}:
                     out.setdefault(n, []).append(int(i))
             self.book = {n: sorted(l, key=lambda i: str(i) not in have) for n, l in out.items()}       # duas com o mesmo nome: primeiro a que tem tier

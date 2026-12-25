@@ -16,6 +16,7 @@ import threading
 import time
 import tkinter as tk
 import tkinter.font as tkfont
+import traceback
 import urllib.request
 from ctypes import wintypes
 
@@ -473,7 +474,7 @@ class Overlay:
             "rest": Panel(self, "rest", 372, 92, self.by_button),
             "menu": Menu(self, lambda w, h: (int((w - Menu.SHUT * self.k) / 2), int(h * .012)))}               # no alto e no meio: longe do placar do Tab
         self.behind_since, self.flash, self.near, self.mine, self.ahead = None, 0, {}, {}, ""
-        self.folded, self.busy, self.whose = False, None, None
+        self.folded, self.busy, self.whose, self.sad = False, None, None, ""
         for _ in range(4):
             threading.Thread(target=self.load, daemon=True).start()
         self.root.after(50, self.poll)
@@ -600,6 +601,18 @@ class Overlay:
         return self.near[name]
 
     def tick(self):
+        """Um passo do desenho. Se um painel der erro, conta uma vez no arquivo de mensagens e segue: os outros não podem sumir junto."""
+        try:
+            self.step()
+        except tk.TclError:                                          # a janela está fechando
+            pass
+        except Exception as e:
+            if str(e) != self.sad:
+                self.sad = str(e)
+                traceback.print_exc()
+        self.root.after(60 if self.loose else 90, self.tick)
+
+    def step(self):
         d, o = self.data, dict(self.data.get("opts", {}), **{k: v for k, (v, at) in self.mine.items() if time.time() - at < 2})
         try:
             while True:
@@ -629,7 +642,10 @@ class Overlay:
                 want[name] = bool(v) and how != "nao" and (self.edit or (load or play) and (self.loose or how == "sempre" or how == "auto" and bool(load or v["fresh"])))
                 continue
             ok = bool(v) and (name != "farm" or v["ready"]) and how != "nao" and (self.edit or play)
-            want[name] = ok and (self.loose and name != "tilt" or name == "tilt" and (self.edit or not d.get("cards")) or how == "sempre" or how == "auto" and self.off_track(name, src))
+            if name == "tilt":                                       # é na mesma hora que o ARAM do Caos oferece as cartas: aí quem fica são elas
+                want[name] = ok and (self.edit or not d.get("cards"))
+                continue
+            want[name] = ok and (self.loose or how == "sempre" or how == "auto" and self.off_track(name, src))
         out = self.edit or not d.get("playing")
         want["builds"] = out and o.get("builds") != "nao" and bool(src.get("builds"))
         want["picks"] = out and o.get("picks") != "nao" and bool(src.get("picks")) and not want["builds"]
@@ -679,7 +695,6 @@ class Overlay:
                 p.paint(v, self.draw_rest, 48 + 17 * len(self.wrap(v["text"], "small", 264, 4)))
             else:
                 p.paint(v, getattr(self, "draw_" + name))
-        self.root.after(60 if self.loose else 90, self.tick)
 
     def alarm(self, f):
         """Acende por 5 segundos quando o farm cai 10 abaixo da meta, e de novo a cada 2 minutos."""

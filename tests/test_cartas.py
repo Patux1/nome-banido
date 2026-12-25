@@ -105,8 +105,25 @@ class Tabela(unittest.TestCase):
         c.pull()
         self.assertNotIn("hero_augments.json", asked)                # a mesma tabela: só confere o número dela
         self.assertFalse(c.stale())
-        c.db["cartas"]["at"] = 0
+        c.table["at"] = 0
         self.assertTrue(c.stale())
+
+    def test_procura_uma_vez_por_dia(self):
+        c = shelf()
+        with mock.patch.object(c, "pull") as go:
+            old.REFRESH(c, wait=True)
+            self.assertFalse(go.called)                              # acabou de baixar
+            c.table["at"] -= 2 * cards.FRESH
+            c.tried = 0
+            old.REFRESH(c, wait=True)
+            old.REFRESH(c, wait=True)                                # quem pergunta duas vezes por segundo não baixa duas vezes por segundo
+            self.assertEqual(go.call_count, 1)
+
+    def test_a_tela_nao_le_o_banco_toda_hora(self):
+        c = shelf()
+        c.view(103)
+        with mock.patch.object(c.db, "get", side_effect=AssertionError("leu o banco"), create=True):
+            c.view(103), c.find("Eureca"), c.card(1134), c.tiers(103)
 
     def test_sem_internet_fica_a_de_antes(self):
         c = shelf()
@@ -249,7 +266,7 @@ class Olho(unittest.TestCase):
             if len(said) > 3:
                 stop.set()
             return {"found": 3}
-        with mock.patch.multiple(eye, FAST=0, SLOW=0):
+        with mock.patch.multiple(eye, FAST=0, WARM=0, SLOW=0):
             eye.watch("http://x", stop, lambda: SimpleNamespace(read=lambda *a: []), lambda: [0, 0, W, H], lambda *a: (b"", 1, 1), say)
             self.assertEqual(len(said), 4)
             dead = mock.Mock(side_effect=OSError("fechou"))
@@ -270,19 +287,21 @@ class Olho(unittest.TestCase):
     def test_so_abre_no_aram_do_caos(self):
         with mock.patch.object(eye, "WIN", True), mock.patch.object(eye.subprocess, "Popen") as go, mock.patch.object(eye.threading, "Thread"):
             go.return_value.poll.return_value = None
-            e = self.eye()
+            e, x = self.eye(), {"me": {}, "s": {"t": 400}}
             for mode in ("CLASSIC", "ARAM", "SWIFTPLAY", "CHERRY"):
-                e.feed({"gameData": {"gameMode": mode}}, {"me": {}})
+                e.feed({"gameData": {"gameMode": mode}}, x)
             self.assertFalse(go.called)
             for _ in range(3):
-                e.feed({"gameData": {"gameMode": "KIWI"}}, {"me": {}})
-            self.assertEqual((go.call_count, e.champ), (1, 103))                             # um só, e não um por leitura
+                e.feed({"gameData": {"gameMode": "KIWI"}}, x)
+            self.assertEqual((go.call_count, e.champ, e.hot), (1, 103, False))                # um só, e não um por leitura
+            e.feed({"gameData": {"gameMode": "KIWI"}}, {"me": {"isDead": True}, "s": {"t": 400}})
+            self.assertTrue(e.hot)                                                           # é morto que se escolhe carta: olha mais vezes
             off = self.eye(hud_cards="nao")
-            off.feed({"gameData": {"gameMode": "KIWI"}}, {"me": {}})
+            off.feed({"gameData": {"gameMode": "KIWI"}}, x)
             self.assertEqual(go.call_count, 1)
             go.return_value.poll.return_value = 1                                             # se ele cair toda hora, para de insistir
             for _ in range(9):
-                e.feed({"gameData": {"gameMode": "KIWI"}}, {"me": {}})
+                e.feed({"gameData": {"gameMode": "KIWI"}}, x)
             self.assertEqual(go.call_count, 3)
 
     def test_entra_pela_porta_que_o_lancador_conhece(self):
@@ -291,6 +310,23 @@ class Olho(unittest.TestCase):
             self.assertEqual(self.eye().command()[1:3], ["--sound", "olho"])
         text = (old.ROOT / "NomeBanido.pyw").read_text("utf-8") if hasattr(old, "ROOT") else open(eye.Path(eye.__file__).parent.parent / "NomeBanido.pyw", encoding="utf-8").read()
         self.assertLess(text.index('["--sound", "olho"]'), text.index('["--sound"]'))
+
+
+class NoExecutavel(unittest.TestCase):
+    def test_so_usa_o_que_vai_junto(self):
+        """O executável leva só um pedaço da biblioteca padrão. Quem importar o que ficou de fora derruba o app inteiro na abertura."""
+        import ast
+        root = eye.Path(eye.__file__).parent.parent
+        maker = root / "windows" / "montar.py"
+        if not maker.exists():
+            self.skipTest("sem a pasta do executável")
+        out = next(n for n in ast.walk(ast.parse(maker.read_text("utf-8"))) if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "SKIP")
+        gone = {x.split(".")[0] for x in out.value.args[0].func.value.value.split()}
+        self.assertIn("statistics", gone)
+        for f in [*(root / "fita").glob("*.py"), root / "app.py", root / "NomeBanido.pyw"]:
+            for n in ast.walk(ast.parse(f.read_text("utf-8"))):
+                names = [a.name for a in n.names] if isinstance(n, ast.Import) else [n.module or ""] if isinstance(n, ast.ImportFrom) and not n.level else []
+                self.assertFalse({x.split(".")[0] for x in names} & gone, f.name)
 
 
 class PelaTela(unittest.TestCase):
@@ -307,7 +343,7 @@ class PelaTela(unittest.TestCase):
         s.eye.champ = 103
         seen = {"lines": [at("Eureca", MID[0], 440), at("Omnialma", MID[1], 440), at("Possuído", MID[2], 440)], "box": [0, 0, W, H]}
         self.assertEqual(self.call("/api/olho", seen)[0], 403)                               # sem a senha do app, ninguém fala por ele
-        self.assertEqual(self.go("/api/olho", seen), (200, {"found": 3}))
+        self.assertEqual(self.go("/api/olho", seen), (200, {"found": 3, "hot": False}))
         with mock.patch.object(s.hud, "view", lambda: {"t": 400, "mode": "KIWI", "rift": False}):
             v = self.go("/api/overlay")[1]
             self.assertEqual(([c["name"] for c in v["cards"]], v["chaos"], v["opts"]["cards"]), (["Eureca", "Omnialma", "Possuído"], True, "sempre"))
@@ -375,6 +411,60 @@ class NoWindows(unittest.TestCase):
             took = time.perf_counter() - t
             print(f"leitor {reader.lang}: {round(1000 * took)} ms, {lines}")
             self.assertEqual([c.card(k["id"])["name"] for k in c.read(lines, W, H)], list(names))
+
+    @unittest.skipUnless(overlay, "precisa de tkinter")
+    def test_da_janela_ate_o_app(self):
+        """O processo de verdade, olhando uma janela com o nome do jogo e três títulos no lugar das cartas."""
+        import subprocess
+        import tkinter as tk
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        got = []
+
+        class App(BaseHTTPRequestHandler):
+            def do_POST(self):
+                got.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b'{"found": 0, "hot": true}')
+
+            def log_message(self, *a):
+                pass
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), App)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.shutdown)
+        ctypes.WinDLL("shcore").SetProcessDpiAwareness(1)
+        root = tk.Tk()
+        root.title(eye.GAME)
+        root.overrideredirect(True)
+        w, h = root.winfo_screenwidth(), root.winfo_screenheight()
+        root.geometry(f"{w}x{h}+0+0")
+        root.attributes("-topmost", True)
+        cv = tk.Canvas(root, bg="#04090B", highlightthickness=0)
+        cv.pack(fill="both", expand=True)
+        names = ("Saque sua Espada", "Mão do Barão", "Pão com Geleia")
+        for k, n in zip((-1, 0, 1), names):
+            cv.create_text(w / 2 + k * cards.PITCH * h, .41 * h, text=n, fill="#EFE6D0", font=("Georgia", -round(25 * h / 1080), "bold"))
+        root.update()
+        root.focus_force()
+        p = subprocess.Popen([sys.executable, str(eye.Path(eye.__file__).parent.parent / "NomeBanido.pyw"), "--sound", "olho", f"http://127.0.0.1:{srv.server_port}"], stdin=subprocess.PIPE)
+        try:
+            end = time.time() + 20
+            while time.time() < end and not any(b.get("lines") or b.get("error") for b in got):
+                root.update()
+                time.sleep(.02)
+            seen = eye.window()
+        finally:
+            p.stdin.close()
+            root.destroy()
+        self.assertEqual(p.wait(10), 0)                              # fechou a entrada dele: ele sai sozinho
+        if not got and seen is None:
+            self.skipTest("nesta máquina nenhuma janela consegue ficar na frente")
+        self.assertIsNone(got[0].get("error"))
+        b = next(b for b in got if b["lines"])
+        print("ponta a ponta:", b)
+        self.assertEqual(b["box"], [0, 0, w, h])
+        c = shelf()
+        self.assertEqual([c.card(x["id"])["name"] for x in c.read(b["lines"], w, h)], list(names))
 
     def test_fotografa_a_tela(self):
         pixels, w, h = eye.shot(0, 0, 200, 50, 2.)

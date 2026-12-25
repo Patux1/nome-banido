@@ -1,6 +1,6 @@
 """O olho: lê na tela o título das três cartas do ARAM do Caos.
 
-O jogo não conta para programa nenhum quais cartas ofereceu, então o jeito é o de quem está jogando: olhar. Uma vez por segundo, só nesse modo e só com o jogo
+O jogo não conta para programa nenhum quais cartas ofereceu, então o jeito é o de quem está jogando: olhar. De tempos em tempos, só nesse modo e só com o jogo
 na frente, ele fotografa a faixa da tela onde ficam os títulos e passa para o leitor de texto que já vem no Windows, o mesmo da Ferramenta de Captura.
 Nada encosta no jogo nem na memória dele, nada sai do PC, e a foto é jogada fora na hora.
 
@@ -25,7 +25,7 @@ GAME = "League of Legends (TM) Client"
 LOW = 0x4000                                           # prioridade abaixo do normal
 WIDE, BAND = .56, (.33, .5)                            # a faixa dos títulos, em partes da altura do jogo: meia largura a partir do meio, e do alto até embaixo
 SHARP = 2000                                           # com o jogo mais baixo que isso, a foto é ampliada: o leitor erra menos com letra grande
-FAST, SLOW = .3, .7                                    # segundos entre uma olhada e outra: com carta na tela, e sem
+FAST, WARM, SLOW = .3, .5, 1.2                         # segundos entre uma olhada e outra: com carta na tela, quando ela pode aparecer (no começo e com você morto), e no resto
 
 P = ctypes.c_void_p
 OCR, BITMAPS, CRYPTO, ASYNC = "5bffa85a-3384-3540-9940-699120d428a8", "df0385db-672f-4a9d-806e-c2442f343e86", "320b7e22-3cb0-4cdf-8663-1d28910065eb", "00000036-0000-0000-c000-000000000046"
@@ -208,16 +208,16 @@ def watch(url, stop, make=Reader, where=window, snap=shot, say=tell):
         return
     lost = 0
     while not stop.is_set() and lost < 10:
-        found, box = 0, where()
+        found, hot, box = 0, False, where()
         if box:
             try:
-                found = say(url, {"lines": glance(reader, box, snap), "box": box}).get("found") or 0
-                lost = 0
+                back = say(url, {"lines": glance(reader, box, snap), "box": box})
+                found, hot, lost = back.get("found") or 0, back.get("hot"), 0
             except (OSError, ValueError) as e:                                     # o app fechou, ou a tela não deixou fotografar agora
                 lost += 1
                 if lost in (1, 10):
                     print(f"! cartas: {e}")
-        stop.wait(FAST if found else SLOW)
+        stop.wait(FAST if found else WARM if hot else SLOW)
 
 
 def main(url):
@@ -243,7 +243,7 @@ def main(url):
 class Eye:
     """Abre o olho quando uma partida de ARAM do Caos está de pé, e fecha quando ela acaba."""
     def __init__(self, svc):
-        self.svc, self.url, self.proc, self.last, self.born, self.why, self.champ, self.lock = svc, None, None, 0., [], None, None, threading.Lock()
+        self.svc, self.url, self.proc, self.last, self.born, self.why, self.champ, self.hot, self.lock = svc, None, None, 0., [], None, None, False, threading.Lock()
 
     def command(self):
         """O lançador do Windows só conhece os ajudantes que já existiam quando ele foi montado, então o olho entra pela porta do som."""
@@ -253,7 +253,7 @@ class Eye:
         """Cada leitura ao vivo. É o jogo que diz o modo."""
         if (g.get("gameData") or {}).get("gameMode") != "KIWI" or self.svc.cfg["hud_cards"] == "nao":
             return
-        self.last, self.champ = time.time(), self.svc.hud.key(x["me"])
+        self.last, self.champ, self.hot = time.time(), self.svc.hud.key(x["me"]), bool(x["me"].get("isDead")) or x["s"]["t"] < 150
         self.svc.cards.refresh()
         with self.lock:
             if not WIN or not self.url or self.why or self.proc and self.proc.poll() is None:
@@ -282,4 +282,4 @@ class Eye:
             self.why = str(b["error"])[:200]
             return {"found": 0}
         lines = [[str(t)[:120], float(x0), float(x1), float(y)] for t, x0, x1, y in (b.get("lines") or [])[:60]]
-        return {"found": self.svc.cards.look(lines, [int(x) for x in b["box"]][:4], self.champ) if self.champ else 0}
+        return {"found": self.svc.cards.look(lines, [int(x) for x in b["box"]][:4], self.champ) if self.champ else 0, "hot": self.hot}
