@@ -7,6 +7,7 @@ import sys
 import threading
 from pathlib import Path
 
+from . import radar
 from .opgg import ELOS
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -72,6 +73,11 @@ DEFAULTS = {
     "hud_dmg": "tab",                    # de que tipo é o dano deles
     "hud_foes": "tab",                   # recarga de tabela dos feitiços e ultimates deles
     "hud_focus": "tab",                  # o que você está treinando e a meta
+    "hud_brief": "auto",                 # o resumo da rota: aparece no carregamento e até os 3 minutos
+    "hud_tilt": "auto",                  # o aviso de tilt: aparece quando você morre, se estiver morrendo demais
+    "rest": "sempre",                    # o aviso de pausa no fim da partida: sempre, ruim (só se perdeu ou ficou 1/todos) ou nao
+    "map_blink": 30,                     # de quantos em quantos segundos o minimapa pisca. Zero ou menos é desligado: o negativo guarda o intervalo de antes
+    "map_place": None,                   # [x, y, lado] do minimapa, se você acertou na mão
     "pool": {},                          # seu conjunto por rota: {"JUNGLE": [102, 141]}
     "weights": {"estilo": 20, "forca": 40, "mao": 40},   # peso de cada coisa na nota do draft
     "min_pick": 0.5,                     # não sugere campeão com menos escolha que isso, em %
@@ -93,11 +99,11 @@ DEFAULTS = {
     "update": "avisar",                  # saiu versão nova: avisar e esperar o seu clique, atualizar sozinho fora de partida, ou nao procurar
     "ver": 3,                            # formato deste arquivo
 }
-IN_GAME = ("farm", "gold", "lane", "plan", "kit", "objs", "rows", "dmg", "foes", "focus")      # os painéis da partida, que dá para tirar e pôr segurando Tab
+IN_GAME = ("brief", "tilt", "farm", "gold", "lane", "plan", "kit", "objs", "rows", "dmg", "foes", "focus")      # os painéis da partida, que dá para tirar e pôr segurando Tab
 PANELS = (*IN_GAME, "picks", "builds")
 WHOLE = {"my_matches": (5, 100), "meta_hours": (1, 168), "coach_level": (1, 4), "hud_glass": (0, 90), "hud_size": (70, 150), "film_space": (1, 500)}        # números inteiros e o limite de cada um
 PANELS_WHEN = tuple("hud_" + k for k in IN_GAME)
-BY_ITSELF = ("hud_farm", "hud_gold")                                          # os que sabem se esconder sozinhos
+BY_ITSELF = ("hud_brief", "hud_tilt", "hud_farm", "hud_gold")                                          # os que sabem se esconder sozinhos
 SECRETS = ("claude_key", "gemini_key")
 AUTO = ("medida", "ia", "popular", "vence", "elo", "mestre")
 QUEUES = (420, 440, 400)
@@ -182,6 +188,9 @@ class Config:
                 elif key == "update":
                     if val not in ("avisar", "sozinho", "nao"):
                         raise ValueError("Opção desconhecida para a atualização.")
+                elif key == "rest":
+                    if val not in ("sempre", "ruim", "nao"):
+                        raise ValueError("Opção desconhecida para o aviso de pausa.")
                 elif key == "film_sound":
                     if val not in ("jogo", "tudo", "nao"):
                         raise ValueError("Opção de som desconhecida.")
@@ -195,7 +204,7 @@ class Config:
                 elif key == "ai_auto":
                     val = None if val is None else bool(val)
                 elif key in PANELS_WHEN:
-                    if val not in ("sempre", "tab", "nao") and not (val == "auto" and key in BY_ITSELF):
+                    if val not in (("nao",) if key == "hud_tilt" else ("sempre", "tab", "nao")) and not (val == "auto" and key in BY_ITSELF):
                         raise ValueError("Opção desconhecida para o painel.")
                 elif key == "hud_was":
                     val = {k: x for k, x in dict(val).items() if k in IN_GAME and x in ("sempre", "auto", "tab")}
@@ -211,8 +220,14 @@ class Config:
                     val = {k: dict(val)[k] for k in ("key", "since", "base", "goal") if k in dict(val)}
                 elif key == "farm_goal":
                     val = max(0., min(12., float(str(val or 0).replace(",", "."))))
+                elif key == "map_blink":
+                    val = int(float(str(val or 0)))
+                    if abs(val) not in radar.EVERY:
+                        raise ValueError("O minimapa não pisca nesse intervalo.")
+                elif key == "map_place":
+                    val = radar.sane(val) if val else None
                 elif key == "hud_pos":
-                    val = {k: [int(xy[0]), int(xy[1])] for k, xy in dict(val).items() if k in (*PANELS, "menu")}
+                    val = {k: [int(xy[0]), int(xy[1])] for k, xy in dict(val).items() if k in (*PANELS, "menu", "rest")}
                 elif key == "lol_dir":
                     val = str(val).strip().strip('"')
                     if val and not Path(val).is_dir():

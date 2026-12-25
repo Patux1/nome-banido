@@ -377,7 +377,7 @@ class TamanhoDosPaineis(unittest.TestCase):
 
     @unittest.skipUnless(overlay, "precisa de tkinter")
     def test_menu_cabe_todo_mundo(self):
-        self.assertEqual(set(overlay.NAMES), set(config.IN_GAME))
+        self.assertEqual(set(overlay.NAMES) - {"map"}, set(config.IN_GAME))         # o pisca do minimapa tem o próprio relógio
         self.assertGreaterEqual(overlay.Menu.LIST, 30 * -(-len(overlay.NAMES) // 2))
         self.assertGreater(overlay.Menu.TALL, overlay.Menu.HEAD + overlay.Menu.LIST)
         for k in config.IN_GAME:

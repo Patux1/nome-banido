@@ -33,6 +33,8 @@ SYSTEM = (
     "Se um aliado já corta cura, eu não preciso. Se o meu campeão tem mais de um jeito de itemizar, escolha o que completa o time.\n"
     "5. A conta do app já vem pronta, com os motivos dela. Discorde quando tiver um motivo concreto, e diga qual.\n"
     "6. Antes de responder, confira: cada item responde a alguém ou é essencial para o campeão? Tem item que não serve contra ninguém desta partida? Troque.\n"
+    "7. Em plano.rota, comece pela postura (jogar avançado, recuado ou de igual para igual) e diga em que níveis trocar e em que níveis segurar, contando o suporte dos dois lados quando houver. "
+    "Parta da LEITURA DO APP PARA A ROTA e não a repita: acrescente o que ela não diz, ou discorde com um motivo concreto.\n"
     "Use só ids da lista e nunca dois itens do mesmo grupo. Não diga nada sobre tempo de recarga de feitiço ou ultimate de inimigo. Responda só com um JSON, sem texto em volta:\n"
     '{"pagina": número da página, "runa_motivo": "até 18 palavras", "caminho": [3 ids na ordem de compra], "depois": [3 ids], "bota": id, "feiticos": [2 ids], '
     '"motivos": {"id do item": "até 16 palavras, citando quem do time deles pede isso"}, "reservas": [{"id": id, "quando": "até 12 palavras: em que situação trocar por ele"}], '
@@ -253,7 +255,9 @@ class Ai:
     def view(self):
         """Para a tela: se ela existe, se entra sozinha e o que está fazendo."""
         j, t = self.job, self.tip
-        return {"who": self.who, "auto": self.auto, "busy": bool(j and j["busy"]), "champ": j and j["champ"], "error": j and j["error"], "at": round(j["at"], 1) if j else None,
+        o = self.made.get((j["champ"], j["role"])) if j else None
+        lane = {"champ": j["champ"], "foe": o["enemy"], "text": o["plan"]["rota"]} if o and (o.get("plan") or {}).get("rota") else None       # o que ela disse da rota, para o resumo
+        return {"lane": lane, "who": self.who, "auto": self.auto, "busy": bool(j and j["busy"]), "champ": j and j["champ"], "error": j and j["error"], "at": round(j["at"], 1) if j else None,
                 "pick": t and {k: v for k, v in t.items() if k != "key"}}
 
     def last(self, champ, role, enemy=None, theirs=None):
@@ -401,6 +405,9 @@ class Ai:
                         what = {"item": f"{x['slot']}º item", "bota": "bota", "inicio": "início"}[x["what"]] + " " + " + ".join(st.item_name(i) for i in x["ids"])
                     return f"- {what}: {x['here']:.0%} contra ele, {x['usual']:.0%} contra os outros rivais"
                 L += [f"O QUE MUDA CONTRA {name(enemy).upper()} (parcela de quem faz cada coisa, em {d['duel'].n} jogos):", *map(told, shift)]
+            lane = svc.matchup.view(role, {**(ours or {}), role: champ}, {**{f.role: f.champ for f in w.teams[3] if f.role and f.champ}, role: enemy})
+            if lane:
+                L.append(f"LEITURA DO APP PARA A ROTA: {lane['title']}. {lane['say']} {lane['do']} {lane['late']}".rstrip())
         curve = [f"{x['game_length'] or 'até 25'}{'+' if x['game_length'] else ''} min {x['rate']:.1%}" for x in d["guide"].get("game_lengths") or []]
         if curve:
             L.append("Minha vitória por duração de partida: " + ", ".join(curve) + ".")

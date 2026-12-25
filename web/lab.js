@@ -45,11 +45,11 @@ function curveBox(c) {
       <polyline points="${line("theirs")}" fill="none" stroke="var(--down)" stroke-width="2"/><polyline points="${line("ours")}" fill="none" stroke="var(--up)" stroke-width="2"/>${dots("theirs", "down")}${dots("ours", "up")}</svg>
     <p class="help"><span class="swatch up">Vocês</span><span class="swatch down">Eles</span> Vitória média dos campeões conforme os minutos de partida, no OP.GG.</p></section>`;
 }
-function planBox(p) {
+function planBox(p, brief) {
   if (!p?.lane) return "";
   const l = p.lane, foe = esc(cname(p.foe)), who = id => id === 0 ? "ninguém" : id === p.champ ? "sua" : `de ${esc(cname(id))}`;
   return `<section class="panel"><h2>Sua rota contra ${foe}</h2><dl class="facts2 num"><div><dt>Vitórias no confronto</dt><dd class="${l.p > .505 ? "up" : l.p < .495 ? "down" : ""}">${pct(l.p)}</dd></div>
-      ${l.edge != null ? `<div><dt>Vantagem na rota</dt><dd>${who(l.edge)}</dd></div>` : ""}${l.solo != null ? `<div><dt>Vantagem no mano a mano</dt><dd>${who(l.solo)}</dd></div>` : ""}${l.stance ? `<div><dt>Estilo que mais funciona</dt><dd>${esc(l.stance)}</dd></div>` : ""}</dl>
+      ${l.edge != null ? `<div><dt>Vantagem na rota</dt><dd>${who(l.edge)}</dd></div>` : ""}${l.solo != null ? `<div><dt>Vantagem no mano a mano</dt><dd>${who(l.solo)}</dd></div>` : ""}${l.stance && !brief ? `<div><dt>Estilo que mais funciona</dt><dd>${esc(l.stance)}</dd></div>` : ""}</dl>
     ${l.tip ? `<p lang="en" style="margin-top:12px">${esc(l.tip)}</p><p class="help">Dica do OP.GG para quem joga contra ${foe}, disponível só em inglês.</p>` : ""}</section>`;
 }
 const fedText = l => `Se ${l.map(cname).join(" ou ")} ${l.length > 1 ? "ficarem fortes" : "ficar forte"}`;

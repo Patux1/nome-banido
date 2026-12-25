@@ -9,6 +9,7 @@ import time
 
 from .extract import ROLES
 from .kits import FREE_R
+from .rest import feeding
 
 DEFAULT_GOAL = {"TOP": 6.5, "JUNGLE": 5.5, "MIDDLE": 7., "BOTTOM": 7.}
 # Temporada 2026, em segundos: primeira aparição, quanto demora para voltar e quando some (0 = não volta, não some)
@@ -25,6 +26,13 @@ def plain_spots(players, me, key, hint=None):
     return out
 
 
+# o que dizer para quem está 1/todos, um de cada vez
+CALM = (("Respire.", "Já foi. A próxima vida começa do zero: sem revanche e sem pressa."),
+        ("Solte o mouse um segundo.", "Beba água, relaxe os ombros e silencie o chat se ele estiver pesando."),
+        ("Cabeça no lugar.", "Ninguém vira partida tiltado. Escolha uma coisa só para fazer bem agora."),
+        ("Ainda dá para ajudar.", "Nem toda partida é para você carregar. Faça o simples e fique junto do time."))
+
+
 class Hud:
     def __init__(self, st, cfg, curve, spots=plain_spots):
         self.st, self.cfg, self.curve = st, cfg, curve     # curve(rota) -> (de quem é, farm médio por minuto)
@@ -39,6 +47,7 @@ class Hud:
         self.data, self.at, self.step, self.role = None, 0, None, None
         self.seen, self.bag = {}, []                       # o que cada inimigo tem agora e o que está na sua mochila, para refazer a build no meio da partida
         self._curve, self.holders = {}, {}
+        self.sore = None                                   # (mortes, qual conselho) do último aviso de tilt desta partida
 
     # --- ouro -------------------------------------------------------------------
     def price(self, it):
@@ -231,6 +240,19 @@ class Hud:
         return {"me": self.key(me), "foe": self.key(foe), "rows": [["Farm", n(me, "creepScore"), n(foe, "creepScore")], ["Ouro em itens", worth[id(me)], worth[id(foe)]],
                                                                   ["Nível", me.get("level") or 1, foe.get("level") or 1], ["Abates", n(me, "kills"), n(foe, "kills")]]}
 
+    def mood(self, me, rift):
+        """O aviso de tilt: morreu demais e quase não participou de abate, o famoso 1/todos. Só enquanto você está morto, que é quando dá para ler sem atrapalhar.
+        Volta a cada 3 mortes, se continuar assim. São só o seu placar e um conselho para a cabeça: nada sobre o que fazer no mapa."""
+        k, d, a = ((me.get("scores") or {}).get(x) or 0 for x in ("kills", "deaths", "assists"))
+        if not me.get("isDead"):
+            return None
+        if feeding(k, d, a, rift) and (self.sore is None or d >= self.sore[0] + 3):
+            self.sore = d, (self.sore[1] + 1) % len(CALM) if self.sore else 0
+        if not self.sore or d != self.sore[0]:
+            return None
+        title, text = CALM[self.sore[1]]
+        return {"kda": f"{k}/{d}/{a}", "title": title, "text": text}
+
     def feed(self, g, x):
         """g: pacote do jogo. x: leitura já resumida pelo gravador."""
         me, t, ap = x["me"], x["s"]["t"], g.get("activePlayer") or {}
@@ -255,9 +277,9 @@ class Hud:
         self.seen = look(theirs)
         self.bag = [i.get("itemID") for i in me.get("items") or []]
         self.data = {
-            "t": t, "rift": rift, "farm": self.farm(role, t, x["s"]["cs"]) if rift else None,
+            "t": t, "rift": rift, "mode": mode, "level": ap.get("level") or me.get("level") or 1, "farm": self.farm(role, t, x["s"]["cs"]) if rift else None,
             "gold": {"team": total(ours) - total(theirs), "ours": total(ours), "theirs": total(theirs), "lane": worth[id(me)] - worth[id(rival)] if rival else None, "foe": self.key(rival) if rival else None},
-            "duel": self.duel(me, rival, worth) if rival else None,
+            "duel": self.duel(me, rival, worth) if rival else None, "tilt": self.mood(me, rift),
             "rows": rows, "skill": self.skill(ap, self.key(me)), "item": self.next_item(me.get("items") or [], x["s"].get("g", 0)), "kit": self.kit(me.get("items") or []),
             "damage": self.damage(ours, theirs, spot, look, ap.get("championStats") or {}) if theirs else None,
             "foes": [{"champ": self.key(p), "spells": self.spells(p)} for p in sorted(theirs, key=lambda p: ROLES.index(spot[id(p)]) if id(p) in spot else 9) if self.key(p)],

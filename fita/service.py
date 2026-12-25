@@ -17,10 +17,13 @@ from .film import Film
 from .foes import Foes
 from .game import Game
 from .hud import Hud
+from .matchup import Matchup
 from .opgg import ELOS, Opgg
 from .picks import Picks
 from .pros import Pros
+from .radar import Radar
 from .reader import DYING, SEAT
+from .rest import Rest
 from .review import analyze
 from .scout import Scout
 from .seats import Seats
@@ -54,9 +57,10 @@ class Service:
         self.hud = Hud(self.st, cfg, self.farm_curve, self.seats.spots)
         self.aram = Aram(self.engine)
         self.builds, self.foes, self.tailor, self.pros, self.ai = Builds(self), Foes(self), Tailor(self), Pros(self), Ai(self)
-        self.picks, self.teams = Picks(self), Teams(self)
+        self.picks, self.teams, self.matchup = Picks(self), Teams(self), Matchup(self)
         self.hud.mix = self.teams.mix
         self.game, self.scout, self.clips, self.film = Game(self), Scout(self), Clips(self), Film(self)
+        self.radar, self.rest = Radar(self), Rest(self)
         self.jobs = {"sync": Job(), "meta": Job(), "elo": Job(), "reread": Job(), "climb": Job()}
         self.lock, self.reading = threading.Lock(), threading.Lock()
         self.client_open = False
@@ -235,6 +239,7 @@ class Service:
         if self.draft.now and self.draft.now.get("role"):
             self.hud.hint = self.draft.now["role"]
         self.hud.feed(g, x)
+        self.rest.feed(g, x)
         self.game.feed(g, x)
         self.scout.feed(g, x)
         self.film.feed(g, x)

@@ -632,6 +632,8 @@ class FakeClient(Client):
             return [c for c in CHAMPS if c not in (157, 517)]                # esta conta não tem Yasuo nem Sylas
         if "champ-select" in path:
             return self.session()
+        if path.endswith("game-settings"):
+            return {"HUD": {"MinimapScale": 1.0, "FlipMiniMap": False}}
         if path.endswith("/perks/v1/pages") or path.endswith("/lol-perks/v1/pages"):
             return list(self.pages)
         if "perks/v1/inventory" in path:

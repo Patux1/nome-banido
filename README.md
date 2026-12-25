@@ -12,6 +12,8 @@ Coach pessoal de League of Legends que roda no seu PC. Ele:
 - lista builds com taxa de vitória (estatísticas, pro players com o elo deles, monos) e importa a que você escolher: runas, itens e, se quiser, feitiços;
 - deixa **escolher e confirmar o campeão** sem ir para o cliente;
 - deixa **trocar qualquer campeão de rota** quando a detecção automática erra;
+- resume a sua rota assim que você confirma o campeão: **como jogar, em que níveis você é mais forte** e o que respeitar, contando o suporte dos dois lados;
+- **pisca o minimapa** de tempos em tempos, avisa quando você está **1/todos** e pede uma **pausa** no fim da partida;
 - durante a partida, mostra painéis de farm, ouro, rota, próximo passo, objetivos e mais, que você move, tira e põe de volta segurando Tab, com o fundo transparente na medida que você quiser;
 - **abre junto com o LoL**, se você deixar;
 - tem um **coach que lê o mapa**: quem estava longe do Dragão, quem saiu da rota à toa e perdeu a torre, quem nunca ajudou, qual luta ganha não virou nada. Nas cinco posições, com cada erro pesado pelo **ouro que custou**, e você regula o quanto ele é minucioso;
@@ -180,6 +182,14 @@ Uma página de runas e um conjunto de itens com nome começando em **Nome Banido
 
 Ele nunca escolhe, bane nem aceita partida por conta própria. Em Arena, URF e modos especiais, ele fica de fora.
 
+### Resumo da rota
+
+Com o campeão confirmado e o rival na mesa, o primeiro quadro diz a postura (**Jogue avançado**, **Jogue recuado** ou **Rota parelha**), em que níveis você é mais forte e em que níveis é ele, o que fazer e o que respeitar em cada um. Embaixo, a conta é da dupla: quem entra e mata junto ganha o nível 2 e o 6, quem protege cresce com quem cresce, e cada tipo de suporte leva vantagem sobre outro. Na selva, em vez da onda, entra a rota mais fácil de visitar.
+
+A faixa de 1 a 11 mostra quem é mais forte em cada nível: azul é você, coral é ele, e a cor cheia é vantagem grande. O mesmo resumo aparece por cima do jogo na tela de carregamento e fica, mais curto, até os 3 minutos.
+
+**De onde sai.** Ninguém publica a força de cada campeão nível por nível. Ela parte de uma folha feita à mão, em `fita/matchup.py`, e é corrigida pelo que o OP.GG diz do confronto: quem ganha a rota, quem mata sozinho, a taxa de vitória, o estilo que mais funciona e quem cresce mais em partida longa. A folha foi acertada olhando 203 confrontos e, sozinha, concorda com o OP.GG sobre quem ganha a rota em 85% deles. É uma estimativa, e está escrito na tela.
+
 ## Tier list
 
 Em **Campeões**, a aba **Tier list** traz as cinco rotas lado a lado, do S+ ao D, com taxa de vitória, escolha, banimento e quanto cada campeão subiu ou desceu no patch. A nota é a do OP.GG, de Esmeralda para cima, e se atualiza com o meta. Os seus campeões aparecem marcados. Quem só vai para a rota de vez em quando fica de fora e aparece na aba **Tabela**.
@@ -188,6 +198,8 @@ Em **Campeões**, a aba **Tier list** traz as cinco rotas lado a lado, do S+ ao 
 
 | Painel | O que mostra | Como vem |
 |---|---|---|
+| Resumo da rota | como jogar e quem é mais forte em cada nível, com o seu nível marcado. Inteiro no carregamento, curto na partida | no carregamento e até os 3 minutos |
+| Aviso de tilt | o seu placar e um conselho para a cabeça, quando você morreu demais e quase não participou de abate | enquanto você está morto |
 | Farm | quanto você está acima ou abaixo da meta, com a barra e o risco da meta. O til (~) é estimativa, porque o jogo só informa de 10 em 10 | só quando sai do normal |
 | Ouro | a diferença em itens entre os times e contra o seu rival, com a barra | só quando sai do normal |
 | Próximo passo | o próximo ponto de habilidade e quanto falta de ouro para o próximo item da build | sempre |
@@ -207,11 +219,15 @@ Em **Campeões**, a aba **Tier list** traz as cinco rotas lado a lado, do S+ ao 
 
 "Sair do normal" é estar 5 de farm acima ou abaixo da meta, ter mil de ouro de diferença entre os times ou 500 contra o seu rival. A meta é o seu ritmo ou o dos seus rivais de rota naquele minuto, o que for maior, ou a que você definir em Ajustes.
 
+**Minimapa pisca.** Uma moldura dourada acende em volta do minimapa por um segundo e meio, a cada 30 segundos, ou no intervalo que você escolher em Ajustes. É só um relógio: ela não sabe nada do que está no mapa. O lugar sai da escala e do lado que você usa nas opções do próprio jogo. Se não cair certinho em cima, segure Tab, arraste e puxe pelo canto dourado. Fora do Summoner's Rift, não pisca.
+
+**Aviso de tilt.** Aparece quando você morre com 5 mortes ou mais, pelo menos 4 a mais que abates, e menos participações do que mortes. Some quando você volta, e só repete se vierem mais 3 mortes sem melhorar. No ARAM, começa em 9.
+
 O LoL precisa estar em **Sem borda** ou **Janela**. Os painéis são janelas comuns do Windows, sem injetar nada no jogo, e tudo sai do placar, da sua própria barra e dos avisos que o jogo dá para todo mundo.
 
 **Por que não existe um cronômetro dos feitiços inimigos.** As regras da Riot proíbem ferramentas que acompanhem a recarga de feitiço ou ultimate do inimigo, inclusive quando é o jogador que clica. O que o app mostra é a tabela, igual para todo mundo antes da partida começar. O próprio jogo resolve o resto: segure Tab, clique no feitiço do inimigo logo depois que ele usar, e o chat avisa o time.
 
-As mesmas regras proíbem mandar o jogador fazer algo, e nada disso existe aqui. A Riot não publica uma lista do que é aprovado: se quiser ser mais conservador, deixe os painéis em "Só com Tab apertado".
+As mesmas regras proíbem um app que lê a partida e manda o jogador fazer algo. Aqui nada reage ao que o inimigo faz: o resumo da rota fica pronto antes de o jogo começar e não muda, o pisca do minimapa é um relógio, e o aviso de tilt só olha o seu placar. A Riot não publica uma lista do que é aprovado: se quiser ser mais conservador, deixe os painéis em "Só com Tab apertado".
 
 ## Raio-X dos jogadores
 
@@ -259,6 +275,10 @@ O nível também vale para o tamanho e a profundidade do que a IA escreve.
 ### Depois de uma sequência ruim
 
 Três derrotas seguidas na mesma sessão, com menos de duas horas entre uma e outra, acendem um aviso no Início e na análise. Ele diz há quanto tempo você está nisso e o que aconteceu das outras vezes em que você jogou mais uma. Só avisa: não bloqueia nada, e some quando você clica em **Entendi** ou depois de três horas parado.
+
+### Pausa entre partidas
+
+Quando a partida acaba, um cronômetro aparece no alto do app e por cima do cliente do LoL, perto do botão de jogar de novo: 5 minutos em uma partida normal, 15 se você perdeu ou saiu 1/todos. Se entrar na fila antes, ele lembra quanto falta. Só avisa: não trava a fila, não recusa partida e some no ×. Em Ajustes dá para deixar só depois de partida ruim, ou desligar. Partida refeita não conta.
 
 ### Caderno de confrontos
 
@@ -433,6 +453,9 @@ fita/lab.py         chance da partida, bans, plano, conjunto, tier list e itens 
 fita/kits.py        o que cada campeão traz: cura, escudo, entrada, combo, controle, tipo de dano
 fita/macro.py       coach: medidas por fase, prioridade de treino e metas
 fita/sevens.py      coach fase a fase: a partida de sete em sete minutos, comparada com o seu elo
+fita/matchup.py     resumo da rota: postura, força por nível e o que respeitar
+fita/radar.py       onde fica o minimapa na tela, para o pisca
+fita/rest.py        pausa entre partidas e a conta de quem está 1/todos
 fita/teams.py       os dois times lado a lado: tipo de dano e sinergias
 fita/draft.py       seleção de campeões, feitiços e envio da build
 fita/aram.py        builds de ARAM
@@ -448,7 +471,7 @@ fita/service.py     sincronização e agendamento
 fita/config.py      ajustes e onde ficam os dados
 fita/db.py          banco local (SQLite)
 fita/demo.py        gerador de dados inventados
-web/                interface (logo em logo.svg, escolha do campeão em lock.js, busca de builds em seek.js, minimapa e clipes em stage.js, gráfico do elo em elo.js, coach fase a fase em phases.js, comparação dos times em teams.js, opinião da IA e o que muda contra o rival em advice.js, caderno e avisos em diary.js)
+web/                interface (logo em logo.svg, escolha do campeão em lock.js, busca de builds em seek.js, minimapa e clipes em stage.js, gráfico do elo em elo.js, coach fase a fase em phases.js, comparação dos times em teams.js, opinião da IA e o que muda contra o rival em advice.js, resumo da rota em brief.js, caderno e avisos em diary.js)
 ```
 
 ## O que vai junto

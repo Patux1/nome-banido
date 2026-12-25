@@ -2,6 +2,14 @@
 
 O que está aqui aparece no aviso de versão nova, dentro do app. Uma linha por item, na linguagem de quem joga.
 
+## 1.1.10
+
+- Resumo da rota assim que você confirma o campeão: jogar avançado ou recuado, em que níveis você e o seu suporte são mais fortes, e o que respeitar neles. Aparece também na tela de carregamento.
+- O minimapa pisca a cada 30 segundos, para você não esquecer de olhar. O intervalo está em Ajustes, e segurando Tab dá para ajeitar o lugar.
+- Aviso de tilt: ficou 1/todos, ele aparece enquanto você está morto e some quando você volta.
+- Pausa no fim da partida: um cronômetro por cima do cliente do LoL, para você não emendar outra na hora. São 5 minutos, ou 15 se foi ruim.
+- Corrigido: em algumas partidas, o plano e a chance de vitória não apareciam no Ao vivo depois que o jogo abria.
+
 ## 1.1.9
 
 - A rota em primeiro lugar nas builds: com o rival na mesa, a lista abre com a mais jogada e a que mais vence contra ele.

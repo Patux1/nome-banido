@@ -267,16 +267,29 @@ class Lab:
         out["curve"] = self.curve(ours, theirs)
         return out
 
+    def lengths(self, role, champ, against=None):
+        """Vitória do campeão por duração de partida: {minuto em que a faixa começa: taxa}. Faixa com jogos de menos vem sem taxa do OP.GG e fica de fora."""
+        lane = self.lane(role)
+        rival = lane.get(against) or self.eng.popular_foe(role, champ)
+        g = self.gg.matchup(role, lane[champ]["name"], rival["name"]) if champ in lane and rival else None
+        return {x["game_length"]: x["rate"] for x in (g or {}).get("game_lengths") or [] if x.get("rate") is not None}
+
+    def spans(self, role, champ):
+        """As taxas em ordem de duração, só quando vieram as cinco faixas. None se faltar alguma."""
+        lane = self.lane(role)
+        if champ not in lane:
+            return None
+        have = self.gg.guides.get((role, lane[champ]["name"]), [])
+        got = self.lengths(role, champ, next((c for c, x in lane.items() if x["name"] in have), None))      # vale o guia que já veio: a taxa por duração é a mesma em todos
+        return [got[k] for k in sorted(got)] if len(got) == len(SPANS) else None
+
     def curve(self, ours, theirs):
         """Vitória média de cada time por duração de partida."""
         acc = {True: {}, False: {}}
         for side, team, other in ((True, ours, theirs), (False, theirs, ours)):
             for r, c in team.items():
-                lane = self.lane(r)
-                rival = lane.get(other.get(r)) or self.eng.popular_foe(r, c)
-                g = self.gg.matchup(r, lane[c]["name"], rival["name"]) if c in lane and rival else None
-                for x in (g or {}).get("game_lengths") or []:
-                    acc[side].setdefault(x["game_length"], []).append(x["rate"])
+                for m, rate in self.lengths(r, c, other.get(r)).items():
+                    acc[side].setdefault(m, []).append(rate)
         rows = [{"from": m, "label": t, "ours": round(sum(acc[True][m]) / len(acc[True][m]), 4), "theirs": round(sum(acc[False][m]) / len(acc[False][m]), 4)}
                 for m, t in SPANS if len(acc[True].get(m, ())) >= 2 and len(acc[False].get(m, ())) >= 2]
         if len(rows) < 3:

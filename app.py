@@ -31,7 +31,7 @@ from fita.stats import DIM_NAMES, DIMS
 WEB = Path(__file__).resolve().parent / "web"
 
 
-FREE_IN_DEMO = {"prefs", "elo", "coach_level", "hud_picks", "hud_builds", "hud_glass", "hud_size", "film", "film_quality", "film_sound", "film_space", "film_told", "farm_goal", "auto_build", "auto_pick", "send_spells", "scout", "open_review", "pool", "weights", "min_pick", "focus", *config.PANELS_WHEN}
+FREE_IN_DEMO = {"prefs", "elo", "coach_level", "hud_picks", "hud_builds", "hud_glass", "hud_size", "film", "film_quality", "film_sound", "film_space", "film_told", "farm_goal", "auto_build", "auto_pick", "send_spells", "scout", "open_review", "pool", "weights", "min_pick", "focus", "map_blink", "rest", *config.PANELS_WHEN}
 
 
 class Overlay:
@@ -156,7 +156,7 @@ class App:
             return {"update": self.update.view(), "config": self.cfg.public(), "demo": self.cfg.demo, "jobs": {k: j.view() for k, j in svc.jobs.items()},
                     "live": self.watched(), "client_open": svc.client_open, "meta_at": self.db.get("meta_at"), "riot_id": self.db.get("riot_id"), "icon": self.db.get("icon"),
                     "rank": self.db.get("rank") or [], "mine": self.db.one("SELECT COUNT(*) n FROM mine")["n"],
-                    "role": eng.main_role(), "version": svc.st.version, "app": __version__, "windowed": bool(self.window), "away": self.db.away(), "together": together.state(), "film": svc.film.view(), "phase": svc.draft.phase, "overlay": self.overlay.view(), "elo_on": svc.gg.on, "elo_now": svc.elo(), "tilt": svc.diary.tilt(), "done": svc.done}
+                    "role": eng.main_role(), "version": svc.st.version, "app": __version__, "windowed": bool(self.window), "away": self.db.away(), "together": together.state(), "film": svc.film.view(), "phase": svc.draft.phase, "overlay": self.overlay.view(), "elo_on": svc.gg.on, "elo_now": svc.elo(), "tilt": svc.diary.tilt(), "rest": svc.rest.view(), "done": svc.done}
         if path == "/api/now":
             hud = svc.hud.view()
             game = svc.game.info if hud else None
@@ -335,6 +335,9 @@ class App:
             table = (role, foe, ours, theirs, {*ours, *theirs, foe})
             mine, others = (svc.picks.best(*table, anyone=x, limit=8)["list"] for x in (False, True))
             return svc.ai.advise(role, foe, ours, [*([foe] if foe else []), *(c for c in theirs if c != foe)], (), mine, others)
+        if path == "/api/rest":                      # você dispensou o aviso de pausa
+            svc.rest.close()
+            return {"ok": True}
         if path == "/api/duels":                     # a sua anotação sobre um campeão
             return svc.diary.write(int(b.get("champ") or 0), b.get("text"))
         if path == "/api/front":                     # a análise acabou de abrir: a janela aparece, sem tirar o teclado de ninguém
@@ -408,9 +411,13 @@ class App:
             if "tab" in b and self.cfg.demo:         # nos testes não tem tecla de verdade para segurar
                 self.overlay.tab = bool(b["tab"])
             if b.get("reset"):
-                c.update({"hud_pos": {}})
+                c.update({"hud_pos": {}, "map_place": None})
             elif b.get("pos"):
                 c.update({"hud_pos": {**c["hud_pos"], **b["pos"]}})
+            if "map" in b:                               # o minimapa que você ajeitou na mão, ou None para voltar à conta
+                c.update({"map_place": b["map"]})
+            if "map" in (b.get("show") or {}):
+                c.update({"map_blink": (abs(c["map_blink"]) or config.DEFAULTS["map_blink"]) * (1 if b["show"]["map"] else -1)})
             for k, on in (b.get("show") or {}).items():       # o x do painel e a barra de arrumar
                 if k in config.IN_GAME and on != (c["hud_" + k] != "nao"):
                     c.update({"hud_" + k: c["hud_was"].get(k, config.DEFAULTS["hud_" + k])} if on else {"hud_was": {**c["hud_was"], k: c["hud_" + k]}, "hud_" + k: "nao"})

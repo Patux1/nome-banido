@@ -262,7 +262,7 @@ class Draft:
             # os picks da mesa anterior ficam na tela até os novos chegarem, menos quem saiu da mesa
             stay = lambda k: [p for p in old.get(k) or [] if p["champ"] not in d["taken"]] if old.get("role") == role and not d["locked"] and not d["aram"] else []
             now = dict(d, role=role, guessed_role=not (d["role"] or seats.fix["me"]), foe=None, menu=old.get("menu") if d["locked"] and old.get("locked") == d["locked"] else None, picks=stay("picks"), any=stay("any"),
-                       from_pool=old.get("from_pool", True), busy=not d["locked"] and not d["aram"], error=None, chance=None, plan=None, teams=None, spare=[], seats=None,
+                       from_pool=old.get("from_pool", True), busy=not d["locked"] and not d["aram"], error=None, chance=None, plan=None, brief=None, teams=None, spare=[], seats=None,
                        ban_ideas=[b for b in old.get("ban_ideas", []) if d["to_ban"] and b["champ"] not in d["taken"]])
             lanes = {}
             try:
@@ -366,6 +366,7 @@ class Draft:
         lab.warm(dict(mates, **({role: d["locked"]} if d["locked"] else {})), lanes)
         if d["locked"]:
             ours = dict(mates, **{role: d["locked"]})
+            yield {"brief": self.svc.matchup.keep(role, ours, lanes)}
             yield {"chance": lab.estimate(ours, lanes, role)}
             yield {"teams": self.svc.teams.view(ours, lanes)}
             yield {"plan": lab.plan(role, ours, lanes)}
@@ -463,6 +464,7 @@ class Draft:
                 self.sent, self.choice, self.inside, self._key, self._tried, self.free = None, None, {}, None, None, None
                 self.svc.seats.clear()
                 self.svc.ai.new_game()
+                self.svc.matchup.last = None
                 self.kind = self.svc.client.kind()
             if self.kind == "outro":                     # Arena, URF e especiais: a build do Rift só atrapalharia
                 self.now = {"other": True}
@@ -473,7 +475,7 @@ class Draft:
                     self.update(s)
             return .8
         if self.phase not in ("ChampSelect", "GameStart", "InProgress", "Reconnect"):
-            self.now = self._key = self._tried = self.choice = None
+            self.now = self._key = self._tried = self.choice = self.svc.matchup.last = None
             if before in ("GameStart", "InProgress", "Reconnect", "ChampSelect"):       # acabou: as rotas trocadas na mão eram daquela partida
                 self.svc.seats.clear()
         return 3

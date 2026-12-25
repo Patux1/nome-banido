@@ -56,6 +56,7 @@ class Game:
                 build = svc.builds.follow(option) if option else None
                 if self.turn == turn:
                     svc.hud.build = build
+                brief = svc.matchup.keep(role, ours, theirs)
                 spare = svc.tailor.spare(me, role, foe, tuple(theirs.values()), (build or {}).get("full") or ())
                 if self.turn == turn:
                     svc.hud.spare = spare
@@ -64,7 +65,7 @@ class Game:
                 chance = lab.estimate(ours, theirs, role)
                 if self.turn == turn:
                     svc.diary.guess(self.began, me, role, foe, chance)
-                info = {"mode": "rift", "champ": me, "role": role, "foe": foe, "ours": ours, "theirs": theirs, "chance": chance, "plan": plan,
+                info = {"mode": "rift", "champ": me, "role": role, "foe": foe, "ours": ours, "theirs": theirs, "chance": chance, "plan": plan, "brief": brief,
                         "teams": svc.teams.view(ours, theirs), "seats": svc.seats.view(maybe), "needs": lab.needs(theirs.values()), "answers": lab.answers(me, role, d and d["guide"]), "build": build and build["option"], "spare": spare}
             if self.turn == turn:
                 svc.hud.build, self.info = build, info
@@ -74,7 +75,7 @@ class Game:
                 svc.st.kit(c)
         except (RuntimeError, OSError) as e:
             if self.turn == turn and not self.info:
-                self.info = {"error": str(e)}
+                self.info = {"error": str(e), "brief": svc.matchup.last}        # o resumo da rota sai mesmo com o OP.GG fora do ar
         except Exception:
             traceback.print_exc()
         finally:

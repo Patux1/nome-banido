@@ -29,8 +29,22 @@ const calm = new Set();                         // avisos que você já fechou. 
 const longSay = s => s < 5400 ? `${Math.round(s / 60)} minutos` : `${Math.floor(s / 3600)}h${String(Math.round(s % 3600 / 60)).padStart(2, "0")}`;
 const oneBack = t => t.after[0] >= 3 ? ` Das ${t.after[0]} vezes em que você jogou mais uma depois de três seguidas, venceu ${t.after[1] || "nenhuma"}.` : "";
 const tiltBox = t => !t || calm.has(t.match) ? "" : `<div class="note tilt"><p><b>${t.n} derrotas seguidas em ${longSay(t.long)}.</b> Boa hora para uma pausa: levante, beba água e volte só se ainda quiser.${oneBack(t)}</p><button class="btn" data-calm="${esc(t.match)}">Entendi</button></div>`;
+const soreBox = t => !t ? "" : `<div class="note tilt"><p><b class="num">${esc(t.kda)}. ${esc(t.title)}</b> ${esc(t.text)}</p></div>`;      // no meio da partida, enquanto você está morto
 const tiltLine = t => !t ? "" : t.hot ? tiltBox(t) : `<p class="note">Foi a ${t.n}ª derrota seguida daquela sessão.</p>`;
 document.addEventListener("click", e => { const b = e.target.closest?.("[data-calm]"); if (b) { calm.add(b.dataset.calm); b.closest(".tilt").remove(); } });
+
+// ---------- a pausa entre uma partida e outra: um cronômetro no alto, e outro por cima do cliente do LoL ----------
+const pause = { until: 0, timer: 0 };
+function drawPause() {
+  const r = S.rest, box = $("#pause"), html = !r ? "" : `<div><p><b>${esc(r.title)}</b> ${esc(r.text)}</p></div><span class="row"><b class="num" data-pause></b><button class="btn" data-unpause>Dispensar</button></span>`;
+  pause.until = r ? Date.now() + r.left * 1000 : 0;
+  if (box.dataset.now !== html) { box.dataset.now = html; box.innerHTML = html; box.hidden = !html; box.classList.toggle("bad", !!r?.bad); }
+  clearInterval(pause.timer);
+  if (!r) return;
+  const tick = () => { const left = Math.round((pause.until - Date.now()) / 1000); if (left <= 0) { S.rest = null; drawPause(); } else $("[data-pause]", box).textContent = clock(left); };
+  pause.timer = setInterval(tick, 1000); tick();
+}
+document.querySelector("#pause").onclick = async e => { if (e.target.closest("[data-unpause]")) { S.rest = null; drawPause(); await api("/api/rest", {}).catch(() => {}); } };
 
 // ---------- caderno de confrontos ----------
 const record = d => d.n ? `${tally(d.w, d.n - d.w) || games(d.n)}` : "ainda sem partidas contra ele na rota";

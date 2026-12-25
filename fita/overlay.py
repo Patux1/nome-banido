@@ -19,6 +19,11 @@ import tkinter.font as tkfont
 import urllib.request
 from ctypes import wintypes
 
+if __package__:
+    from . import radar
+else:                               # rodando direto, como processo à parte
+    import radar
+
 WIN = sys.platform == "win32"
 if WIN:
     user32 = ctypes.windll.user32
@@ -27,6 +32,8 @@ if WIN:
     user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
     user32.GetAsyncKeyState.restype = ctypes.c_short
     user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND] + [ctypes.c_int] * 4 + [ctypes.c_uint]
+    user32.FindWindowW.argtypes, user32.FindWindowW.restype = [wintypes.LPCWSTR, wintypes.LPCWSTR], wintypes.HWND
+    user32.GetClientRect.argtypes, user32.ClientToScreen.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)], [wintypes.HWND, ctypes.POINTER(wintypes.POINT)]
     try:
         ctypes.windll.shcore.SetProcessDpiAwareness(1)
     except (AttributeError, OSError):
@@ -36,13 +43,20 @@ KEY = "#010203"                     # cor que o Windows trata como buraco: é po
 PHYS, MAGIC = "#D9A074", "#A9A2DD"
 NIGHT, LINE, HOT, SUN, INK, DIM, UP, DOWN = "#0D1317", "#2C373E", "#3D1D1C", "#CDB277", "#F1ECDF", "#BDB9AC", "#9FCFE1", "#EBA89F"
 TRACK, CHIP, SHADE = "#46535B", "#1D272D", "#05080A"
-SOLID = {"builds": .9, "picks": .9, "menu": .92}                      # os que ficam por cima do cliente ou são de clicar: vidro sempre mais fechado
+LEVEL = {2: (UP, "#0B1A20"), 1: ("#4F7C8C", INK), 0: (CHIP, DIM), -1: ("#8C5650", INK), -2: (DOWN, "#240F0D")}      # quem é mais forte em cada nível: azul é você, coral é ele, e a cor cheia é vantagem grande
+SOLID = {"builds": .9, "picks": .9, "menu": .92, "rest": .94}                      # os que ficam por cima do cliente ou são de clicar: vidro sempre mais fechado
 GAME, CLIENT = "League of Legends (TM) Client", "League of Legends"
 OBJ = {"dragao": "#D9935F", "anciao": "#8FC3D6", "barao": "#A48BD6", "arauto": "#B78FCB", "larvas": "#9A86BE", "torre": "#CDB277"}
 # nome de cada painel no menu de arrumar, na ordem
-NAMES = {"farm": "Farm", "gold": "Ouro", "lane": "Sua rota", "plan": "Próximo passo", "kit": "Sua build", "objs": "Objetivos", "rows": "Rota por rota", "dmg": "Dano deles", "foes": "Feitiços deles", "focus": "Seu treino"}
+NAMES = {"brief": "Resumo da rota", "map": "Minimapa pisca", "tilt": "Aviso de tilt", "farm": "Farm", "gold": "Ouro", "lane": "Sua rota", "plan": "Próximo passo", "kit": "Sua build", "objs": "Objetivos", "rows": "Rota por rota", "dmg": "Dano deles", "foes": "Feitiços deles", "focus": "Seu treino"}
+CLICKS = ("builds", "rest")                                            # os dois que aceitam clique sem segurar nada, e só por cima do cliente
 HELP = ("Arraste qualquer um, até este menu.", "Tire no x e coloque de volta aqui.")
-SAMPLE = {"t": 1330, "farm": {"cs": 64, "goal": 73, "exact": False, "pm": 6.2, "diff": -9, "ready": True}, "gold": {"team": 1850, "ours": 14200, "theirs": 12350, "lane": -300, "foe": "Zed"},
+SAMPLE = {"rest": {"left": 822, "long": 900, "bad": True, "early": False, "title": "1/9/2. Não entre em outra agora.", "text": "Cabeça quente costuma perder a próxima também. Beba água e volte quando o relógio zerar."},
+          "tilt": {"kda": "1/7/2", "title": "Respire.", "text": "Já foi. A próxima vida começa do zero: sem revanche e sem pressa."},
+          "brief": {"title": "Jogue avançado", "stance": "avancado", "me": [21, 89], "foe": [222, 117], "cells": [0, 2, 2, 1, 1, 2, 1, 0, 0, -1, -1], "level": 1, "say": "Você e Leona são mais fortes do nível 2 ao 7; eles, do nível 10 em diante.",
+                    "do": "Empurrem a primeira onda e subam ao nível 2 antes deles: a luta é de vocês. Com Leona, bata em quem ela prender: a marca dela dá mais dano.",
+                    "short": "Empurrem a primeira onda e subam ao nível 2 antes deles: a luta é de vocês.", "watch": [[117, "A transformação: espere ela gastar antes de entrar."]], "late": "", "fresh": True},
+          "t": 1330, "farm": {"cs": 64, "goal": 73, "exact": False, "pm": 6.2, "diff": -9, "ready": True}, "gold": {"team": 1850, "ours": 14200, "theirs": 12350, "lane": -300, "foe": "Zed"},
           "lane": {"me": 103, "foe": 238, "name": "Zed", "rows": [["Farm", 64, 71], ["Ouro em itens", 3100, 3400], ["Nível", 9, 10], ["Abates", 3, 2]]},
           "picks": [{"champ": 103, "name": "Ahri", "score": 74, "why": "54,5% contra Zed"}, {"champ": 61, "name": "Orianna", "score": 66, "why": "você venceu 4 de 6 com ela"},
                     {"champ": 90, "name": "Malzahar", "score": 61, "why": "22 mil de maestria"}],
@@ -137,8 +151,10 @@ class Panel:
             if x >= self.w / self.app.k - 28 and y <= 28 and self.name in NAMES:       # o x do canto
                 self.grab = None
                 self.app.put(self.name, False)
-        elif self.name == "builds":                                                    # o único painel que aceita clique sem segurar nada, e só na seleção
+        elif self.name == "builds":
             self.app.choose(x, y)
+        elif self.name == "rest" and x >= self.w / self.app.k - 30 and y <= 30:
+            self.app.unrest()
 
     def drag(self, e):
         if self.app.loose and self.grab:
@@ -153,6 +169,7 @@ class Panel:
         self.grab, self.moved = None, False
 
     HAND = "fleur"                       # o cursor quando dá para arrastar
+    airy = None                          # a camada que nunca pega clique, nem com o Tab apertado
 
     def click_through(self, on):
         if not WIN or self.through == on:
@@ -161,7 +178,7 @@ class Panel:
             p.update_idletasks()
             hwnd = int(p.wm_frame(), 16)
             style = user32.GetWindowLongW(hwnd, -20) | 0x80000 | 0x80 | 0x8000000     # layered, sem botão na barra, nunca pega foco
-            user32.SetWindowLongW(hwnd, -20, style | 0x20 if on else style & ~0x20)
+            user32.SetWindowLongW(hwnd, -20, style | 0x20 if on or p is self.airy else style & ~0x20)
         self.through = on
 
     def settle(self, pos):
@@ -180,7 +197,7 @@ class Panel:
             self.settle(pos)
             self.hold()
             self.cover()
-            self.click_through(not self.app.loose and self.name != "builds")          # antes de aparecer: assim ele nunca tira o foco do jogo
+            self.click_through(not self.app.loose and self.name not in CLICKS)          # antes de aparecer: assim ele nunca tira o foco do jogo
             if not self.shown:
                 for p in self.panes:
                     p.deiconify()
@@ -288,6 +305,115 @@ class Menu(Panel):
         self.grab, self.moved = None, False
 
 
+class Ring(Panel):
+    """O minimapa piscando: uma moldura em volta e um véu leve por cima, que acendem juntos por um instante. O miolo é um buraco, então dá para ver e clicar no mapa
+    por dentro dela. Com o Tab apertado ela fica acesa, sai do lugar no arraste e muda de tamanho pelo canto."""
+    GRIP, LONG, BEAT, VEIL = 26, 1.6, .2, .17                 # o canto de puxar, quanto dura, cada acende e apaga, e o quanto o véu cobre. São 2,5 piscadas por segundo: mais de 3 faz mal para quem tem fotossensibilidade
+
+    def __init__(self, app):
+        super().__init__(app, "map", 200, 200, lambda w, h: (0, 0))
+        self.box, self.area, self.flip, self.sizing, self.turn, self.lit = None, None, False, False, None, -9.
+        if self.glass:
+            self.glass.config(bg=SUN)
+            self.airy = self.glass
+
+    @property
+    def edge(self):
+        """A grossura da moldura, que fica do lado de fora do mapa."""
+        return max(4, round((self.area[3] if self.area else 1080) * .0055))
+
+    def cover(self):
+        since = time.time() - self.lit
+        on = self.app.loose or since < self.LONG and int(since / self.BEAT) % 2 == 0
+        a = (1. if on else 0., self.VEIL if on and not self.app.loose else 0.)        # com o Tab, sem véu
+        if a != self.veil:
+            self.veil = a
+            try:
+                self.win.attributes("-alpha", a[0])
+                if self.glass:
+                    self.glass.attributes("-alpha", a[1])
+            except tk.TclError:
+                pass
+
+    def fits(self):
+        """O lugar e o tamanho da janela, com a moldura por fora do mapa."""
+        x, y, s = self.box
+        return [x - self.edge, y - self.edge], s + 2 * self.edge
+
+    def settle(self, _):
+        if self.grab or not self.box:
+            return
+        now, side = self.fits()
+        if now != self.pos or side != self.w or not self.shown:
+            self.pos, self.w, self.h = now, side, side
+            self.cv.config(width=side, height=side)
+            self.at(*now)
+
+    def beat(self, area, m, t, on):
+        """Um passo: decide se é hora de piscar e acerta o lugar. `area` é onde o jogo está na tela, `t` é o relógio da partida."""
+        every, now = m.get("every") or 0, time.time()
+        turn = int((t or 0) // every) if every else None
+        if turn != self.turn:
+            if turn and self.turn is not None and turn == self.turn + 1:                 # o relógio pulou, como quando você reconecta: não é hora
+                self.lit = now
+            self.turn = turn
+        show = bool(on and area and every and (self.app.loose or now - self.lit < self.LONG))
+        if show and not self.grab and now - self.settled > 3:
+            self.area, self.flip = area, bool(m.get("flip"))
+            x, y, s = radar.spot(area[2], area[3], m.get("scale") or 0., self.flip, m.get("place"))
+            self.box = [area[0] + x, area[1] + y, s]
+        self.show(show, None)
+        if show:
+            key = (self.w, self.app.loose, self.flip)
+            if key != self.last:
+                self.last = key
+                self.draw()
+
+    def draw(self):
+        cv, w, e = self.cv, self.w, self.edge
+        cv.delete("all")
+        for n, color in enumerate((SHADE, *[SUN] * (e - 2), SHADE)):                      # um fio escuro de cada lado: aparece em cima de qualquer coisa
+            cv.create_rectangle(n, n, w - 1 - n, w - 1 - n, outline=color)
+        if self.app.loose:
+            g, far = self.GRIP, w - self.GRIP if self.flip else 0
+            cv.create_rectangle(far, 0, far + g - 1, g - 1, fill=SUN, outline=SHADE)
+            a, b = (far + g - 7, far + 7) if self.flip else (far + 7, far + g - 7)
+            cv.create_line(a, 7, b, g - 7, fill=NIGHT, width=2, arrow="both", arrowshape=(6, 6, 3))
+
+    def feel(self):
+        if self.app.loose != self.hover:
+            self.hover = self.app.loose
+            self.win.config(cursor=self.HAND if self.hover else "")
+
+    def press(self, e):
+        self.grab, self.moved = (e.x, e.y), False
+        self.sizing = e.y <= self.GRIP and (e.x >= self.w - self.GRIP if self.flip else e.x <= self.GRIP)
+
+    def drag(self, e):
+        if not self.app.loose or not self.grab or not self.box:
+            return
+        self.moved = True
+        x, y, s = self.box
+        if self.sizing:                                              # o canto de fora, embaixo, fica parado: é nele que o mapa encosta
+            px, py = self.win.winfo_x() + e.x, self.win.winfo_y() + e.y
+            new = int(max(80, min(self.area[3] * .8, ((px - x if self.flip else x + s - px) + (y + s - py)) / 2)))
+            self.box = [x if self.flip else x + s - new, y + s - new, new]
+        else:
+            self.box = [self.win.winfo_x() + e.x - self.grab[0] + self.edge, self.win.winfo_y() + e.y - self.grab[1] + self.edge, s]
+        self.pos, self.w = self.fits()
+        self.h = self.w
+        self.cv.config(width=self.w, height=self.h)
+        self.at(*self.pos)
+        self.draw()
+
+    def drop(self, _):
+        if self.moved and self.box and self.area:
+            self.settled = time.time()
+            (x, y, s), (ax, ay, w, h) = self.box, self.area
+            self.app.send("/api/hud", {"map": radar.place(w, h, x - ax, y - ay, s, self.flip)})
+        self.grab, self.moved, self.sizing = None, False, False
+
+
 class Overlay:
     def __init__(self, url):
         self.url, self.edit, self.loose, self.lost, self.data, self.fresh = url, False, False, 0, {}, 0
@@ -300,12 +426,16 @@ class Overlay:
         self.dpi, self.size = self.root.winfo_fpixels("1i") / 96, 100          # a escala do Windows, e o tamanho que você escolheu, em %
         self.k, self.f = self.dpi, self.fonts()
         left, right = lambda y: lambda w, h: (int(w * .012), int(h * .4 + y * self.k)), lambda y, size: lambda w, h: (int(w * .988 - size * self.k), int(h * .14 + y * self.k))
+        self.ring, self.fields = Ring(self), {}                      # a moldura do minimapa, e onde o jogo e o cliente estão na tela
         self.panels = {
+            "brief": Panel(self, "brief", 330, 170, lambda w, h: (int(w * .012), int(h * .03))),
+            "tilt": Panel(self, "tilt", 330, 86, lambda w, h: (int((w - 330 * self.k) / 2), int(h * .2))),              # no meio e no alto: só aparece com a tela cinza
             "farm": Panel(self, "farm", 236, 84, left(0)), "gold": Panel(self, "gold", 236, 104, left(92)), "plan": Panel(self, "plan", 236, 66, left(204)),
             "lane": Panel(self, "lane", 236, 128, left(278)), "rows": Panel(self, "rows", 250, 154, left(-162)), "focus": Panel(self, "focus", 250, 54, left(-224)),
             "objs": Panel(self, "objs", 216, 64, right(0, 216)), "dmg": Panel(self, "dmg", 216, 82, self.under(216, "objs")), "foes": Panel(self, "foes", 262, 190, self.under(262, "objs", "dmg")),
             "kit": Panel(self, "kit", 262, 170, self.under(262, "objs", "dmg", "foes")),
             "builds": Panel(self, "builds", 344, 200, lambda w, h: (int(w * .012), int(h * .06))), "picks": Panel(self, "picks", 320, 166, lambda w, h: (int(w * .012), int(h * .06))),
+            "rest": Panel(self, "rest", 372, 92, self.by_button),
             "menu": Menu(self, lambda w, h: (int((w - Menu.SHUT * self.k) / 2), int(h * .012)))}               # no alto e no meio: longe do placar do Tab
         self.behind_since, self.flash, self.near, self.mine, self.ahead = None, 0, {}, {}, ""
         self.folded, self.busy, self.whose = False, None, None
@@ -325,6 +455,7 @@ class Overlay:
         self.rulers.clear()
         for p in self.panels.values():
             p.scaled()
+        self.ring.last = None
 
     def under(self, size, *names):
         """Logo abaixo de outros painéis da direita, que mudam de altura no meio da partida."""
@@ -389,13 +520,33 @@ class Overlay:
         if not WIN:
             return GAME if self.data.get("playing") else CLIENT
         hwnd, owner = user32.GetForegroundWindow(), wintypes.DWORD()
-        if hwnd and not any(p.grab for p in self.panels.values()):                 # nada some no meio de um arraste, nem no meio de uma troca de janela
+        if hwnd and not any(p.grab for p in (*self.panels.values(), self.ring)):                 # nada some no meio de um arraste, nem no meio de uma troca de janela
             user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
             if owner.value != os.getpid():
                 buf = ctypes.create_unicode_buffer(80)
                 user32.GetWindowTextW(hwnd, buf, 80)
                 self.ahead = buf.value
         return self.ahead
+
+    def ground(self, title=GAME):
+        """Onde o jogo, ou o cliente, está desenhado na tela: [x, y, largura, altura]. Sem ele aberto, vale a tela inteira, para dar para ajeitar antes."""
+        whole = [0, 0, self.root.winfo_screenwidth(), self.root.winfo_screenheight()]
+        if not WIN:
+            return whole
+        at, box = self.fields.get(title, (0., None))
+        if time.time() - at > 1.5:
+            hwnd, r, p = user32.FindWindowW(None, title), wintypes.RECT(), wintypes.POINT(0, 0)
+            box = None
+            if hwnd and user32.GetClientRect(hwnd, ctypes.byref(r)) and user32.ClientToScreen(hwnd, ctypes.byref(p)) and r.right > 300 and r.bottom > 300:
+                box = [p.x, p.y, r.right, r.bottom]
+            self.fields[title] = time.time(), box
+        return box or (whole if self.edit else None)
+
+    def by_button(self, sw, sh):
+        """O lugar da pausa: em cima do botão de jogar de novo, que fica no pé do cliente, no meio do que sobra da barra de amigos."""
+        x, y, w, h = self.ground(CLIENT) or [0, 0, sw, sh]
+        p = self.panels["rest"]
+        return int(x + (w * .824 - p.w) / 2), int(y + h * .865 - p.h)
 
     @staticmethod
     def held(key):
@@ -424,22 +575,30 @@ class Overlay:
         tab = self.held(9) and not self.held(18) or bool(d.get("tab"))             # Alt+Tab é trocar de janela, não arrumar painel
         ahead = self.front()
         play = bool(d.get("playing")) and (ahead == GAME or not WIN)
+        load = not d.get("playing") and ahead == GAME                              # a tela de carregamento: o jogo está na frente e ainda não responde
         pick = not d.get("playing") and ahead == CLIENT and bool(d.get("picks") or d.get("builds"))
-        dragging = any(p.grab and p.moved for p in self.panels.values())
-        self.loose = self.edit or dragging or tab and (play or pick)
+        dragging = any(p.grab and p.moved for p in (*self.panels.values(), self.ring))
+        self.loose = self.edit or dragging or tab and (play or pick or load or bool(d.get("rest")) and ahead == CLIENT)
         src = SAMPLE if self.edit else d
         want = {}
         for name in NAMES:
+            if name == "map":                                        # esse não é painel: é a moldura, que tem o próprio relógio
+                continue
             v, how = src.get(name), o.get(name)
+            if name == "brief":
+                want[name] = bool(v) and how != "nao" and (self.edit or (load or play) and (self.loose or how == "sempre" or how == "auto" and bool(load or v["fresh"])))
+                continue
             ok = bool(v) and (name != "farm" or v["ready"]) and how != "nao" and (self.edit or play)
-            want[name] = ok and (self.loose or how == "sempre" or how == "auto" and self.off_track(name, src))
+            want[name] = ok and (self.loose or name == "tilt" or how == "sempre" or how == "auto" and self.off_track(name, src))
         out = self.edit or not d.get("playing")
         want["builds"] = out and o.get("builds") != "nao" and bool(src.get("builds"))
         want["picks"] = out and o.get("picks") != "nao" and bool(src.get("picks")) and not want["builds"]
+        want["rest"] = bool(src.get("rest")) and (self.edit or not d.get("playing") and ahead == CLIENT)
         want["menu"] = self.loose and (self.edit or play)
         self.panels["menu"].open = self.unfolded()
         if want["builds"] and src["builds"]["champ"] != self.whose:             # campeão novo: a lista abre inteira de novo
             self.whose, self.folded = src["builds"]["champ"], False
+        self.ring.beat(self.ground() if play or self.edit else None, d.get("map") or {}, d.get("t"), o.get("map") != "nao")
         pos = d.get("pos", {})
         for name, p in self.panels.items():
             p.show(bool(want[name]), pos.get(name))
@@ -448,6 +607,10 @@ class Overlay:
             v = src.get(name)
             if name == "farm":
                 p.paint(v, self.draw_farm, hot=self.alarm(v))
+            elif name == "brief":
+                p.paint([v, self.edit or load], self.draw_brief, self.tall_brief(v, self.edit or load))
+            elif name == "tilt":
+                p.paint(v, self.draw_tilt, 50 + 17 * len(self.wrap(v["text"], "small", 302)))
             elif name == "gold":
                 p.paint(v, self.draw_gold, 104 if v.get("lane") is not None else 82)
             elif name == "plan":
@@ -469,6 +632,8 @@ class Overlay:
                 p.paint(v, self.draw_picks, 16 + 50 * len(v[:3]))
             elif name == "menu":
                 p.paint([o, p.open, p.up], self.draw_menu)
+            elif name == "rest":
+                p.paint(v, self.draw_rest, 48 + 17 * len(self.wrap(v["text"], "small", 264, 4)))
             else:
                 p.paint(v, getattr(self, "draw_" + name))
         self.root.after(60 if self.loose else 90, self.tick)
@@ -489,6 +654,11 @@ class Overlay:
         """Tira ou põe um painel. A escolha fica guardada."""
         self.mine[name] = ((self.data.get("usual") or {}).get(name, "sempre") if on else "nao", time.time())      # vale já, sem esperar o app confirmar
         self.send("/api/hud", {"show": {name: on}})
+
+    def unrest(self):
+        """Dispensa o aviso de pausa. Some já, sem esperar o app confirmar."""
+        self.data = dict(self.data, rest=None)
+        self.send("/api/rest", {})
 
     def unfolded(self):
         """A lista está aberta? Vale o que você acabou de clicar, antes mesmo de o app confirmar."""
@@ -581,6 +751,72 @@ class Overlay:
         cv.create_line(mid * k, (y - thick / 2 - 3) * k, mid * k, (y + thick / 2 + 3) * k, fill=INK, width=1.4 * k)
 
     # --- os painéis --------------------------------------------------------------------------------------------------
+    def wrap(self, s, font, width, limit=3):
+        """Quebra a frase em linhas que cabem na largura. O que passar do limite vira reticências."""
+        out, line, words = [], "", s.split()
+        for n, w in enumerate(words):
+            if line and self.wide(f"{line} {w}", font) > width:
+                if len(out) == limit - 1:
+                    return [*out, self.fit(" ".join([line, *words[n:]]), font, width)]
+                out.append(line)
+                line = w
+            else:
+                line = f"{line} {w}" if line else w
+        return [*out, line] if line else out
+
+    def lines_brief(self, d, whole):
+        """[(campeão ou None, linhas)]. No carregamento, quando dá tempo de ler, vai tudo. Na partida, só os níveis e o principal."""
+        rows = [(None, self.wrap(t, "small", 302, 4 if whole else 2)) for t in ((d["say"], d["do"], d["late"]) if whole else (d["say"], d["short"])) if t]
+        return rows + [(c, self.wrap(t, "small", 270)) for c, t in d["watch"][:2] if whole]
+
+    def tall_brief(self, d, whole):
+        return 77 + sum(max(17 * len(l), 24 if c else 0) + 7 for c, l in self.lines_brief(d, whole))
+
+    def draw_brief(self, cv, data):
+        """O resumo da rota: a postura, quem é mais forte em cada nível e o que fazer."""
+        d, whole = data
+        k, color, x = self.k, {"avancado": UP, "recuado": DOWN}.get(d["stance"], INK), 316 - 27 * (len(d["me"]) + len(d["foe"])) - 11
+        self.text(cv, 14, 21, self.fit(d["title"], "mid", x - 22), "mid", color)
+        for side in (d["me"], d["foe"]):
+            for c in side:
+                self.icon(cv, x, 9, "champ", c, 24)
+                x += 27
+            if side is d["me"]:
+                self.text(cv, x + 4, 21, "x", "small", DIM, "center")
+                x += 11
+        for n, e in enumerate(d["cells"]):
+            a, (fill, ink) = 14 + 27.6 * n, LEVEL[e]
+            cv.create_rectangle(a * k, 43 * k, (a + 25) * k, 63 * k, fill=fill, outline="")
+            cv.create_text((a + 12.5) * k, 53 * k, text=f"{n + 1}{'+' if n == 10 else ''}", font=self.f["tiny"], fill=ink)
+            if d.get("level") and min(11, d["level"]) == n + 1:
+                cv.create_rectangle((a - 1.5) * k, 41.5 * k, (a + 26.5) * k, 64.5 * k, outline=SUN, width=1.6 * k)
+        y = 74
+        for m, (c, rows) in enumerate(self.lines_brief(d, whole)):
+            tall = max(17 * len(rows), 24 if c else 0)
+            if c:
+                self.icon(cv, 14, y, "champ", c, 24)
+            for n, line in enumerate(rows):
+                self.text(cv, 46 if c else 14, y + tall / 2 + 17 * (n - (len(rows) - 1) / 2), line, "small", INK if m < 2 else DIM)
+            y += tall + 7
+
+    def draw_tilt(self, cv, d):
+        """O seu placar e um conselho curto para a cabeça."""
+        self.text(cv, 14, 22, d["kda"], "big", DOWN)
+        self.text(cv, 14 + self.wide(d["kda"], "big") + 14, 23, d["title"], "mid", INK)
+        for n, line in enumerate(self.wrap(d["text"], "small", 302)):
+            self.text(cv, 14, 50 + 17 * n, line, "small", INK)
+
+    def draw_rest(self, cv, d):
+        """O cronômetro da pausa, o porquê dela e o x para dispensar."""
+        k, w = self.k, 372
+        self.text(cv, 47, 30, clock(d["left"]), "big", SUN, "center")
+        self.text(cv, 92, 20, self.fit(d["title"], "bold", w - 126), "bold", DOWN if d["bad"] else INK)
+        for n, line in enumerate(self.wrap(d["text"], "small", 264, 4)):
+            self.text(cv, 92, 41 + 17 * n, line, "small", INK)
+        self.bar(cv, 0, self.panels["rest"].h / k - 2, w, d["left"] / d["long"], SUN)
+        for a, b in ((-4, 4), (4, -4)):
+            cv.create_line((w - 16 - 4) * k, (16 + a) * k, (w - 16 + 4) * k, (16 + b) * k, fill=INK, width=1.6 * k)
+
     def draw_farm(self, cv, f):
         """A diferença grande, a conta do lado e a barra com o risco da meta."""
         n, words = f["diff"], ("na meta",) if abs(f["diff"]) < 2 else ("abaixo da meta", "abaixo") if f["diff"] < 0 else ("acima da meta", "acima")

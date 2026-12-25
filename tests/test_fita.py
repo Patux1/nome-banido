@@ -1053,7 +1053,7 @@ class PaineisNaTela(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
         self.o, self.held = overlay.Overlay.__new__(overlay.Overlay), mock.Mock(grab=None)
-        self.o.ahead, self.o.data, self.o.panels = "", {}, {"farm": self.held}
+        self.o.ahead, self.o.data, self.o.panels, self.o.ring = "", {}, {"farm": self.held}, mock.Mock(grab=None)
 
     def test_clicar_num_painel_nao_conta_como_sair_do_jogo(self):
         self.assertEqual(self.o.front(), self.mod.GAME)
@@ -1094,10 +1094,10 @@ class PaineisNaTela(unittest.TestCase):
         self.assertEqual((self.sent[-1], self.o.unfolded()), ({"menu": True}, True))
         m.open = True
         m.settle(None)
-        self.assertEqual((m.pos, m.w, m.h), ([804, 12], 312, 234))       # aberto, cresce em volta do botão
+        self.assertEqual((m.pos, m.w, m.h), ([804, 12], 312, 294))       # aberto, cresce em volta do botão
         self.click(m, 30, 30 + 20)
-        self.assertEqual(self.sent[-1], {"show": {"farm": False}})
-        self.click(m, 30, 30 + 8 + 120 + 12)                             # o último da primeira coluna estava desligado
+        self.assertEqual(self.sent[-1], {"show": {"brief": False}})
+        self.click(m, 190, 30 + 8 + 150 + 12)                            # os feitiços deles estavam desligados
         self.assertEqual(self.sent[-1], {"show": {"foes": True}})
         self.click(m, 60, 15)
         self.assertEqual(self.sent[-1], {"menu": False})
@@ -1111,16 +1111,16 @@ class PaineisNaTela(unittest.TestCase):
         self.click(m, 60, 15, -300, 400)
         self.assertEqual(self.sent[-1], {"pos": {"menu": [601, 412]}})   # guarda o lugar do botão, não o da lista
         self.assertEqual(m.pos, [504, 412])
-        for spot, pos, up in (([900, 1040], [803, 836], True), ([1890, 500], [1608, 500], False), ([0, 0], [0, 0], False)):
+        for spot, pos, up in (([900, 1040], [803, 776], True), ([1890, 500], [1608, 500], False), ([0, 0], [0, 0], False)):
             m.settled = 0
             m.settle(spot)
             self.assertEqual((m.pos, m.up), (pos, up))                   # no pé da tela abre para cima, na beirada chega para dentro
-        self.click(m, 60, 234 - 15)                                      # e o cabeçalho segue onde o botão estava
+        self.click(m, 60, 294 - 15)                                      # e o cabeçalho segue onde o botão estava
         m.settled = 0
         m.settle([900, 1040])
         self.click(m, 30, 20)
-        self.assertEqual(self.sent[-1], {"show": {"farm": False}})
-        self.click(m, 60, 234 - 15)
+        self.assertEqual(self.sent[-1], {"show": {"brief": False}})
+        self.click(m, 60, 294 - 15)
         self.assertEqual(self.sent[-1], {"menu": False})
         m.settled = 0
         m.settle([2500, 300])                                            # segundo monitor: fica onde você pôs
