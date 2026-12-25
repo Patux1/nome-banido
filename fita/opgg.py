@@ -611,8 +611,3 @@ class Opgg:
                                       "data.runes.{primary_page_id,primary_rune_ids[],secondary_page_id,secondary_rune_ids[],stat_mod_ids[],play,win,pick_rate}",
                                       "data.summary.average_stats.{play,win_rate,pick_rate,tier,rank}"]})
         return d and d.get("data")
-
-    def augments(self, champ_id):
-        """Aprimoramentos do Caos mais usados no campeão. A Riot proíbe mostrar taxa de vitória deles, então nem pede."""
-        d = self.call("lol_list_aram_augments", {"champion_id": champ_id, "lang": "pt_BR", "desired_output_fields": ["data.augments[].{id,name,desc,popular}"]}, 72)
-        return ((d or {}).get("data") or {}).get("augments") or []

@@ -7,7 +7,10 @@ os.chdir(os.path.dirname(here))          # fora desta pasta: com alguém parado 
 sys.path.insert(0, here)
 
 try:
-    if sys.argv[1:2] == ["--sound"]:     # o processo que só grava o som não precisa do resto do app
+    if sys.argv[1:3] == ["--sound", "olho"]:     # o que lê as cartas do ARAM. Entra pela porta do som, que é a que o lançador já conhece
+        from fita.eye import main
+        main(sys.argv[3])
+    elif sys.argv[1:2] == ["--sound"]:   # o processo que só grava o som não precisa do resto do app
         from fita.sound import main
         main(*sys.argv[2:5])
     else:

@@ -43,16 +43,17 @@ KEY = "#010203"                     # cor que o Windows trata como buraco: é po
 PHYS, MAGIC = "#D9A074", "#A9A2DD"
 NIGHT, LINE, HOT, SUN, INK, DIM, UP, DOWN = "#0D1317", "#2C373E", "#3D1D1C", "#CDB277", "#F1ECDF", "#BDB9AC", "#9FCFE1", "#EBA89F"
 TRACK, CHIP, SHADE = "#46535B", "#1D272D", "#05080A"
+TIER = {"S": (SUN, "#17130A", "#F1DDA6"), "A": (UP, "#0B1A20", "#D3EBF5"), "B": ("#36434B", INK, "#8E9BA3"), "C": (CHIP, DIM, TRACK), "D": ("#5A2F2C", INK, DOWN)}      # fundo, letra e contorno do selo de cada tier
 LEVEL = {2: (UP, "#0B1A20"), 1: ("#4F7C8C", INK), 0: (CHIP, DIM), -1: ("#8C5650", INK), -2: (DOWN, "#240F0D")}      # quem é mais forte em cada nível: azul é você, coral é ele, e a cor cheia é vantagem grande
 SOLID = {"builds": .9, "picks": .9, "menu": .92, "rest": .94}                      # os que ficam por cima do cliente ou são de clicar: vidro sempre mais fechado
 GAME, CLIENT = "League of Legends (TM) Client", "League of Legends"
 OBJ = {"dragao": "#D9935F", "anciao": "#8FC3D6", "barao": "#A48BD6", "arauto": "#B78FCB", "larvas": "#9A86BE", "torre": "#CDB277"}
 # nome de cada painel no menu de arrumar, na ordem
-NAMES = {"brief": "Resumo da rota", "map": "Minimapa pisca", "tilt": "Aviso de tilt", "farm": "Farm", "gold": "Ouro", "lane": "Sua rota", "plan": "Próximo passo", "kit": "Sua build", "objs": "Objetivos", "rows": "Rota por rota", "dmg": "Dano deles", "foes": "Feitiços deles", "focus": "Seu treino"}
+NAMES = {"brief": "Resumo da rota", "map": "Minimapa pisca", "tilt": "Aviso de tilt", "cards": "Tier das cartas", "farm": "Farm", "gold": "Ouro", "lane": "Sua rota", "plan": "Próximo passo", "kit": "Sua build", "objs": "Objetivos", "rows": "Rota por rota", "dmg": "Dano deles", "foes": "Feitiços deles", "focus": "Seu treino"}
 CLICKS = ("builds", "rest")                                            # os dois que aceitam clique sem segurar nada, e só por cima do cliente
 HELP = ("Arraste qualquer um, até este menu.", "Tire no x e coloque de volta aqui.")
 SAMPLE = {"rest": {"left": 822, "long": 900, "bad": True, "early": False, "title": "1/9/2. Não entre em outra agora.", "text": "Cabeça quente costuma perder a próxima também. Beba água e volte quando o relógio zerar."},
-          "tilt": {"kda": "1/7/2", "title": "Respire.", "text": "Já foi. A próxima vida começa do zero: sem revanche e sem pressa."},
+          "cards": ["S", "B", "A"], "tilt": {"kda": "1/7/2", "title": "Respire.", "text": "Já foi. A próxima vida começa do zero: sem revanche e sem pressa."},
           "brief": {"title": "Jogue avançado", "stance": "avancado", "me": [21, 89], "foe": [222, 117], "cells": [0, 2, 2, 1, 1, 2, 1, 0, 0, -1, -1], "level": 1, "say": "Você e Leona são mais fortes do nível 2 ao 7; eles, do nível 10 em diante.",
                     "do": "Empurrem a primeira onda e subam ao nível 2 antes deles: a luta é de vocês. Com Leona, bata em quem ela prender: a marca dela dá mais dano.",
                     "short": "Empurrem a primeira onda e subam ao nível 2 antes deles: a luta é de vocês.", "watch": [[117, "A transformação: espere ela gastar antes de entrar."]], "late": "", "fresh": True},
@@ -414,6 +415,39 @@ class Ring(Panel):
         self.grab, self.moved, self.sizing = None, False, False
 
 
+class Tag(Panel):
+    """O selo com o tier, na beirada de cima de uma carta do ARAM do Caos. Nunca pega clique, nem com o Tab apertado: embaixo dele tem uma carta para você escolher."""
+    def __init__(self, app, n):
+        super().__init__(app, f"carta{n}", 62, 46, lambda w, h: (0, 0))
+        self.spot = [0, 0]
+
+    def click_through(self, on):
+        super().click_through(True)
+
+    def settle(self, _):
+        if self.spot != self.pos or not self.shown:
+            self.pos = list(self.spot)
+            self.cv.config(width=self.w, height=self.h)
+            self.at(*self.pos)
+
+    def mark(self, c):
+        """`c` é a carta: {tier, x, y, h}, com o meio da beirada de cima e a altura do jogo. None esconde."""
+        if c:
+            s = max(.75, c["h"] / 1080)
+            size = round(62 * s), round(46 * s)
+            if size != (self.w, self.h):
+                (self.w, self.h), self.pos = size, None
+            self.spot = [round(c["x"] - self.w / 2), round(c["y"] - self.h / 2)]
+        self.show(bool(c), None)
+        if c and (c["tier"], self.w) != self.last:
+            self.last = c["tier"], self.w
+            back, ink, line = TIER.get(c["tier"], TIER["C"])
+            self.cv.delete("all")
+            self.cv.create_rectangle(0, 0, self.w, self.h, fill=SHADE, outline="")
+            self.cv.create_rectangle(2, 2, self.w - 3, self.h - 3, fill=back, outline=line, width=2)
+            self.cv.create_text(self.w / 2, self.h / 2, text=c["tier"] or "?", font=(self.app.fam, -round(29 * self.h / 46), "bold"), fill=ink)          # tamanho negativo é em pontos da tela
+
+
 class Overlay:
     def __init__(self, url):
         self.url, self.edit, self.loose, self.lost, self.data, self.fresh = url, False, False, 0, {}, 0
@@ -426,6 +460,7 @@ class Overlay:
         self.dpi, self.size = self.root.winfo_fpixels("1i") / 96, 100          # a escala do Windows, e o tamanho que você escolheu, em %
         self.k, self.f = self.dpi, self.fonts()
         left, right = lambda y: lambda w, h: (int(w * .012), int(h * .4 + y * self.k)), lambda y, size: lambda w, h: (int(w * .988 - size * self.k), int(h * .14 + y * self.k))
+        self.tags = [Tag(self, n) for n in range(3)]
         self.ring, self.fields = Ring(self), {}                      # a moldura do minimapa, e onde o jogo e o cliente estão na tela
         self.panels = {
             "brief": Panel(self, "brief", 330, 170, lambda w, h: (int(w * .012), int(h * .03))),
@@ -491,7 +526,7 @@ class Overlay:
             if self.lost > 12:                       # o app fechou: vai junto
                 self.root.destroy()
                 return
-        self.root.after(800, self.poll)
+        self.root.after(300 if self.data.get("chaos") else 800, self.poll)       # no ARAM do Caos o selo tem que chegar junto com a carta
 
     def load(self):
         """Busca os ícones em segundo plano. Quem cria a imagem é a janela, na vez dela."""
@@ -542,6 +577,11 @@ class Overlay:
             self.fields[title] = time.time(), box
         return box or (whole if self.edit else None)
 
+    def pretend(self):
+        """Três selos de mentira onde as cartas ficariam, para você ver como é sem abrir uma partida."""
+        x, y, w, h = self.ground() or [0, 0, 1920, 1080]
+        return [{"tier": t, "x": x + w / 2 + (n - 1) * .341 * h, "y": y + .181 * h, "h": h} for n, t in enumerate(SAMPLE["cards"])]
+
     def by_button(self, sw, sh):
         """O lugar da pausa: em cima do botão de jogar de novo, que fica no pé do cliente, no meio do que sobra da barra de amigos."""
         x, y, w, h = self.ground(CLIENT) or [0, 0, sw, sh]
@@ -582,14 +622,14 @@ class Overlay:
         src = SAMPLE if self.edit else d
         want = {}
         for name in NAMES:
-            if name == "map":                                        # esse não é painel: é a moldura, que tem o próprio relógio
+            if name in ("map", "cards"):                             # esses não são painel: a moldura tem o próprio relógio, e os selos vão atrás das cartas
                 continue
             v, how = src.get(name), o.get(name)
             if name == "brief":
                 want[name] = bool(v) and how != "nao" and (self.edit or (load or play) and (self.loose or how == "sempre" or how == "auto" and bool(load or v["fresh"])))
                 continue
             ok = bool(v) and (name != "farm" or v["ready"]) and how != "nao" and (self.edit or play)
-            want[name] = ok and (self.loose or name == "tilt" or how == "sempre" or how == "auto" and self.off_track(name, src))
+            want[name] = ok and (self.loose and name != "tilt" or name == "tilt" and (self.edit or not d.get("cards")) or how == "sempre" or how == "auto" and self.off_track(name, src))
         out = self.edit or not d.get("playing")
         want["builds"] = out and o.get("builds") != "nao" and bool(src.get("builds"))
         want["picks"] = out and o.get("picks") != "nao" and bool(src.get("picks")) and not want["builds"]
@@ -599,6 +639,9 @@ class Overlay:
         if want["builds"] and src["builds"]["champ"] != self.whose:             # campeão novo: a lista abre inteira de novo
             self.whose, self.folded = src["builds"]["champ"], False
         self.ring.beat(self.ground() if play or self.edit else None, d.get("map") or {}, d.get("t"), o.get("map") != "nao")
+        cards = (self.pretend() if self.edit else d.get("cards") if play else None) if o.get("cards") != "nao" else None
+        for n, tag in enumerate(self.tags):
+            tag.mark(cards[n] if cards and n < len(cards) else None)
         pos = d.get("pos", {})
         for name, p in self.panels.items():
             p.show(bool(want[name]), pos.get(name))

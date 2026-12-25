@@ -751,11 +751,6 @@ def fake_opgg(tool, args):
             n = r.randint(200, 6000)
             rows.append(f"Synergie({i},{n},{round(n * (.5 + CHAMPS[me][10] + CHAMPS[i][10] + r.uniform(-.03, .03)))})")
         return f"class LolGetChampionSynergies: data\nclass Data: synergies\nclass Synergie: synergy_champion_id,play,win\n\nLolGetChampionSynergies(Data([{','.join(rows)}]))"
-    if tool == "lol_list_aram_augments":
-        r = seed("caos", args["champion_id"])
-        rows = ",".join(f'Augment({2000 + n},{json.dumps(x)},"Texto de <b>demonstração</b> do aprimoramento.",{r.random():.2f})' for n, x in enumerate(
-            ("Bola de Neve Teimosa", "Sede de Briga", "Pressa Mágica", "Corpo de Pedra", "Eco Dobrado", "Mão Pesada")))
-        return f"class LolListAramAugments: data\nclass Data: augments\nclass Augment: id,name,desc,popular\n\nLolListAramAugments(Data([{rows}]))"
     if tool in ("lol_list_champion_leaderboard", "lol_list_summoner_matches"):
         return fake_players(tool, args)
     if tool == "lol_get_pro_player_riot_id":
@@ -872,6 +867,28 @@ def fake_players(tool, args):
                     f'{[*path, BOOTS[prof]]},Rune({P[0]},{P[1]},{P[5]}),[4,{11 if v[2] == "JUNGLE" else 14}],Stats({r.randint(2, 12)},{r.randint(1, 8)},{r.randint(2, 14)},"{r.choice(("WIN", "WIN", "LOSE"))}"))])')
     return ("class LolListSummonerMatches: data\nclass Data: game_history\nclass GameHistory: created_at,game_type,participants\nclass Participant: champion_id,position,items,rune,spells,stats\n"
             f"class Rune: primary_page_id,primary_rune_id,secondary_page_id\nclass Stats: kill,death,assist,result\n\nLolListSummonerMatches(Data([{','.join(rows)}]))")
+
+
+# cartas de verdade do ARAM do Caos, com números inventados: {cor: [(número, nome)]}
+CARDS = {"prismatic": [(1134, "Saque a sua Espada"), (1335, "Laceração Dourada"), (1389, "Mão do Barão"), (1361, "Queda de Icathia"), (1225, "Ataque Duplo"), (1325, "Canhão de Vidro"), (1194, "Magia Feérica"), (2107, "Possuído"), (1004, "Voltando ao Básico"),
+                       (1048, "Manopla Adornada"), (1030, "Eureca"), (1195, "Mata-Gigantes"), (3079, "Dança da Morte"), (1018, "Coragem do Colosso"), (1062, "Omnialma")],
+         "gold": [(1301, "Intervenção Divina"), (2119, "Superextensão"), (2102, "Panela de Pressão"), (1077, "Sifão da Alma"), (1038, "Do Início ao Fim"), (1353, "Motor de Tanque"), (1152, "Endureça seu Coração"), (1150, "Pão com Geleia"),
+                  (1151, "Pão com Queijo"), (1328, "Ritmo Crítico"), (1047, "Crítico e Crucial"), (1373, "Engenho do Encolhimento"), (2100, "Busca por Aceleração"), (1036, "Incendiário")],
+         "silver": [(1028, "Erosão"), (1060, "Alma do Oceano"), (1046, "Alma Infernal"), (1057, "Alma da Montanha"), (1187, "Explosão de Luz"), (1105, "Guarda Territorial"), (1315, "Seguro e Veloz"), (1205, "ADAPte-se"), (1073, "Corrida das Sombras"),
+                    (2157, "Aprimorar Dança da Morte"), (1007, "Força Bruta"), (1181, "Porradeiro"), (1026, "Não Pisque"), (1080, "Aguenta ou Vaza"), (1022, "Especialista"), (1044, "Geladinho"), (1087, "Tufão")]}
+
+
+def fake_cards(url, timeout=0):
+    """A tabela das cartas, no formato de quem publica."""
+    if url.endswith("latest.json"):
+        return {"seq": 1, "patch": "demo", "path": "demo", "snapshot_at": "2026-12-23", "matches": 64_000_000}
+    if url.endswith("/heroes.json"):
+        return {str(c): {"win_rate": .5} for c in CHAMPS}
+    if url.endswith("/augments.json"):
+        return {str(i): {"rarity": k} for k, l in CARDS.items() for i, _ in l}
+    if url.endswith("/hero_augments.json"):
+        return {str(c): {str(i): {"games": 40_000, "wins": round(40_000 * random.Random(f"carta-{c}-{i}").gauss(.5, .025))} for l in CARDS.values() for i, _ in l} for c in CHAMPS}
+    return [{"id": i, "nameTRA": n, "rarity": {"prismatic": "kPrismatic", "gold": "kGold", "silver": "kSilver"}[k], "augmentSmallIconPath": ""} for k, l in CARDS.items() for i, n in l]
 
 
 def fake_wiki(champ, role):

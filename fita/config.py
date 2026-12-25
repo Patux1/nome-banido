@@ -74,6 +74,7 @@ DEFAULTS = {
     "hud_foes": "tab",                   # recarga de tabela dos feitiços e ultimates deles
     "hud_focus": "tab",                  # o que você está treinando e a meta
     "hud_brief": "auto",                 # o resumo da rota: aparece no carregamento e até os 3 minutos
+    "hud_cards": "sempre",               # o tier em cima de cada carta, no ARAM do Caos
     "hud_tilt": "auto",                  # o aviso de tilt: aparece quando você morre, se estiver morrendo demais
     "rest": "sempre",                    # o aviso de pausa no fim da partida: sempre, ruim (só se perdeu ou ficou 1/todos) ou nao
     "map_blink": 30,                     # de quantos em quantos segundos o minimapa pisca. Zero ou menos é desligado: o negativo guarda o intervalo de antes
@@ -99,7 +100,7 @@ DEFAULTS = {
     "update": "avisar",                  # saiu versão nova: avisar e esperar o seu clique, atualizar sozinho fora de partida, ou nao procurar
     "ver": 3,                            # formato deste arquivo
 }
-IN_GAME = ("brief", "tilt", "farm", "gold", "lane", "plan", "kit", "objs", "rows", "dmg", "foes", "focus")      # os painéis da partida, que dá para tirar e pôr segurando Tab
+IN_GAME = ("brief", "tilt", "cards", "farm", "gold", "lane", "plan", "kit", "objs", "rows", "dmg", "foes", "focus")      # os painéis da partida, que dá para tirar e pôr segurando Tab
 PANELS = (*IN_GAME, "picks", "builds")
 WHOLE = {"my_matches": (5, 100), "meta_hours": (1, 168), "coach_level": (1, 4), "hud_glass": (0, 90), "hud_size": (70, 150), "film_space": (1, 500)}        # números inteiros e o limite de cada um
 PANELS_WHEN = tuple("hud_" + k for k in IN_GAME)
@@ -204,7 +205,7 @@ class Config:
                 elif key == "ai_auto":
                     val = None if val is None else bool(val)
                 elif key in PANELS_WHEN:
-                    if val not in (("nao",) if key == "hud_tilt" else ("sempre", "tab", "nao")) and not (val == "auto" and key in BY_ITSELF):
+                    if val not in (("nao",) if key == "hud_tilt" else ("sempre", "nao") if key == "hud_cards" else ("sempre", "tab", "nao")) and not (val == "auto" and key in BY_ITSELF):
                         raise ValueError("Opção desconhecida para o painel.")
                 elif key == "hud_was":
                     val = {k: x for k, x in dict(val).items() if k in IN_GAME and x in ("sempre", "auto", "tab")}

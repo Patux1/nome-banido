@@ -20,7 +20,7 @@ from urllib.parse import parse_qs, urlsplit
 if sys.version_info < (3, 9):
     sys.exit("Precisa de Python 3.9 ou mais novo. Baixe em https://www.python.org/downloads/")
 
-from fita import __version__, coach, config, ladder, live, panels, pix, service, sevens, sound, together, update, window
+from fita import __version__, cards, coach, config, ladder, live, panels, pix, service, sevens, sound, together, update, window
 from fita.config import Config
 from fita.db import DB
 from fita.extract import ROLES
@@ -71,7 +71,7 @@ class App:
         if demo:
             from fita import demo as d
             self.svc = Service(self.cfg, self.db, d.FakeClient(), d.fake_opgg, d.static)
-            self.svc.pros.source, self.svc.ai.talk, d.WAIT = d.fake_wiki, d.fake_ai, 4
+            self.svc.pros.source, self.svc.ai.talk, self.svc.cards.get, d.WAIT = d.fake_wiki, d.fake_ai, d.fake_cards, 4
         else:
             self.svc = Service(self.cfg, self.db)
         self.icons = pix.Icons(self.svc.st, d.fake_icon if demo else None)
@@ -162,6 +162,8 @@ class App:
             game = svc.game.info if hud else None
             if game and game.get("foe"):
                 game = dict(game, duel=svc.diary.against(game["foe"]))
+            if game and game.get("aram") and hud.get("mode") == cards.MODE:             # as cartas só existem no ARAM do Caos
+                game = dict(game, aram=dict(game["aram"], cards=svc.cards.view(game["champ"])))
             return dict(svc.draft.view(), ai=svc.ai.view(), hud=hud, game=game, scout=svc.scout.view() if hud else None, scene=self.scene if self.cfg.demo else None, focus=svc.focus())
         if path == "/api/overlay":
             self.overlay.seen = time.time()
@@ -213,7 +215,7 @@ class App:
             return {"role": r, "from": [c for c, _ in eng.lab.usual(r)], "list": eng.lab.bans(r, eng.lab.usual(r), limit=10)}
         if path == "/api/aram":
             self.need_static()
-            return svc.aram.build(num("champ") or 0)
+            return dict(svc.aram.build(num("champ") or 0), cards=svc.cards.view(num("champ") or 0))
         if path == "/api/macro":
             out = svc.coach(role, num("champ"))
             out["mates"] = [dict(x, title=GENERIC.get(x["code"], x["title"])) for x in out["mates"]]
@@ -335,6 +337,8 @@ class App:
             table = (role, foe, ours, theirs, {*ours, *theirs, foe})
             mine, others = (svc.picks.best(*table, anyone=x, limit=8)["list"] for x in (False, True))
             return svc.ai.advise(role, foe, ours, [*([foe] if foe else []), *(c for c in theirs if c != foe)], (), mine, others)
+        if path == "/api/olho":                      # o que o leitor de tela viu no ARAM do Caos
+            return svc.eye.hear(b)
         if path == "/api/rest":                      # você dispensou o aviso de pausa
             svc.rest.close()
             return {"ok": True}
@@ -732,6 +736,7 @@ def main():
             pass
     if app.overlay.ok:
         app.overlay.start(url)
+        app.svc.eye.url = url
         threading.Thread(target=app.overlay.watch, args=(app.stop,), daemon=True).start()
     if a.browser:
         threading.Timer(.6, webbrowser.open, (url,)).start()

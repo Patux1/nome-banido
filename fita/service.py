@@ -8,11 +8,13 @@ from . import coach, extract, ladder, macro, sevens, stage
 from .ai import Ai
 from .aram import Aram
 from .builds import Builds
+from .cards import Cards
 from .client import Client, ClientClosed
 from .clips import Clips
 from .db import pack, unpack
 from .diary import Diary
 from .draft import Draft
+from .eye import Eye
 from .film import Film
 from .foes import Foes
 from .game import Game
@@ -60,7 +62,7 @@ class Service:
         self.picks, self.teams, self.matchup = Picks(self), Teams(self), Matchup(self)
         self.hud.mix = self.teams.mix
         self.game, self.scout, self.clips, self.film = Game(self), Scout(self), Clips(self), Film(self)
-        self.radar, self.rest = Radar(self), Rest(self)
+        self.radar, self.rest, self.cards, self.eye = Radar(self), Rest(self), Cards(self), Eye(self)
         self.jobs = {"sync": Job(), "meta": Job(), "elo": Job(), "reread": Job(), "climb": Job()}
         self.lock, self.reading = threading.Lock(), threading.Lock()
         self.client_open = False
@@ -240,6 +242,7 @@ class Service:
             self.hud.hint = self.draft.now["role"]
         self.hud.feed(g, x)
         self.rest.feed(g, x)
+        self.eye.feed(g, x)
         self.game.feed(g, x)
         self.scout.feed(g, x)
         self.film.feed(g, x)

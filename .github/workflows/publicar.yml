@@ -8,7 +8,24 @@ permissions:
 concurrency:
   group: publicar
 jobs:
+  # o leitor de texto e a foto da tela são do próprio Windows: só dá para testar em um
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Baixar o código
+        run: |
+          git init -q . && git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          git fetch -q --depth 1 origin "$GITHUB_SHA" && git checkout -q FETCH_HEAD
+      - name: Testar no Windows
+        run: |
+          export PYTHONIOENCODING=utf-8
+          for t in cartas resumo; do python -W ignore -B "tests/test_$t.py"; done
   publicar:
+    needs: windows
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -34,7 +51,7 @@ jobs:
         if: steps.v.outputs.nova
         run: |
           uv python install -q 3.13
-          for t in fita mesa mapa filme novo diario fases rota rival resumo; do uv run -q --no-project --python 3.13 python -B "tests/test_$t.py" > "/tmp/$t.txt" 2>&1 & p="${p:-} $t:$!"; done
+          for t in fita mesa mapa filme novo diario fases rota rival resumo cartas; do uv run -q --no-project --python 3.13 python -B "tests/test_$t.py" > "/tmp/$t.txt" 2>&1 & p="${p:-} $t:$!"; done
           for x in $p; do wait "${x#*:}" && echo "${x%:*}: passou" || { grep -v ResourceWarning "/tmp/${x%:*}.txt" | tail -60; ruim=1; }; done
           [ -z "${ruim:-}" ]
       - name: Montar

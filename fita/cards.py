@@ -1,0 +1,223 @@
+"""As cartas do ARAM do Caos: o tier de cada uma para o seu campeão.
+
+De onde vem o tier: AramHex, de czgreat, que soma dezenas de milhões de partidas do modo e publica o resultado sob CC BY-NC 4.0. O app baixa a tabela, compara
+cada carta com as outras da mesma cor naquele campeão e guarda só a letra. A Riot não deixa app nenhum mostrar taxa de vitória de aprimoramento, então ela não
+aparece em lugar nenhum: nem na tela, nem no banco.
+
+Quais cartas foram oferecidas o jogo não conta para programa nenhum. Quem descobre é o olho (`eye.py`), que lê o título delas na tela, e aqui o texto lido
+vira carta, pelo nome mais parecido.
+"""
+import json
+import re
+import threading
+import time
+import unicodedata
+import urllib.error
+import urllib.request
+from difflib import SequenceMatcher
+from statistics import median, pstdev
+
+HOME = "https://raw.githubusercontent.com/czgreat/aramhex-data/main/"
+CREDIT = "https://github.com/czgreat/aramhex-data"
+CD = "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/"
+NAMES = "/lol-game-data/assets/v1/cherry-augments.json"             # a mesma lista no cliente do LoL, já no idioma dele
+FRESH = 24 * 3600                                                   # de quanto em quanto tempo procurar tabela nova
+FEW = 1500                                                          # com menos jogos que isso, a carta fica sem letra naquele campeão
+PRIOR = 300                                                         # jogos no resultado médio do campeão que entram na conta, para amostra pequena não gritar
+CUT = ((1.2, "S"), (.45, "A"), (-.4, "B"), (-1.1, "C"), (-99, "D"))  # em desvios da carta do meio, entre as da mesma cor
+RARITY = {"prismatic": "prisma", "gold": "ouro", "silver": "prata", "kPrismatic": "prisma", "kGold": "ouro", "kSilver": "prata"}
+MODE = "KIWI"                                                       # como o jogo chama o ARAM do Caos
+
+
+def download(url, timeout=25):
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "NomeBanido"}), timeout=timeout) as r:
+        return json.loads(r.read())
+
+
+def grade(base, rows, rarity):
+    """As letras de um campeão: [[carta, letra]], da melhor para a pior dentro de cada cor. `rows`: {carta: {games, wins}}."""
+    by = {}
+    for i, r in rows.items():
+        if r.get("games", 0) >= FEW and i in rarity:
+            by.setdefault(rarity[i], []).append(((r["wins"] + PRIOR * base) / (r["games"] + PRIOR) - base, int(i)))
+    out = []
+    for color in ("prisma", "ouro", "prata"):
+        l = sorted(by.get(color) or [], reverse=True)
+        if len(l) < 6:                                              # pouca carta para comparar: melhor não dizer nada
+            continue
+        mid = median(x for x, _ in l)
+        wide = max(.008, pstdev(max(-.06, min(.06, x - mid)) for x, _ in l))       # um punhado de cartas absurdas não estica a régua das outras
+        out += [[i, next(t for c, t in CUT if (x - mid) / wide >= c)] for x, i in l]
+    return out
+
+
+def plain(text):
+    """Só letras e números, sem acento: o que sobra de comum entre o nome e o que foi lido na tela."""
+    t = unicodedata.normalize("NFKD", str(text or "").lower().replace("ß", "ss"))
+    return re.sub(r"[^a-z0-9]+", "", "".join(c for c in t if not unicodedata.combining(c)))
+
+
+def alike(a, b):
+    """O quanto dois textos já limpos se parecem, de 0 a 1."""
+    if a == b:
+        return 1.
+    if not a or not b or min(len(a), len(b)) / max(len(a), len(b)) < .7:
+        return 0.
+    m = SequenceMatcher(None, a, b, autojunk=False)
+    return m.ratio() if m.quick_ratio() >= .7 else 0.
+
+
+class Cards:
+    def __init__(self, svc):
+        self.svc, self.db, self.lock, self.get, self.error = svc, svc.db, threading.Lock(), download, None
+        self.tried, self.book, self.held, self.at = 0., None, {}, 0.        # book: o índice de nomes já limpo. held: {lugar: (carta, leituras sem ver)} do que está na tela agora
+
+    # --- a tabela ---------------------------------------------------------------------------------
+    @property
+    def table(self):
+        return self.db.get("cartas") or {}
+
+    def refresh(self, wait=False):
+        """Baixa a tabela se ela tem mais de um dia. Em segundo plano, a não ser que alguém esteja esperando."""
+        if not self.stale() or time.time() - self.tried < 60:
+            return
+        self.tried = time.time()
+        if wait:
+            return self.pull()
+        threading.Thread(target=self.pull, daemon=True).start()
+
+    def stale(self):
+        t = self.table
+        return time.time() - (t.get("at") or 0) > FRESH or not (self.db.get("cartas_nomes") or {}).get("list")
+
+    def pull(self):
+        with self.lock:
+            try:
+                top, old = self.get(HOME + "latest.json"), self.table
+                if old.get("seq") != top.get("seq") or old.get("v") != 1:
+                    base = HOME + str(top["path"]).strip("/") + "/"
+                    heroes, pairs, kinds = (self.get(base + f) for f in ("heroes.json", "hero_augments.json", "augments.json"))
+                    rarity = {i: RARITY[x["rarity"]] for i, x in kinds.items() if x.get("rarity") in RARITY}
+                    tiers = {c: grade(h["win_rate"], pairs.get(c) or {}, rarity) for c, h in heroes.items()}
+                    old = {"v": 1, "seq": top.get("seq"), "patch": top.get("patch"), "until": str(top.get("snapshot_at") or "")[:10], "matches": top.get("matches"), "rarity": rarity, "tiers": tiers}
+                self.db.set("cartas", dict(old, at=time.time()))
+                self.names()
+                self.error = None
+            except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+                self.error = f"Não consegui baixar o tier das cartas: {e}"
+                print("! " + self.error)
+            finally:
+                self.book = None
+                self.db.close()
+
+    # --- os nomes -----------------------------------------------------------------------------------
+    def names(self):
+        """O nome e o ícone de cada carta: do cliente do LoL, que já vem no idioma do jogo, ou da lista pública. O inglês vai junto, para quem joga em inglês."""
+        have = set(self.table.get("rarity") or {})
+        try:
+            mine = self.svc.client.get(NAMES)
+        except (RuntimeError, OSError, ValueError):
+            mine = None
+        if not isinstance(mine, list) or not mine:
+            mine = self.get(CD + "pt_br/v1/cherry-augments.json")
+        try:
+            english = {x["id"]: x.get("nameTRA") for x in self.get(CD + "default/v1/cherry-augments.json")}
+        except (OSError, ValueError, KeyError, TypeError):
+            english = {}
+        out = {}
+        for x in mine:
+            i = x.get("id")
+            if not isinstance(i, int) or i < 1000 and str(i) not in have:           # abaixo de mil são as da Arena
+                continue
+            path = str(x.get("augmentSmallIconPath") or "").lower()
+            out[str(i)] = [x.get("nameTRA") or "", english.get(i) or "", CD + "default/" + path.split("/lol-game-data/assets/")[-1] if path else "", RARITY.get(x.get("rarity"), "")]
+        if out:
+            self.db.set("cartas_nomes", {"at": time.time(), "list": out})
+
+    def card(self, i):
+        name, english, icon, color = (self.db.get("cartas_nomes") or {}).get("list", {}).get(str(i)) or ["", "", "", ""]
+        return {"id": int(i), "name": name or english or f"Carta {i}", "icon": icon, "color": (self.table.get("rarity") or {}).get(str(i)) or color}
+
+    # --- o que aparece no app -------------------------------------------------------------------------
+    def tiers(self, champ):
+        """{carta: letra} de um campeão."""
+        return dict((self.table.get("tiers") or {}).get(str(champ)) or [])
+
+    def view(self, champ):
+        """As cartas de um campeão, por cor e da melhor para a pior. Sem número nenhum: só a letra e a ordem."""
+        self.refresh()
+        t = self.table
+        rows = [dict(self.card(i), tier=x) for i, x in (t.get("tiers") or {}).get(str(champ)) or []]
+        return {"champ": champ, "patch": t.get("patch"), "until": t.get("until"), "matches": t.get("matches"), "credit": CREDIT, "error": self.error if not rows else None, "busy": not rows and self.lock.locked(),
+                "groups": [{"color": c, "list": [r for r in rows if r["color"] == c]} for c in ("prisma", "ouro", "prata")] if rows else []}
+
+    # --- o que o olho leu ----------------------------------------------------------------------------------
+    def index(self):
+        """[(nome limpo, carta)], com o nome no idioma do jogo e em inglês."""
+        if self.book is None:
+            have, out = self.table.get("rarity") or {}, {}
+            for i, (name, english, _, _) in ((self.db.get("cartas_nomes") or {}).get("list") or {}).items():
+                for n in {plain(name), plain(english)} - {""}:
+                    out.setdefault(n, []).append(int(i))
+            self.book = {n: sorted(l, key=lambda i: str(i) not in have) for n, l in out.items()}       # duas com o mesmo nome: primeiro a que tem tier
+        return self.book
+
+    def find(self, text):
+        """(carta, semelhança) do nome mais parecido com o que foi lido, ou None. Nome curto precisa bater quase inteiro."""
+        t = plain(text)
+        if len(t) < 3:
+            return None
+        hit = self.index().get(t)
+        if hit:
+            return hit[0], 1.
+        n, x = max(((n, alike(t, n)) for n in self.index()), key=lambda y: y[1], default=("", 0.))
+        return (self.index()[n][0], x) if x >= (.9 if len(n) < 8 else .8) else None
+
+    def read(self, lines, w, h):
+        """Do texto da tela para as cartas: até três, da esquerda para a direita. `lines`: [[texto, x do meio, y do meio]] em pixels do jogo.
+        Cada coluna aceita uma linha ou duas seguidas, porque nome comprido quebra."""
+        cols = {}
+        for text, x, y in lines:
+            k = round((x - w / 2) / (PITCH * h))
+            if abs(k) <= 1 and abs(x - w / 2 - k * PITCH * h) < .06 * h:             # título é centralizado: linha fora do meio da carta é outra coisa
+                cols.setdefault(k, []).append((y, x, text))
+        out = []
+        for k in sorted(cols):
+            rows, best = sorted(cols[k]), None
+            tries = [(t, x, y) for y, x, t in rows] + [(f"{a[2]} {b[2]}", (a[1] + b[1]) / 2, (a[0] + b[0]) / 2) for a, b in zip(rows, rows[1:]) if b[0] - a[0] < .05 * h]
+            for text, x, y in tries:
+                got = self.find(text)
+                if got and (best is None or (got[1], len(text)) > (best["sure"], best["long"])):          # "Aprimorar Dança da Morte" em duas linhas ganha de "Dança da Morte"
+                    best = {"id": got[0], "sure": got[1], "long": len(text), "x": round(x), "y": round(y), "slot": k + 1}
+            if best:
+                out.append(best)
+        ys = [c["y"] for c in out]
+        if len(out) > 1 and max(ys) - min(ys) > .06 * h:            # os títulos ficam na mesma altura
+            return []
+        for c in out:                                               # o título é centralizado: a carta está no meio da coluna, e não onde a letra treme
+            mid = w / 2 + (c["slot"] - 1) * PITCH * h
+            c["x"], c["y"] = round(mid) if abs(c["x"] - mid) < .02 * h else c["x"], round(median(ys))
+        return out
+
+    def look(self, lines, box, champ):
+        """Uma leitura do olho: guarda as cartas que estão na tela, com a letra de cada uma, e diz quantas são. Para começar precisa de duas, porque um nome solto
+        pode ser outra coisa. Depois, uma carta só some se faltar em duas leituras seguidas: o brilho dela às vezes atrapalha."""
+        x0, y0, w, h = box
+        got, tiers, old = self.read(lines, w, h), self.tiers(champ), self.held if time.time() - self.at < 3 else {}
+        self.at = time.time()
+        if len(got) < 2 and not old:
+            got = []
+        now = {c["slot"]: ({"id": c["id"], "name": self.card(c["id"])["name"], "tier": tiers.get(c["id"]), "x": x0 + c["x"], "y": y0 + round(c["y"] - TOP * h), "h": h}, 0) for c in got}
+        now.update({k: (c, miss + 1) for k, (c, miss) in old.items() if k not in now and miss < 1})
+        self.held = now
+        return len(now)
+
+    def clear(self):
+        self.held = {}
+
+    def now(self):
+        """As cartas que estão na tela, da esquerda para a direita, para o painel. Somem sozinhas se o olho parar de ver."""
+        return [c for _, (c, _) in sorted(self.held.items())] if self.held and time.time() - self.at < 3 else None
+
+
+PITCH, TOP = .341, .229                                             # em partes da altura do jogo: a distância entre uma carta e outra, e do título até o alto dela

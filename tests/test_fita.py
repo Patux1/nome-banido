@@ -2024,7 +2024,7 @@ class Aram(unittest.TestCase):
         self.assertEqual((b["builds"][0]["from"], b["builds"][0]["title"]), ("aram", "Canhão de vidro"))
         self.assertEqual(len({tuple(x["items"]) for x in b["builds"]}), len(b["builds"]))
         self.assertGreater(len(b["builds"]), 1)
-        self.assertTrue(b["pages"] and b["order"] and b["late"] and all("wr" not in a and "popular" not in a for a in b["augments"]))
+        self.assertTrue(b["pages"] and b["order"] and b["late"])
         self.assertEqual(self.s.aram.build(999)["builds"], [])
 
     def test_caminho_sem_jogo_da_lugar_aos_itens_mais_vistos(self):

@@ -1,10 +1,8 @@
 """ARAM e Caos: a build que mais jogam e outras que mudam de verdade o jeito de jogar.
 
 O OP.GG guarda poucos caminhos de ARAM por campeão. As variações vêm do que já foi testado no
-Rift com o mesmo campeão, e a tela diz isso. Aprimoramento aparece só por popularidade, porque a
-Riot proíbe mostrar taxa de vitória deles.
+Rift com o mesmo campeão, e a tela diz isso. As cartas do Caos ficam em cards.py.
 """
-import re
 from collections import Counter
 
 from .stats import shrink
@@ -39,11 +37,6 @@ def face(st, items):
     if tags["ArmorPenetration"] >= n * .5 and bulk < n * .6:
         return "letal"
     return "lutador" if bulk else "letal" if ad else "tanque"
-
-
-def clean(text):
-    """Tira as marcas de formatação que o jogo põe no texto."""
-    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", re.sub(r"(<br\s*/?>)+", " ", text or ""))).strip()
 
 
 class Aram:
@@ -121,8 +114,7 @@ class Aram:
                 "spells": many("summoner_spells")[0]["ids"] if many("summoner_spells") else [], "skills": many("skill_masteries")[0]["ids"] if many("skill_masteries") else [],
                 "order": self.eng.skill_order(g, {}),
                 "pages": [{"page": [[x["primary_page_id"]] + x["primary_rune_ids"], [x["secondary_page_id"]] + x["secondary_rune_ids"]],
-                           "shards": x.get("stat_mod_ids") or [5008, 5008, 5001], "n": x["play"]} for x in r[:1]],
-                "augments": [{"id": a["id"], "name": a["name"], "desc": clean(a["desc"])} for a in sorted(self.gg.augments(champ), key=lambda a: -(a.get("popular") or 0))[:8]]}
+                           "shards": x.get("stat_mod_ids") or [5008, 5008, 5001], "n": x["play"]} for x in r[:1]]}
 
     def bench(self, mine, others):
         """Seu campeão e os do banco, do mais forte no ARAM para o mais fraco."""

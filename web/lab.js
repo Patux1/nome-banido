@@ -296,7 +296,7 @@ async function viewAram() {
   try { $("#aram").innerHTML = aramSheet(await api("/api/aram?champ=" + aramChamp), true); } catch (e) { $("#aram").innerHTML = `<div class="empty"><p>${esc(e.message)}</p></div>`; }
 }
 function aramSheet(b, button) {
-  if (!b.builds.length) return `<div class="empty"><p>O OP.GG não tem build de ARAM de ${esc(cname(b.champ))}.</p></div>`;
+  if (!b.builds.length) return `<div class="empty"><p>O OP.GG não tem build de ARAM de ${esc(cname(b.champ))}.</p></div>${cardsBox(b.cards)}`;
   const page = b.pages[0];
   return `<div class="cols"><section class="build"><div class="top">${champ(b.champ, 56)}<div><h2 style="font-size:23px">${esc(cname(b.champ))}</h2><p class="dim">${b.wr ? `${pct(b.wr)} no ARAM, em ${games(b.n)}` : "ARAM"}</p></div>${button ? `<button class="btn main" data-send="${b.champ}">Enviar para o jogo</button>` : ""}</div>
       ${b.hard ? `<p class="down">Ele sofre neste modo. Se houver opção melhor no banco, considere a troca.</p>` : ""}
@@ -306,7 +306,7 @@ function aramSheet(b, button) {
         ${b.late.length ? `<div class="row"><span class="dim">Para completar</span>${b.late.map(f => item(f.id)).join("")}</div>` : ""}</section>
       ${page ? `<section><h3>Runas</h3><div class="runes">${page.page[0].slice(1).concat(page.page[1].slice(1)).map(rune).join("")}</div></section>` : ""}
       <div class="two"><section><h3>Botas</h3><div class="items">${b.boots.map(i => item(i)).join("")}</div></section><section><h3>Habilidades e feitiços</h3><div class="skills">${b.skills.map(k => `<b>${esc(k)}</b>`).join(ARROW)}</div><p>${b.spells.map(i => esc(D.spells[i]?.name || i)).join(" e ")}</p></section></div></section>
-    ${b.augments.length ? `<section class="panel"><h2>Aprimoramentos que mais escolhem com ele</h2><ul class="augs">${b.augments.map(a => `<li><b>${esc(a.name)}</b><small>${esc(a.desc)}</small></li>`).join("")}</ul><p class="help">Só no ARAM do Caos. A ordem é por popularidade, porque a Riot não permite que apps mostrem a taxa de vitória dos aprimoramentos.</p></section>` : ""}</div>`;
+</div>${cardsBox(b.cards)}`;
 }
 
 // ---------- coach ----------
