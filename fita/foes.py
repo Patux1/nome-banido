@@ -10,7 +10,13 @@ from . import kits
 from .aram import face
 
 LEVEL = (1, 8, 10, 12, 14, 16, 17)                 # nível provável quando o item de número n fecha
-NEAR = {1: 7., 2: 2.6, 3: 1.4}                     # quantas vezes o rival da rota pesa mais que os outros: quase tudo no primeiro item, e depois a rota acaba
+# Quantas vezes o rival pesa mais que os outros inimigos, por item. Medido em 176 confrontos do OP.GG: no topo e no meio ele decide o primeiro item, e depois a rota acaba.
+# Na selva ele quase não muda o que as pessoas compram, porque quem joga ali encontra o time inteiro. Embaixo são dois rivais, e nenhum deles manda sozinho
+NEAR = {"TOP": {1: 6., 2: 2.4, 3: 1.2}, "MIDDLE": {1: 6., 2: 2.4, 3: 1.2}, "JUNGLE": {1: 1.4, 2: 1.2}, "BOTTOM": {1: 2.5, 2: 1.6, 3: 1.2}, "UTILITY": {1: 2.5, 2: 1.6, 3: 1.2}}
+PARTNER = {1: 2., 2: 1.4, 3: 1.1}                  # e o parceiro do seu rival, na rota de baixo
+DUO = {"BOTTOM": "UTILITY", "UTILITY": "BOTTOM"}
+# vida que ele parece ter com três itens, contando as resistências. Medido nas builds de verdade: Kayn de assassino tem 2.800, Yasuo 3.200, Jax 4.800 e Ornn passa de 6.000
+TOUGH, FRONT = 3800, 4300
 # atributos de quem o Data Dragon ainda não trouxe, na ordem de static.BASE
 BASE = {"Marksman": (620, 104, 24, 4.4, 30, 1.3, 60, 3., .66, 3., 40), "Mage": (585, 103, 22, 4.7, 30, 1.3, 53, 3., .64, 2., 40), "Assassin": (620, 104, 30, 4.5, 33, 1.7, 62, 3.2, .65, 2.5, 40),
         "Fighter": (640, 106, 34, 4.6, 32, 2.05, 64, 3.6, .65, 2.8, 40), "Tank": (650, 108, 36, 4.8, 32, 2.05, 61, 3.4, .63, 2.5, 40), "Support": (580, 98, 27, 4.5, 30, 1.3, 50, 3., .64, 2.2, 40)}
@@ -49,6 +55,11 @@ class Foes:
         """A classe pelo que ele faz na rota em que está: Malphite de mago não é um tanque, e quem fecha três itens de tanque é. Se os itens não contradizem, vale a classe do jogo."""
         way = face(self.st, items[:3]) if len(items) >= 3 else None
         return {"mago": "Mage", "letal": "Assassin"}.get(way, cls) if cls == "Tank" else "Tank" if way == "tanque" and cls != "Support" else cls
+
+    def bulk(self, base, items, boots=None):
+        """Quanto ele aguenta com três itens, em vida que já desconta as resistências."""
+        add, n = self.total([*items[:3], *([boots] if boots else [])]), LEVEL[3]
+        return (grown(base, 0, n) + add.get("hp", 0)) * (1 + (grown(base, 2, n) + add.get("ar", 0) + grown(base, 4, n) + add.get("mr", 0)) / 200)
 
     def total(self, items):
         """Soma dos atributos de uma lista de itens."""
@@ -105,18 +116,20 @@ class Foes:
         if magic == .5 and items:                                          # dano misto: os itens dizem para que lado ele vai
             a, d = get("ap") * GOLD["ap"], get("ad") * GOLD["ad"] + get("crit") * GOLD["crit"] + get("as") * GOLD["as"] / 2
             magic = .25 + .5 * a / (a + d) if a + d else .5
+        # a classe engana: Kayn e Yasuo são lutadores na ficha e caem rápido, e Thresh é suporte e aguenta. Com a build conhecida, vale a conta
+        wall = self.bulk(base, items, boots) if len(items) >= 3 else FRONT + 1 if cls == "Tank" or cls == "Fighter" and "Assassin" not in info["tags"] and cid not in kits.CRIT else TOUGH if cls == "Fighter" and cid not in kits.CRIT else 0
         soft = cls in ("Support", "Mage") and cid in kits.PEEL and cid not in kits.ENGAGE     # encantador: quase não bate
         load = .35 if soft else LOAD.get(cls, .9) * (.7 if role == "UTILITY" and cls not in ("Tank", "Support") else 1)
         return SimpleNamespace(
-            champ=c, role=role, cls=cls, items=items, boots=boots, known=bool(items), level=level, load=load,
+            champ=c, role=role, cls=cls, items=items, boots=boots, known=bool(items), level=level, load=load, near=1., rival=False,
             hp=grown(base, 0, level) + get("hp"), ar=grown(base, 2, level) + get("ar"), mr=grown(base, 4, level) + get("mr"),
             phys=(1 - magic) * (1 - true), magic=magic * (1 - true), true=true, swing=.62 if cid in kits.AUTO else SWING.get(cls, .4), pct=kits.MELT.get(cid, 0),
             let=get("let"), arpen=min(60, get("arpen")), mpen=get("mpen"), mpenp=min(60, get("mpenp")), crit=min(100, get("crit")) if cid in kits.CRIT or get("crit") >= 25 else 0,
             heal=1. if cid in kits.HEAL_BIG else .45 if cid in kits.HEAL else 0., shield=cid in kits.SHIELD, hold=cid in kits.HOLD, burst=cls == "Assassin" or turned or cid in kits.BURST,
-            dive=cid in kits.DIVE, poke=cid in kits.POKE, tank=cls == "Tank", tough=cls in ("Tank", "Fighter"), melee=info.get("range", 0) <= 250 if info.get("range") else cls in ("Tank", "Fighter", "Assassin"))
+            dive=cid in kits.DIVE, poke=cid in kits.POKE, tank=cls == "Tank", tough=cls == "Tank" or wall >= TOUGH, front=cls == "Tank" or wall >= FRONT, melee=info.get("range", 0) <= 250 if info.get("range") else cls in ("Tank", "Fighter", "Assassin"))
 
-    def team(self, theirs, stage=3, foe=None, live=None, lanes=None):
-        """O time inteiro nessa altura, com `load` já pesando a rota e quem está na frente."""
+    def team(self, theirs, stage=3, foe=None, live=None, lanes=None, role=None):
+        """O time inteiro nessa altura, com `load` já pesando a rota e quem está na frente. `role` é a sua rota: em cada uma o rival pesa de um jeito."""
         known = [c for c in dict.fromkeys(theirs) if c in self.st.champs]
         lanes = lanes if lanes is not None else self.lanes(known)
         live = live or {}
@@ -127,7 +140,8 @@ class Foes:
             f = self.read(c, lanes.get(c), stage, live[c] if isinstance(live.get(c), dict) else None)
             if mean > 500:                                                 # quem está na frente em itens pesa mais, até o dobro
                 f.load *= max(.5, min(2., gold[c] / mean))
-            f.near = NEAR.get(stage, 1.) if c == foe else 1.
+            f.rival = c == foe
+            f.near = NEAR.get(role or f.role, NEAR["TOP"]).get(stage, 1.) if f.rival else PARTNER.get(stage, 1.) if foe and role in DUO and f.role == DUO[role] else 1.
             f.load *= f.near
             out.append(f)
         return out

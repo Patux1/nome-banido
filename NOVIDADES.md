@@ -2,6 +2,15 @@
 
 O que está aqui aparece no aviso de versão nova, dentro do app. Uma linha por item, na linguagem de quem joga.
 
+## 1.1.9
+
+- A rota em primeiro lugar nas builds: com o rival na mesa, a lista abre com a mais jogada e a que mais vence contra ele.
+- Quadro novo, O que muda contra o seu rival: as runas, a bota, os itens e os feitiços que as pessoas trocam nesse confronto, com a porcentagem de cada um.
+- A sob medida parte desse confronto para escolher runas, começo, bota e os primeiros itens. Do quarto item em diante, vale o time deles inteiro.
+- Ela também olha o seu time: se ninguém aguenta na frente, se vocês só causam um tipo de dano, se alguém já corta cura.
+- Os picks contam quem ainda pode cair contra você. Se quem bate no campeão foi banido, ele sobe. Se ainda está livre, a tela avisa.
+- Com uma chave de IA em Ajustes, ela também opina sobre qual campeão escolher, com o motivo e quem ela evitaria.
+
 ## 1.1.8
 
 - Corrigido: na 1.1.7, a lista de picks travava quando o OP.GG estava fora do ar. Agora ela abre na hora, com os últimos números guardados, e o app volta a tentar a cada minuto.

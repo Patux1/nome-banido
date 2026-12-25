@@ -93,6 +93,31 @@ class Lab:
         n, w = self.table(role, b, a).get(a, (0, 0))
         return self.versus(role, a, b, n, n - w), n
 
+    def field(self, role, gone=(), top=8):
+        """Enquanto o rival não escolhe: ([(campeão, chance de ser ele)] dos mais prováveis, [(campeão, a chance que ele tinha)] dos comuns que já saíram, quanto da rota saiu).
+        `gone`: banidos e escolhidos por alguém."""
+        rows = sorted(((self.pick(role, c), c) for c in self.lane(role)), reverse=True)
+        tot = sum(p for p, _ in rows) or 1
+        out = sum(p for p, c in rows if c in gone) / tot
+        return [(c, p / tot / ((1 - out) or 1)) for p, c in rows if c not in gone][:top], [(c, p / tot) for p, c in rows[:top + 6] if c in gone][:4], out
+
+    def open(self, role, champ, field):
+        """Como o campeão vai contra quem ainda pode aparecer na rota: {p, base, worst: (campeão, taxa), freed: [quem batia nele e já saiu]}.
+        A taxa geral já é a média contra todo mundo. Um ban muda só isto: tira gente dessa média, e sem o pior confronto a vitória esperada sobe.
+        Quem bate nele é quem vence mais do que a força dos dois explica: o Sion que vence de todo mundo não é um problema deste campeão."""
+        left, away, out = field
+        base, seen = self.wr(role, champ)[0], {}
+        for foe, _ in (*left, *away):
+            n, w = self.table(role, foe).get(champ, (0, 0)) if foe != champ else (0, 0)
+            if n >= 100:
+                seen[foe] = self.versus(role, champ, foe, n, n - w)
+        hard = lambda foe: foe in seen and seen[foe] < .49 and seen[foe] <= self.versus(role, champ, foe, 0, 0) - .02
+        worst = min(((f, seen[f]) for f, _ in left if hard(f)), key=lambda x: x[1], default=None)
+        was = {**{f: p * (1 - out) for f, p in left}, **dict(away)}                # a chance de cada um antes de alguém sair
+        rest = (base - sum(was[f] * v for f, v in seen.items())) / ((1 - sum(was[f] for f in seen)) or 1)      # a média contra quem não foi perguntado
+        now = sum(p * seen.get(f, rest) for f, p in left) + (1 - sum(p for _, p in left)) * rest
+        return {"p": now, "base": base, "worst": worst, "freed": [f for f, _ in away if hard(f)]}
+
     def duo(self, ra, a, rb, b, fresh=None):
         """Quanto a dupla rende além do que os dois já rendem sozinhos (em logit) e com quantos jogos.
         `fresh` é um campeão ainda em avaliação: olha só a lista do parceiro, para não fazer um pedido por candidato."""

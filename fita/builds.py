@@ -16,6 +16,7 @@ logit = lambda p: math.log(p / (1 - p))
 sig = lambda x: 1 / (1 + math.exp(-x))
 
 FOES = 5                    # quantos confrontos comuns entram na soma
+DUEL = 100                  # jogos contra o seu rival para o confronto abrir a lista
 FEW = 30                    # jogos que a página de runas precisa ter para valer em uma rota em que o campeão quase não aparece
 BARE = {2003, 3865}         # só o suporte começa sem item de rota: o dele vem à parte, e o OP.GG lista as poções
 # que jeito de itemizar cada runa principal costuma acompanhar. Só decide que runa anda com que itens nas opções alternativas.
@@ -122,11 +123,15 @@ top = lambda acc: max(acc, key=lambda k: acc[k][0], default=None)
 # quantos jogos valem para acreditar pela metade: (na diferença geral, na diferença que só existe contra esse rival).
 # Diferença entre páginas de runa costuma ser de um ponto; entre itens na mesma posição, de uns dois
 TRUST = {"runes": (1500, 2500), "paths": (900, 2000), "deep": (900, 2000), "boots": (1000, 2000), "slots": (700, 1500)}
+# e para acreditar que contra ele as pessoas mudam mesmo de escolha. O OP.GG guarda poucos jogos do começo, dos feitiços e das habilidades de cada confronto
+HABIT = {"start": 25, "spells": 25, "skills": 25}
 
 
 def merge(general, duel=None, kind="slots", whole=None, whole_duel=None):
     """Junta o geral com o confronto: {chave: linha}. O geral puxa para a média da categoria e o confronto puxa para o geral.
-    `edge` é quanto a opção rende acima da média, em pontos, já descontada a sorte de amostra pequena. É o que ordena."""
+    `edge` é quanto a opção rende acima da média, em pontos, já descontada a sorte de amostra pequena.
+    `there` é a parcela que faz isso contra esse rival, e `turn`, o quanto ela cresce ou encolhe perto dos outros rivais (0,7 é o dobro). É aqui que a rota aparece:
+    a vitória de cada item quase não muda de um rival para outro, mas o que as pessoas compram muda muito (Volibear faz Semblante contra Akali, e contra Yasuo não)."""
     k, kd = TRUST.get(kind, TRUST["slots"])
     def base(acc):
         n, w = sum(a[0] for a in acc.values()), sum(a[1] for a in acc.values())
@@ -134,12 +139,15 @@ def merge(general, duel=None, kind="slots", whole=None, whole_duel=None):
     duel = duel or {}
     bg = base(whole or general)
     bd = base(whole_duel or duel) if duel else bg
-    tot, out = sum(a[0] for a in general.values()) or 1, {}
+    tot, vtot, out = sum(a[0] for a in general.values()) or 1, sum(a[0] for a in duel.values()), {}
+    others, hold = tot - vtot if tot - vtot >= 60 else 0, HABIT.get(kind, 120)          # a soma já inclui o confronto: a comparação é com os outros rivais
     for key in dict.fromkeys([*general, *duel]):
         (n, w), (vn, vw) = general.get(key, (0, 0)), duel.get(key, (0, 0))
         lift = logit(shrink(w, n, k, bg)) - logit(bg)
         p = shrink(vw, vn, kd, sig(logit(bd) + lift)) if duel else sig(logit(bg) + lift)
-        out[key] = {"n": n, "w": w, "vn": vn, "vw": vw, "edge": 100 * (p - (bd if duel else bg)), "share": n / tot}
+        usual = max(0, n - vn) / others if others else n / tot
+        there = (hold * usual + vn) / (hold + vtot) if duel else n / tot
+        out[key] = {"n": n, "w": w, "vn": vn, "vw": vw, "edge": 100 * (p - (bd if duel else bg)), "share": n / tot, "there": there, "usual": usual, "turn": math.log((there + .04) / (usual + .04)) if duel and others else 0.}
     return out
 
 
@@ -230,7 +238,7 @@ class Builds:
     def tables(self, d):
         """Runas, caminhos, botas e itens por posição, já com o confronto dentro."""
         if "tables" not in d:
-            s, v = d["sum"], d["duel"]
+            s, v = d["sum"], d.get("duel")
             get = lambda k: merge(getattr(s, k), v and getattr(v, k), k)
             d["tables"] = {"runes": merge(s.runes, v and v.runes, "runes", s.pages, v and v.pages), "paths": get("paths"), "deep": get("deep"), "boots": get("boots"), "last": get("last"),
                            "start": get("start"), "spells": get("spells"), "skills": get("skills"), "slots": {n: merge(s.slots[n], v and v.slots[n]) for n in s.slots}}
@@ -277,15 +285,53 @@ class Builds:
                 out.append(i)
         return out
 
-    def bits(self, d):
-        """Começo, bota, feitiços e habilidades mais jogados."""
+    def lead(self, d, kind, plain=False):
+        """O que mais fazem nessa rota contra o seu rival. Sem rival, ou com `plain`, o que mais fazem na rota."""
+        rows = self.tables(d)[kind]
+        return max(rows, key=lambda k: (0 if plain else rows[k]["there"], rows[k]["n"]), default=None)
+
+    def shift(self, d):
+        """O que as pessoas mudam de verdade contra o seu rival, do que mais muda para o que menos muda: [{what, slot, ids, here, usual, n}].
+        `here` é a parcela que faz isso contra ele, e `usual`, contra os outros rivais comuns. Só entra o que passa da sorte de uma amostra pequena."""
+        s, v, out = d["sum"], d.get("duel"), []
+        if not v or v.n < DUEL:
+            return []
+        def look(what, whole, mine, slot=0, least=.06, wear=lambda k: [k], once=False):
+            a, b = Counter(), Counter()                          # contra ele, contra os outros
+            for acc, c in ((whole, b), (mine, a)):
+                for k, (n, _) in acc.items():
+                    for x in wear(k):
+                        c[x] += n
+            here, tot = sum(n for n, _ in mine.values()), sum(n for n, _ in whole.values())
+            rest = tot - here
+            if here < 80 or rest < 200:
+                return
+            rows = []
+            for x in b:
+                p, q = a[x] / here, max(0, b[x] - a[x]) / rest
+                luck = 2.5 * math.sqrt(max(p, q, .01) * (1 - min(max(p, q), .99)) * (1 / here + 1 / rest))
+                if max(p, q) >= least and abs(p - q) > luck and abs(math.log((p + .02) / (q + .02))) >= .3:
+                    rows.append({"what": what, "slot": slot, "ids": list(x) if isinstance(x, tuple) else [x], "here": round(p, 4), "usual": round(q, 4), "n": here, **({"key": x in heads} if what == "runa" else {})})
+            out.extend(sorted(rows, key=lambda r: (r["here"] < r["usual"], weight(r)))[:1] if once else rows)      # um só: o que passam a fazer diz mais que o que deixam de fazer
+        heads = {k[1][0] for k in s.runes}
+        weight = lambda r: -abs(math.log((r["here"] + .02) / (r["usual"] + .02))) * math.sqrt(max(r["here"], r["usual"]))
+        look("runa", s.runes, v.runes, wear=lambda k: {*k[1], *k[3]}, least=.1)
+        for n in (1, 2, 3):
+            look("item", s.slots[n], v.slots[n], n)
+        look("bota", s.boots, v.boots)
+        look("inicio", s.start, v.start, least=.15, once=True)
+        look("feitico", s.spells, v.spells, least=.15, once=True)
+        return sorted(out, key=weight)
+
+    def bits(self, d, plain=False):
+        """Começo, bota, feitiços e habilidades: a rota decide tudo isso, então vale o que mais fazem contra o seu rival. `plain` não olha para ele."""
         s, over = d["sum"], d["over"]
-        pick = lambda acc, k: list(top(acc) or (many(over, k)[0]["ids"] if many(over, k) else []))
+        pick = lambda kind, k: list(self.lead(d, kind, plain) or (many(over, k)[0]["ids"] if many(over, k) else []))
         order = over.get("skills") if isinstance(over.get("skills"), dict) else None
-        skills = pick(s.skills, "skill_masteries")
+        skills = pick("skills", "skill_masteries")
         same = {o: v for o, v in s.orders.items() if skills and self.maxes(o) == skills}
-        return {"start": [i for i in pick(s.start, "starter_items") if i in self.st.items], "boots": top(s.boots) or next((b for x in many(over, "boots") for b in [self.st.shop(x["ids"][0])] if b), None),
-                "spells": pick(s.spells, "summoner_spells"), "skills": skills, "order": list(top(same or s.orders) or (order or {}).get("order") or [])}
+        return {"start": [i for i in pick("start", "starter_items") if i in self.st.items], "boots": self.lead(d, "boots", plain) or next((b for x in many(over, "boots") for b in [self.st.shop(x["ids"][0])] if b), None),
+                "spells": pick("spells", "summoner_spells"), "skills": skills, "order": list(top(same or s.orders) or (order or {}).get("order") or [])}
 
     @staticmethod
     def maxes(order):
@@ -301,17 +347,20 @@ class Builds:
         return face(self.st, core) in FITS.get(key[1][0], "").split()
 
     # --- as opções ----------------------------------------------------------------------
-    def option(self, d, id, group, title, sub, rk, pk, **kw):
-        """Uma opção inteira a partir da chave da runa e da chave do caminho."""
-        t, s, b = self.tables(d), d["sum"], self.bits(d)
+    def option(self, d, id, group, title, sub, rk, pk, plain=False, **kw):
+        """Uma opção inteira a partir da chave da runa e da chave do caminho. `plain`: a da rota, sem nada que dependa do rival."""
+        t, s, v, b = self.tables(d), d["sum"], None if plain else d.get("duel"), self.bits(d, plain)
+        near = lambda kind, k: v if v and getattr(v, kind).get(k, (0,))[0] >= 30 else s                      # a ordem de compra e os fragmentos também mudam com o rival
         page = [list(x) for x in s.best_shape(rk)]
-        core = list(s.best_shape(pk)) if pk else []
+        core = list(near("paths", pk).best_shape(pk)) if pk else []
+        bits = near("runes", rk).shards.get(rk) or s.shards.get(rk)
         later = self.later(d, core) if core else []
-        return dict({"id": id, "group": group, "title": title, "sub": sub, "tags": [], "page": page, "shards": list(s.shards[rk].most_common(1)[0][0]) if s.shards.get(rk) else [5008, 5008, 5001],
+        return dict({"id": id, "group": group, "title": title, "sub": sub, "tags": [], "page": page, "shards": list(bits.most_common(1)[0][0]) if bits else [5008, 5008, 5001],
                      "runes": rate(t["runes"][rk]), "items": core, "path": rate(t["paths"][pk]) if pk else None, "later": later, "full": self.full(core, later)}, **dict(b, **kw))
 
     def stats(self, champ, role, enemy=None):
-        """As opções que saem dos números: mais jogada, a que mais vence, alternativas e as de outros elos."""
+        """As opções que saem dos números. A rota vem primeiro: com o rival na mesa, abrem a lista a mais jogada e a que mais vence CONTRA ELE.
+        Depois vêm a mais popular do seu elo, a da rota sem olhar o rival, as alternativas e as de outros elos."""
         d = self.data(champ, role, enemy)
         if not d or not d["sum"].runes:
             return self.fallback(champ, role, d)
@@ -330,21 +379,37 @@ class Builds:
             used[(rk, pk)] = o = self.option(d, id, "numeros", title, sub, rk, pk, **kw)
             out.append(o)
         r0, p0 = rs[0], ps[0] if ps else None
-        pick, mine = self.gg.elo(), None
+        pick, mine, foe = self.gg.elo(), None, d["duel"] and d["duel"].n >= DUEL and self.st.champ_name(enemy)
         x = d["elo"] and self.from_overall(d, d["elo"])
-        if x:                                                # filtro de elo: a mais jogada dele abre a lista, e é ela a "mais popular"
-            rk, pk, extra = x
-            used[(rk, pk)] = mine = dict(self.bits(d), id="popular", group="numeros", title=f"Mais popular {ELOS[pick][2]}", sub="só com jogos desse elo", tags=[], **extra)
-            out.append(mine)
-        add(*(("geral", "Mais popular de Esmeralda para cima") if mine else ("popular", "Mais popular")), "o padrão de quem joga com ele", r0, p0)
         best = max(ps, key=lambda k: paths[k]["edge"]) if ps else None
         fine = [k for k in rs if not best or self.fits(k, best)] or rs
         boots = {b: r for b, r in t["boots"].items() if r["share"] >= .08}
-        add("vence", "Maior taxa de vitória", "a melhor taxa entre as que têm muitos jogos", max(fine, key=lambda k: runes[k]["edge"]), best, tag="maior taxa de vitória",
-            **({"boots": max(boots, key=lambda b: boots[b]["edge"])} if boots else {}))
+        def winner(title):
+            add("vence", title, "a melhor taxa entre as que têm muitos jogos", max(fine, key=lambda k: runes[k]["edge"]), best, tag=title[:1].lower() + title[1:],
+                **({"boots": max(boots, key=lambda b: boots[b]["edge"])} if boots else {}))
+        if foe:
+            rv, pv = self.lead(d, "runes"), self.lead(d, "paths")
+            if pv and not self.fits(rv, pv):                 # a runa e os itens vêm de listas separadas: não vale juntar runa de um jeito de jogar com item de outro
+                rv = max([k for k in runes if self.fits(k, pv) and runes[k]["there"] >= .5 * runes[rv]["there"]] or [rv], key=lambda k: runes[k]["there"])
+            add("popular", f"Mais jogada contra {foe}", "o que mais fazem nessa rota contra esse rival", rv, pv)
+            winner(f"Maior vitória contra {foe}")
+        if x:                                                # filtro de elo: sem rival na mesa, a mais jogada dele abre a lista, e é ela a "mais popular"
+            rk, pk, extra = x
+            if (rk, pk) in used:
+                used[(rk, pk)]["tags"].append(f"mais popular {ELOS[pick][2]}")
+                mine = used[(rk, pk)]
+            else:
+                used[(rk, pk)] = mine = dict(self.bits(d), id="elo" if foe else "popular", group="numeros", title=f"Mais popular {ELOS[pick][2]}", sub="só com jogos desse elo", tags=[], **extra)
+                out.append(mine)
+        if mine or foe:
+            add("geral", "Mais popular de Esmeralda para cima" if mine else "Mais popular na rota", "o padrão de quem joga com ele, sem olhar o rival" if foe else "o padrão de quem joga com ele", r0, p0, plain=True)
+        else:
+            add("popular", "Mais popular", "o padrão de quem joga com ele", r0, p0)
+        if not foe:
+            winner("Maior taxa de vitória")
         keys = {k[1][0] for k, _ in used}
         for k in rs:                                         # outra runa principal, com o caminho mais jogado que combina com ela
-            if len(out) >= 5:
+            if len(out) >= (6 if foe else 5):
                 break
             if k[1][0] not in keys:
                 keys.add(k[1][0])
@@ -352,7 +417,7 @@ class Builds:
                 fresh = [p for p in free if p not in {x for _, x in used}] or free
                 add(f"alt{len(out)}", f"Com {name(k)}", "outra runa principal", k, fresh[0] if fresh else None)
         for p in ps:                                         # e outro jeito de itemizar, se nenhum cartão mostrou ainda
-            if len(out) >= 6:
+            if len(out) >= (7 if foe else 6):
                 break
             if p not in {x for _, x in used} and all(len(set(p) & set(x or ())) <= 1 for _, x in used):
                 k = next((k for k in rs if self.fits(k, p)), rs[0])
@@ -396,7 +461,7 @@ class Builds:
         return own + ([] if own and own[0][1] == "master_plus" else [("mestre", "master_plus", "do Mestre para cima")])
 
     def from_overall(self, d, o):
-        """A opção de um recorte de elo: o OP.GG só dá a runa e o caminho mais jogados dele."""
+        """A opção de um recorte de elo: o OP.GG só dá a runa e o caminho mais jogados dele. `d` pode faltar, quando só interessam os itens."""
         rows = lambda k: [x for x in many(o, k) if x.get("ids")]
         rune, core = o.get("runes"), rows("core_items")
         rune = rune[0] if isinstance(rune, list) and rune else rune
@@ -414,6 +479,16 @@ class Builds:
                  "later": later, "full": self.full(ids, later)}
         if boots:
             extra["boots"] = boots
+        for name, k in (("start", "starter_items"), ("spells", "summoner_spells"), ("skills", "skill_masteries")):       # o começo, os feitiços e as habilidades também são desse elo
+            got = [i for i in (rows(k) or [{"ids": []}])[0]["ids"] if name != "start" or i in self.st.items]
+            if got:
+                extra[name] = got
+        order = next((x["order"] for x in many(o, "skills") if x.get("order")), None)
+        if order and extra.get("skills") == self.maxes(order):
+            extra["order"] = list(order)
+        elif d and extra.get("skills"):                      # sem a ordem nível a nível desse elo, vale a mais jogada que chega no mesmo lugar
+            same = {k: v for k, v in d["sum"].orders.items() if self.maxes(k) == extra["skills"]}
+            extra["order"] = list(top(same) or ())
         return rune_key(rune), tuple(sorted(ids)), extra
 
     def fallback(self, champ, role, d):
@@ -442,7 +517,7 @@ class Builds:
         """Tudo que a tela de escolha precisa, menos pros e mains, que chegam depois."""
         d = self.data(champ, role, enemy)
         out = {"champ": champ, "role": role, "enemy": enemy if d and d["duel"] else None, "asked": enemy, "options": [], "auto": self.svc.cfg["auto_pick"], "rare": d["rare"] if d else 0, "home": self.gg.spots().get(champ, (0, None, None))[1],
-               "from": {"foes": d["sum"].foes, "n": d["sum"].n} if d else None, "elo": self.gg.elo(), "thin": bool(self.gg.elo() and d and not (d["elo"] and self.from_overall(d, d["elo"])))}
+               "from": {"foes": d["sum"].foes, "n": d["sum"].n} if d else None, "shift": self.shift(d) if d else [], "duel": d["duel"].n if d and d["duel"] else 0, "elo": self.gg.elo(), "thin": bool(self.gg.elo() and d and not (d["elo"] and self.from_overall(d, d["elo"])))}
         if d:
             out["options"] = self.flavor(self.stats(champ, role, enemy), champ, role)
             made = self.svc.tailor.build(champ, role, enemy, theirs, live, have, how) if theirs or enemy else None

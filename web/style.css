@@ -300,6 +300,8 @@ dialog::backdrop{background:rgba(5,8,10,.78)}dialog form{margin:0;max-width:none
 .shards{display:grid;gap:6px;padding-top:11px;border-top:1px solid var(--line)}.shards .runerow{min-height:24px}
 .slotrow{display:grid;grid-template-columns:62px minmax(0,1fr);gap:12px;align-items:center;padding-top:9px;border-top:1px solid var(--line)}
 .slotrow .items{gap:8px 20px}.slotrow small{display:block;color:var(--dim);font-size:13.5px}.slotrow .best .pic{box-shadow:0 0 0 1.5px var(--gold)}
+.advice{border-top:1px solid var(--gold-line);border-bottom:1px solid var(--gold-line);background:var(--gold-wash);padding:14px 16px 13px;margin:0 0 20px;display:grid;gap:10px}.advice header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}.advice .picks{border-bottom:0}.advice li.pick.now{align-items:center}.advice li.pick:first-child{border-top:0}
+.shift table{width:100%;border-collapse:collapse}.shift td,.shift th{padding:6px 10px 6px 0;border-top:1px solid var(--line);text-align:left;vertical-align:middle}.shift thead th{border-top:0;padding-top:0;font-weight:400;font-size:13.5px;color:var(--dim)}.shift td:first-child{width:1%;white-space:nowrap}.shift td.num,.shift th:nth-child(n+3){text-align:right;padding-right:0;padding-left:12px;white-space:nowrap}.shift td b{font-weight:600}.shift .row{gap:4px;flex-wrap:nowrap}
 .whys{list-style:none;padding:0;display:grid;gap:10px}.whys li{display:flex;gap:12px;align-items:center}.whys small{display:block;color:var(--dim);font-size:14px;line-height:1.38}.whys b{font-weight:600}.whys .tag{margin-left:auto}
 @container (min-width:860px){
   .bp-detail{position:sticky;top:calc(var(--mast) + 12px);max-height:calc(100vh - var(--mast) - 24px)}.bp-body{overflow:auto;scrollbar-width:thin}

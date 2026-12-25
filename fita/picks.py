@@ -1,13 +1,14 @@
 """O melhor campeão para ESTA partida: cada candidato contra cada inimigo, e contra o que falta no seu time.
 
-A base da nota são números: a taxa do candidato na rota ou contra o seu rival, pelo OP.GG, mais o seu estilo e a sua mão com ele.
+A base da nota são números: a taxa do candidato contra o seu rival, pelo OP.GG, mais o seu estilo e a sua mão com ele. Enquanto o rival não
+escolhe, vale a vitória esperada contra quem ainda pode cair: ban e pick tiram gente da mesa, e o pior confronto que sobrou aparece como aviso.
 Em cima disso vem o que o OP.GG não mede, porque ele só cruza quem se enfrenta na rota: se o candidato derrete o tank deles, se
 morre para quem pula, se segura o carry, se o time precisa do dano dele. São regras escritas à mão (listas em kits.py), valem pouco
 cada uma, têm teto, e cada ponto aparece na tela com o nome de quem causou.
 """
 from . import kits
-from .foes import join
-from .opgg import ELOS
+from .foes import DUO, join
+from .opgg import ELOS, Cold
 
 AT = {"TOP": "no topo", "JUNGLE": "na selva", "MIDDLE": "no meio", "BOTTOM": "de atirador", "UTILITY": "de suporte"}
 CLASH, NEED = 10., 11.                             # teto do que as regras somam ou tiram, em pontos da nota: inimigos e time
@@ -63,11 +64,12 @@ class Picks:
         i, name, out = self.st.champs[me.champ]["id"], self.st.champ_name, []
         ids, magic, n = {f.champ: self.st.champs[f.champ]["id"] for f in ours}, sum(f.magic / ((f.magic + f.phys) or 1) for f in ours), len(ours)
         has = lambda kit: [c for c in ids if ids[c] in kit]
-        if n >= 3 and (magic <= .6 or magic >= n - .6):
+        sure = {2: .45, 3: .8}.get(n, 1.)                                      # com dois na mesa já dá para ver a tendência, mas ela ainda pode mudar
+        if n >= 2 and (magic <= .2 * n or magic >= .8 * n):
             want = magic <= n / 2                                          # True: falta dano mágico
             far = me.magic + me.true if want else me.phys + me.true
-            out.append((11 * far - 4, f"o seu time só tem dano {'físico' if want else 'mágico'}, e ele equilibra" if far >= .7 else f"deixa o seu time só com dano {'físico' if want else 'mágico'}" if far <= .3 else ""))
-        if n >= 3 and me.tough and not any(f.tough for f in ours):
+            out.append((sure * (11 * far - 4), f"o seu time só tem dano {'físico' if want else 'mágico'}, e ele equilibra" if far >= .7 else f"deixa o seu time só com dano {'físico' if want else 'mágico'}" if far <= .3 else ""))
+        if n >= 3 and me.front and not any(f.front for f in ours):
             out.append((6 if me.tank else 4.5, "falta uma linha de frente no seu time"))
         if n >= 3 and i in kits.ENGAGE and not has(kits.ENGAGE):
             out.append((3.5, "o seu time ainda não tem quem inicie as lutas"))
@@ -81,10 +83,11 @@ class Picks:
             out.append(((3.5 if me.tank else 2) + (1.5 if i in wall else 0), f"eles causam quase só dano {kind}, e {'armadura' if kind == 'físico' else 'resistência mágica'} segura todos"))
         return out
 
-    def best(self, role, foe=None, allies=(), theirs=(), taken=(), anyone=False, limit=5):
+    def best(self, role, foe=None, allies=(), theirs=(), taken=(), anyone=False, limit=5, deep=True):
         """Os melhores picks. allies: {rota: campeão}, ou lista quando a rota de cada um não é conhecida. theirs: o time deles, na mesma ideia.
 
-        `anyone` olha a rota inteira e tira a sua experiência da conta: é o melhor pick mesmo que você nunca tenha encostado nele."""
+        `anyone` olha a rota inteira e tira a sua experiência da conta: é o melhor pick mesmo que você nunca tenha encostado nele.
+        `deep` faz as perguntas que demoram: quem ainda pode cair contra você e a build de verdade dos primeiros da lista. Sem ele, a lista sai na hora."""
         eng, name, svc = self.eng, self.st.champ_name, self.svc
         where = allies if isinstance(allies, dict) else {}
         mates = [c for c in (where.values() if where else allies) if c]
@@ -110,12 +113,15 @@ class Picks:
             who = who_in(r, a)
             if who and r != role:
                 duo[a] = (r, eng.gg.duos(r, who["name"], role))
-        out = []
-        for c in seen or free if anyone else pool or seen or free:
-            champ = c["champ"]
-            if champ not in self.st.champs:
-                continue
-            me, plus, minus, versus = svc.foes.read(champ, role, 3, light=True), [], [], []
+        cards = {c["champ"]: c for c in (seen or free if anyone else pool or seen or free) if c["champ"] in self.st.champs}
+        table = eng.lab.field(role, {*taken, *mates, *them}) if deep and not foe else None
+        if table:                                                          # uma pergunta por rival provável responde por todos os candidatos de uma vez
+            eng.gg.many([lambda f=f: eng.lab.table(role, f) for f, _ in (*table[0], *table[1])])
+
+        def judge(champ, light):
+            """A ficha inteira de um candidato nesta mesa."""
+            c = cards[champ]
+            me, plus, minus, versus = svc.foes.read(champ, role, 3, light=light), [], [], []
             pair, up, down = 0., [], []
             for a, (r, with_) in duo.items():
                 if with_.get(champ, (0, 0))[0] >= 150:
@@ -127,13 +133,25 @@ class Picks:
                 plus.append((3, f"rende bem ao lado de {join(up)}"))
             if down:
                 minus.append((-3, f"costuma ir mal ao lado de {join(down)}"))
+            wait = 0.
+            if table:                                                      # sem rival na mesa: o que muda porque alguém já saiu, e o risco de levar o pior confronto
+                o = eng.lab.open(role, champ, table)
+                wait = clip(500 * (o["p"] - o["base"]), 6)
+                if o["freed"]:
+                    many = len(o["freed"]) > 1
+                    plus.append((2.2 + max(0, wait), f"{join([name(f) for f in o['freed'][:2]])}, que {'batem' if many else 'bate'} nele, já {'saíram' if many else 'saiu'} da mesa"))
+                if o["worst"] and o["worst"][1] <= .475:
+                    much = min(4, 1 + 80 * (.475 - o["worst"][1]))
+                    wait -= much
+                    minus.append((-1.5 - much, f"{name(o['worst'][0])} ainda pode cair contra você, e vence {1 - o['worst'][1]:.0%}"))
             hits, vs = 0., c["vs"] if c["vs"] and c["vs"]["n"] >= 100 else None
             for f in team:
                 if f.champ == foe:                                         # contra o rival da rota tem número de verdade: vale ele
                     p = vs["wr"] - .5 if vs else 0
                     versus.append({"champ": f.champ, "lane": True, "x": round(60 * p, 1), "why": f"{vs['wr']:.1%} de vitória em {vs['n']} jogos".replace(".", ",") + (f" de Esmeralda para cima, com a força de cada um {ELOS[eng.gg.on][2]}" if eng.gg.on else "") if vs else "sem jogo suficiente no OP.GG"})
                     continue
-                rows = self.clash(me, f)
+                duo_lane = 1.5 if f.role and DUO.get(role) == f.role else 1.              # embaixo, o parceiro do seu rival também está na sua rota
+                rows = [(p * duo_lane, t) for p, t in self.clash(me, f)]
                 x = sum(p for p, _ in rows)
                 hits += x
                 top = max(rows, key=lambda r: abs(r[0]), default=None)
@@ -145,7 +163,7 @@ class Picks:
             for p, t in need:
                 if t and abs(p) >= 1.5:
                     (plus if p > 0 else minus).append((p, t))
-            bonus = clip(hits, CLASH) + clip(sum(p for p, _ in need), NEED) + pair
+            bonus = clip(hits, CLASH) + clip(sum(p for p, _ in need), NEED) + pair + wait
             why = [f"{vs['wr']:.1%} contra {name(foe)}".replace(".", ",")] if vs else []
             why += self.merge(plus, 3 - len(why))
             og, ow = c["own"]
@@ -162,9 +180,26 @@ class Picks:
                 minus.append((-2.3, f"só {c['share']:.0%} dos jogos dele são {AT[role]}"))
             if not vs and (anyone or not why):
                 why.insert(0, f"{c['wr']:.1%} {eng.lab.where()}".replace(".", ","))
-            out.append(dict(c, score=max(0, min(100, c["score"] + bonus)), why=why, but=self.merge(minus, 2), versus=versus, rules=round(bonus, 1), new=not og and not c["away"] and c["here"] < 10_000))
-        out.sort(key=lambda c: (-c["score"], c["rank"]))
+            return dict(c, score=max(0, min(100, c["score"] + bonus)), why=why, but=self.merge(minus, 2), versus=versus, rules=round(bonus, 1), new=not og and not c["away"] and c["here"] < 10_000)
+
+        order = lambda c: (-c["score"], c["rank"])
+        out = sorted((judge(c, True) for c in cards), key=order)
+        if deep and (team or ours):                                        # quem ficou na frente é relido pela build que faz NESTA rota, e não pela classe
+            head = [c["champ"] for c in out[:limit + 6]]
+            eng.gg.many([lambda c=c: svc.foes.usual(c, role) for c in head])
+            out = sorted([*(judge(c, False) for c in head), *out[limit + 6:]], key=order)
         return {"list": out[:limit], "from_pool": bool(pool) and not anyone}
+
+    def fast(self, *a, **kw):
+        """(lista, se já é a inteira). A conta inteira, se tudo que ela pergunta já está guardado. Senão a rápida, na hora, para a inteira entrar por cima."""
+        gg = self.eng.gg
+        try:
+            with gg.rush("cache"):
+                return self.best(*a, **kw), True
+        except Cold:
+            pass
+        with gg.rush("ja"):
+            return self.best(*a, **dict(kw, deep=False)), False
 
     @staticmethod
     def merge(rows, limit):
@@ -186,6 +221,7 @@ class Picks:
 
 
 HEADS = ("derrete ", "elimina ", "atrapalha os ataques básicos de ", "aguenta bem o dano de ", "quase não causa dano em ", "segura a entrada de ", "quase não sofre com o controle de ")
+TAILS = ((" não tem fuga quando você entra", " não têm fuga quando você entra"), (" pula em você, que não tem fuga", " pulam em você, que não tem fuga"))
 
 
 def join_heads(old, new):
@@ -193,8 +229,21 @@ def join_heads(old, new):
     for h in HEADS:
         if old.startswith(h) and new.startswith(h):
             tail = " em um combo" if old.endswith(" em um combo") and new.endswith(" em um combo") else ""
-            a, b = old[len(h):len(old) - len(tail)], new[len(h):len(new) - len(tail)]
-            if " e " in a:
-                return None if a.count(",") else f"{h}{a.replace(' e ', ', ')} e {b}{tail}"
-            return f"{h}{a} e {b}{tail}"
+            names = both(old[len(h):len(old) - len(tail)], new[len(h):len(new) - len(tail)])
+            return names and h + names + tail
+    for one, many in TAILS:
+        for end in (one, many):
+            if new.endswith(one) and old.endswith(end):
+                names = both(old[:-len(end)], new[:-len(one)])
+                return names and names + many
     return None
+
+
+def both(a, b, pair="Nunu e Willump"):
+    """"Ornn e Malphite" mais "Leona" vira "Ornn, Malphite e Leona". Quatro nomes já é lista demais."""
+    a = a.replace(pair, "\0")                                               # este já tem um "e" no nome
+    if " e " in a:
+        if "," in a:
+            return None
+        a = a.replace(" e ", ", ")
+    return f"{a} e {b}".replace("\0", pair)

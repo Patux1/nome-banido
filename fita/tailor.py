@@ -1,7 +1,10 @@
 """Build sob medida: olha inimigo por inimigo e monta os seis itens que mais rendem contra ESTE time.
 
+0. A rota primeiro: runas, item inicial, feitiços, bota e os primeiros itens partem do que as pessoas mudam contra o SEU rival (`habit`). Do terceiro
+   item em diante ele vira um inimigo como os outros.
 1. Leitura (foes.py): vida, armadura e resistência que cada um deles costuma ter naquela altura, de que tipo é o dano dele,
-   se vive de ataque básico, se apaga em um combo, se cura, se prende.
+   se vive de ataque básico, se apaga em um combo, se cura, se prende. O seu time também entra (`company`): quem aguenta na frente, de que tipo
+   é o dano de vocês e quem já corta cura.
 2. Conta (`power`): quanto cada item aumenta o seu dano nesses cinco e quanto aumenta o tempo que você fica de pé contra o dano
    deles. O peso de cada lado depende do que o seu campeão faz: carry vive de dano, tank vive de ficar de pé.
 3. Evidência (`proof`): o que o OP.GG mostra do item nessa posição, nesse campeão e contra esse rival. Pesa mais nos primeiros
@@ -25,8 +28,12 @@ FACE_NAME = {"critico": "de crítico", "contato": "de ataque rápido", "letal": 
 AIM = {"critico": (1., 1., 1.), "contato": (1., 1., 1.), "letal": (.1, .4, 1.3), "mago": (.4, .7, 1.2), "magoduro": (.8, 1., 1.), "lutador": (.6, 1., 1.), "tanque": (.5, .8, 1.), "guarda": (.5, .8, 1.), "apoio": (.5, .8, 1.)}
 SPAN = (0, .3, .23, .18, .14, .09, .06)          # quanto pesa cada momento da partida, pela quantidade de itens: ganhar a rota vale muito
 TAIL = [sum(SPAN[n:]) for n in range(7)]           # e a partir de cada um
-PROOF = {"tanque": (0, .9, .6, .5, .4, .35, .3), "guarda": (0, 1.2, 1., .7, .5, .4, .35), "lutador": (0, 1.6, 1.15, .85, .7, .6, .6)}
+PROOF = {"tanque": (0, 1.5, 1.1, .6, .4, .35, .3), "guarda": (0, 1.5, 1.2, .7, .5, .4, .35), "lutador": (0, 1.8, 1.3, .9, .7, .6, .6)}
 PROOF_ALL = (0, 2.1, 1.4, 1.05, .9, .8, .8)       # quanto a evidência pesa em cada posição
+SEEN = (0, 1., .9, .6, .4, .3, .25)               # da parcela de quem faz o item, quanto vem do confronto com o rival e não da rota inteira
+HABIT = (0, 2., 1.8, 1., .25, .1, 0.)             # pontos por unidade de logaritmo do que as pessoas fazem a mais (ou a menos) contra o rival: o dobro vale 0,7
+CROWD = (0, 1.5, 1.3, 1.1)                         # e a parcela em si pesa mais no começo, que é quando a rota está valendo. Medido às cegas em 132 confrontos: acerta mais o que as pessoas fazem sem perder vitória
+RARE = (0, .12, .08, .05)                          # abaixo dessa parcela, quase ninguém abre assim na rota, e o item perde pontos até como resposta: ele costuma ser melhor mais tarde
 # Pontos por logaritmo de força. O que o item rende contra um time comum o OP.GG já mede, e melhor que esta conta: comparada com as taxas de
 # vitória de verdade (tests/real.py), ela só acerta de leve quem é melhor no geral. O forte dela é a DIFERENÇA entre esse time e um time comum.
 POINTS = 22
@@ -41,6 +48,11 @@ SWAPS = {8017: ("duro", .55, "eles têm muita vida"), 8014: ("mole", .8, "eles c
 
 def clip(x, lo, hi):
     return max(lo, min(hi, x))
+
+
+def seen(r, a):
+    """A parcela de gente que faz isto, puxada `a` para o confronto com o seu rival."""
+    return math.exp((1 - a) * math.log(max(r["share"], .0005)) + a * math.log(max(r.get("there", r["share"]), .0005)))
 
 
 class Tailor:
@@ -83,6 +95,65 @@ class Tailor:
         return SimpleNamespace(champ=champ, role=role, how=how, off=off, body=body, swing=swing, base=base, magic=magic, far=far, mana=base[10] > 0, cls=cls, cid=info.get("id", ""),
                                aim=AIM[how], proof=PROOF.get(how, PROOF_ALL), plain=PLAIN.get(how, PLAIN_ALL))
 
+    def mates(self, champ):
+        """{rota: campeão} do seu time, se este é o campeão que você confirmou, está mostrando ou está jogando agora. Só quem já confirmou. Vazio fora de uma partida."""
+        now = self.svc.seats.now
+        firm = now.get("firm")
+        return {r: c for r, c in now["ours"].items() if c != champ and (firm is None or c in firm)} if now["me"] and now["ours"].get(now["me"]) == champ else {}
+
+    def way(self, champ, role, t, ways, mates):
+        """De que jeito jogar esta partida, entre os que o campeão usa de verdade nessa rota. Pesam: quantos fazem assim contra o seu rival, quanto isso vence, o que falta no
+        seu time (alguém na frente, o outro tipo de dano) e como você costuma jogar com ele. Devolve (jeito, motivo ou None)."""
+        real = [(k, x) for k, x in ways if x >= .12] or ways[:1]
+        if len(real) == 1:
+            return real[0][0], None
+        kind = self.faces(champ)
+        edge = {k: [0., 0] for k, _ in real}
+        for p, r in t["paths"].items():
+            if kind(p) in edge:
+                edge[kind(p)][0] += r["n"] * clip(r["edge"], -2, 2)
+                edge[kind(p)][1] += r["n"]
+        own = Counter(kind([i for i in r["data"]["items"] if i in self.st.legendary][:3]) for r in self.svc.engine.data()["me"] if r["champ"] == champ and r["role"] == role and len([i for i in r["data"]["items"] if i in self.st.legendary]) >= 2)
+        front, n = sum(f.front for f in mates), len(mates)
+        magic = sum(f.load * f.magic / ((f.magic + f.phys) or 1) for f in mates) / (sum(f.load for f in mates) or 1)
+        rows = []
+        for k, x in real:
+            me, wall, why = self.me(champ, role, k), {"tanque": 1., "guarda": 1., "lutador": .5, "magoduro": .4}.get(k, 0.), []
+            v = 1.6 * math.log(x) + edge[k][0] / (edge[k][1] or 1)
+            if n >= 3:
+                if not front and wall:
+                    v += 1.8 * wall
+                    why.append((1.8 * wall, "ninguém do seu time aguenta na frente"))
+                elif front >= 2:
+                    v -= .9 * wall
+                far = me.magic if magic <= .2 else 1 - me.magic if magic >= .8 else 0
+                if far:
+                    v += 1.6 * far
+                    why.append((1.6 * far, f"o seu time só tem dano {'físico' if magic <= .2 else 'mágico'}"))
+            if sum(own.values()) >= 3:
+                v += own[k] / sum(own.values())
+            rows.append((v, k, max(why)[1] if why else None))
+        best = max(rows, key=lambda r: r[0])
+        return best[1], best[2] if best[1] != real[0][0] else None
+
+    def company(self, me, mates):
+        """O que o seu time muda na sua build. Escreve em `me`: `same` é quanto do dano de vocês é do mesmo tipo do seu, porque é essa resistência que eles vão empilhar."""
+        me.mates, me.same, me.front, me.cutters, me.alone = mates, .66, None, [], False
+        if len(mates) < 2:                                                     # com um só na mesa ainda não dá para dizer nada do time
+            return me
+        kind = lambda f: f.magic if me.magic > .5 else f.phys
+        load = sum(f.load for f in mates)
+        same = (sum(f.load * kind(f) / ((f.magic + f.phys) or 1) for f in mates) + 1) / (load + 1)
+        sure = min(1, len(mates) / 4)
+        me.same = .66 + (same - .66) * sure
+        me.front = [f.champ for f in mates if f.front]
+        me.cutters = [f.champ for f in mates if any(self.st.does(i, "cura") for i in f.items[:4])]
+        if len(mates) >= 3 and me.body >= .6:                                 # lutador ou tanque: alguém precisa ficar na frente, e se já tem quem fique, sobra para o dano
+            me.alone = not me.front
+            turn = .14 if me.alone else -.08 if len(me.front) >= 2 and me.how in ("lutador", "magoduro") else 0
+            me.body, me.off = me.body * (1 + turn), me.off * (1 - turn / 2)
+        return me
+
     def gap(self, i):
         """O que o item custa além dos atributos, separado em (dano, corpo): é o tamanho do efeito dele."""
         it = self.st.items.get(i, {})
@@ -110,11 +181,11 @@ class Tailor:
         if does("rasga"):                                                   # derreter resistência vale como penetração, e o time também aproveita
             pen, mpen = pen * (.82 if get("ad") else 1), mpen * (.9 if ap or not get("ad") else 1)
         melt = sum((.4 * me.swing if st.stat(i, "as") else .17 if st.stat(i, "ap") else .08) * st.force(i, "vida") for i in have if self.st.does(i, "vida") and i != GIANT)
-        need = 0.
+        need, pile = 0., clip((me.same - .72) / .28, 0, 1)                    # o seu time só tem um tipo de dano: todos eles compram a resistência certa
         aims = [me.aim[0 if f.tank else 1 if f.tough else 2] * f.near for f in team]
         for f, w in zip(team, aims):
             # tank se ajusta: empilha a resistência do dano que está doendo nele
-            more = 9 * stage if f.tank else 0
+            more = 9 * stage * (.4 + .9 * me.same) if f.tank else (6 if f.tough else 3) * stage * pile
             a, m = max(0, (f.ar + more * (1 - me.magic)) * pen - get("let")), max(0, (f.mr + more * me.magic) * mpen - get("mpen"))
             x = (1 - me.magic) * 100 / (100 + a) + me.magic * 100 / (100 + m)
             # o que importa é o tempo para derrubar cada um: quem tem mais vida e resistência toma mais do seu tempo
@@ -160,8 +231,8 @@ class Tailor:
                 out.append((3.4 * (th["tanque"] - .3), f"sem isso, o seu dano não passa por {front}", who["tanque"] or who["duro"]))
             if does("vida"):
                 out.append((2.2 * (th["tanque"] - .3), f"o dano cresce com a vida de {front}", who["tanque"] or who["duro"]))
-        if does("cura"):
-            out.append((5.5 * th["cura"] - 1.1, f"reduz a cura de {names('cura')}", who["cura"]))
+        if does("cura"):                                                       # se alguém do seu time já costuma trazer o corte, o seu vale menos: ele não soma
+            out.append(((5.5 * th["cura"] - 1.1) * (.55 if me.cutters else 1), f"reduz a cura de {names('cura')}", who["cura"]))
         if does("escudo"):
             cut = self.st.force(i, "escudo")
             out.append((3 * th["escudo"] * cut - .9, f"{'quebra os' if cut == 1 else 'causa mais dano nos'} escudos de {names('escudo')}", who["escudo"]))
@@ -231,9 +302,23 @@ class Tailor:
         if not here and not side:                                              # ninguém faz nessa altura: quanto mais longe de quando fazem, pior
             far = min((abs(n - slot) for n in t["slots"] if i in t["slots"][n]), default=2)
             return -1.4 - .35 * far
-        share = max(here["share"] if here else 0, side["share"] * (.6 if here else .3) if side else 0)
+        share = max(seen(here, SEEN[slot]) if here else 0, seen(side, SEEN[slot]) * ((.25 if slot < 3 else .6) if here else .3) if side else 0)      # no começo a ordem é parte da build
         edge = min((here or side)["edge"], 2.)                                 # item de quem já está ganhando (Anjo Guardião) tem taxa inflada
-        return (edge * .3 if edge < 0 and lift >= .8 else edge) + self.common(share)
+        return (edge * .3 if edge < 0 and lift >= .8 else edge) + self.common(share) * (CROWD[slot] if slot < len(CROWD) else 1)
+
+    @staticmethod
+    def odd(rows, i, slot):
+        """Quantos pontos o item perde por quase ninguém fazer ele tão cedo nessa rota. O começo é o que o seu campeão precisa para funcionar: Malzahar contra Zed faz Zhonya, mas depois da Tocha."""
+        if slot >= len(RARE) or sum(r["n"] for r in rows.values()) < 300:
+            return 0.
+        r = rows.get(i)
+        return min(6., 2.5 * max(0., math.log2(RARE[slot] / max(seen(r, .6) if r else 0, RARE[slot] / 16))))
+
+    @staticmethod
+    def habit(rows, i, slot):
+        """Quantos pontos o item ganha ou perde pelo que as pessoas mudam contra o seu rival. É a parte da build que mais segue a rota."""
+        r = rows.get(i)
+        return HABIT[slot] * clip(r["turn"], -1.6, 1.6) if r else 0.
 
     def pool(self, d, t, me, th):
         """Os itens que podem entrar: os que o campeão já faz e os que respondem a um problema e são do jeito dele."""
@@ -253,19 +338,23 @@ class Tailor:
     name_of = staticmethod(FACE_NAME.get)
 
     # --- a montagem -----------------------------------------------------------------------------------------------------
+    def faces(self, champ):
+        """Uma função que diz que jeito de jogar é um conjunto de itens neste campeão. Leona faz item de suporte, mas vive de ficar de pé."""
+        cls = (self.st.champs.get(champ, {}).get("tags") or [""])[0]
+        return lambda k: "guarda" if (f := face(self.st, k)) == "apoio" and cls in ("Tank", "Fighter") else f
+
     def styles(self, t, champ):
         """Os jeitos de itemizar que esse campeão usa de verdade: [(jeito, fração)], do mais comum para o menos."""
-        c, cls = Counter(), (self.st.champs.get(champ, {}).get("tags") or [""])[0]
-        kind = lambda k: "guarda" if (f := face(self.st, k)) == "apoio" and cls in ("Tank", "Fighter") else f      # Leona faz item de suporte, mas vive de ficar de pé
+        c, kind = Counter(), self.faces(champ)
         for k, r in t["paths"].items():
-            c[kind(k)] += r["n"]
+            c[kind(k)] += r["there"]                                           # contra o seu rival, se ele já está na mesa
         if not c:
             top = sorted(t["slots"][1], key=lambda i: -t["slots"][1][i]["n"])[:3] or sorted(t["last"], key=lambda i: -t["last"][i]["n"])[:3]
             c[kind(top)] = 1
         tot = sum(c.values())
         return [(k, n / tot) for k, n in c.most_common()]
 
-    def table(self, champ, role, enemy=None, theirs=(), live=None, have=(), how=None):
+    def table(self, champ, role, enemy=None, theirs=(), live=None, have=(), how=None, ours=None):
         """A mesa posta para uma conta: números do OP.GG, leitura de cada inimigo em cada altura da partida e os itens que podem entrar. None se falta dado."""
         b, theirs = self.svc.builds, [c for c in (theirs.values() if isinstance(theirs, dict) else theirs) if c]
         if enemy and enemy not in theirs:
@@ -275,21 +364,24 @@ class Tailor:
         if not d or not d["sum"].runes or not theirs:
             return None
         t = b.tables(d)
-        ways = self.styles(t, champ)
-        how = how if how in FACE else ways[0][0]
-        me, lanes = self.me(champ, role, how), self.foes.lanes(theirs)
-        teams = [None, *(self.foes.team(theirs, n, enemy, live, lanes) for n in range(1, 7))]
+        ways, mates = self.styles(t, champ), [self.foes.read(c, r, 3) for r, c in (self.mates(champ) if ours is None else ours).items() if c in self.st.champs]
+        how, turn = (how, None) if how in FACE else self.way(champ, role, t, ways, mates)
+        me, lanes = self.company(self.me(champ, role, how), mates), self.foes.lanes(theirs)
+        teams = [None, *(self.foes.team(theirs, n, enemy, live, lanes, role) for n in range(1, 7))]
         if len(theirs) < 5:                                                    # quem ainda não apareceu conta como gente comum
             teams = [None, *(x + self.crowd(n, 5 - len(theirs), lanes) for n, x in enumerate(teams[1:], 1))]
         th = self.threats(theirs, enemy, live, [f for f in teams[3] if f.champ])
         have = [i for i in dict.fromkeys(self.st.shop(x) for x in have) if i in self.st.legendary][:6]
-        return SimpleNamespace(d=d, t=t, me=me, th=th, teams=teams, pool=self.pool(d, t, me, th) | set(have), have=have, memo={}, ways=ways, how=how, enemy=enemy, theirs=theirs,
+        known = d["duel"].n if d["duel"] else 0                                # com muito jogo contra o rival, o que as pessoas fazem vale mais que a regra escrita à mão
+        return SimpleNamespace(d=d, t=t, me=me, th=th, teams=teams, pool=self.pool(d, t, me, th) | set(have), have=have, memo={}, ways=ways, how=how, turn=turn, enemy=enemy, theirs=theirs,
                                paths=[(set(k), r["n"]) for k, r in [*t["paths"].items(), *t["deep"].items()]], total=sum(r["n"] for r in t["paths"].values()) or 1, boots=None, reply={},
-                               usual=max(t["paths"], key=lambda k: t["paths"][k]["n"], default=None), crowd=[None, *(self.crowd(n, 5, {}) for n in range(1, 7))])
+                               usual=max(t["paths"], key=lambda k: t["paths"][k]["n"], default=None),
+                               push={"JUNGLE": .4, "BOTTOM": .6, "UTILITY": .6}.get(role, 1.) * (1 - .7 * known / (known + 800)), crowd=[None, *(self.crowd(n, 5, {}) for n in range(1, 7))])
 
-    def build(self, champ, role, enemy=None, theirs=(), live=None, have=(), how=None):
-        """A opção "sob medida". `have`: itens que já estão na mochila e que a build tem que aceitar. `how`: um jeito de jogar que você pediu."""
-        w = self.table(champ, role, enemy, theirs, live, have, how)
+    def build(self, champ, role, enemy=None, theirs=(), live=None, have=(), how=None, ours=None):
+        """A opção "sob medida". `have`: itens que já estão na mochila e que a build tem que aceitar. `how`: um jeito de jogar que você pediu.
+        `ours`: {rota: campeão} do seu time. Sem dizer, vale o time da partida que está aberta."""
+        w = self.table(champ, role, enemy, theirs, live, have, how, ours)
         if not w:
             return None
         b, d, t, s, th = self.svc.builds, w.d, w.t, w.d["sum"], w.th
@@ -313,7 +405,7 @@ class Tailor:
         """Tudo que se conta de uma lista de itens contra esses inimigos: motivo de cada um, campeão por campeão e o que ficou de fora."""
         t, key = w.t, tuple(sorted(pick[:3]))
         why = {i: self.reason(w, pick, n, i) for n, i in enumerate(pick, 1)}
-        out = {"why": why, "path": rate(t["paths"][key]) if key in t["paths"] else None, "how": w.how, "how_name": FACE_NAME[w.how], "ways": [[k, FACE_NAME[k]] for k, share in w.ways if share >= .12][:3],
+        out = {"why": why, "path": rate(t["paths"][key]) if key in t["paths"] else None, "how": w.how, "how_name": FACE_NAME[w.how], "turn": w.turn, "ways": [[k, FACE_NAME[k]] for k, share in w.ways if share >= .12][:3],
                "foes": self.sheet(w, pick, w.enemy), "out": self.left_out(w, pick, w.usual), "swap": [i for i in pick[:3] if w.usual and i not in w.usual],
                "threats": {k: round(w.th[k], 2) for k in ("magico", "cura", "escudo", "tanque", "combo", "prende", "basico", "critico", "mole")}}
         if w.boots:
@@ -329,7 +421,7 @@ class Tailor:
         for role, cls in [x for x in spots if x[0] not in lanes.values()][:n]:
             add, base = TYPICAL[cls], BASE[cls]
             magic = {"Mage": 1., "Support": .8, "Fighter": .25}.get(cls, 0.)
-            out.append(SimpleNamespace(champ=None, role=role, cls=cls, load=.8 * LOAD[cls], hp=grown(base, 0, L) + stage * add.get("hp", 0), ar=grown(base, 2, L) + stage * add.get("ar", 0), mr=grown(base, 4, L) + stage * add.get("mr", 0) + 10,
+            out.append(SimpleNamespace(champ=None, role=role, cls=cls, rival=False, load=.8 * LOAD[cls], hp=grown(base, 0, L) + stage * add.get("hp", 0), ar=grown(base, 2, L) + stage * add.get("ar", 0), mr=grown(base, 4, L) + stage * add.get("mr", 0) + 10,
                                        phys=1 - magic, magic=magic, true=0, swing=SWING[cls], near=1., pct=0, let=0, arpen=0, mpen=0, mpenp=0, crit=25 * stage if cls == "Marksman" else 0, tough=cls in ("Tank", "Fighter"), tank=False))
         return out
 
@@ -358,7 +450,7 @@ class Tailor:
 
     def lane(self, w, i, slot):
         """Item de começo que serve contra o rival da rota ganha um empurrão. Do terceiro em diante, a rota já acabou."""
-        f = next((f for f in w.teams[slot] if f.champ and f.near > 1), None) if slot in (1, 2) else None
+        f = next((f for f in w.teams[slot] if f.rival), None) if slot in (1, 2) else None
         if not f:
             return 0
         me, x, stat, does = w.me, 0., lambda k: self.st.stat(i, k), lambda k: self.st.does(i, k)
@@ -372,7 +464,7 @@ class Tailor:
             x += 1.3
         if f.swing >= .6 and (does("freia") or does("ataque")):
             x += .8
-        return x * (1 if slot == 1 else .5)
+        return x * (1 if slot == 1 else .5) * w.push
 
     def join_up(self, w, keep, i):
         """Essa combinação existe de verdade? Mede em quantos caminhos jogados esses itens aparecem juntos."""
@@ -383,9 +475,9 @@ class Tailor:
     def own(self, w, keep, i, slot):
         """O que o item vale fora da conta de dano e corpo: evidência, combinação, resposta e preço."""
         a = self.answer(w, i)
-        l = self.lane(w, i, slot)
+        l = self.lane(w, i, slot) + self.habit(w.t["slots"].get(slot, {}), i, slot)
         lift = a + l + self.extra(w, keep, i, slot)
-        x = w.me.proof[slot] * self.proof(w.t, i, slot, lift) + a + l + .9 * (3000 - self.st.items[i]["gold"]["total"]) / 1000
+        x = w.me.proof[slot] * self.proof(w.t, i, slot, lift) + a + l - self.odd(w.t["slots"].get(slot, {}), i, slot) + .9 * (3000 - self.st.items[i]["gold"]["total"]) / 1000
         if slot in (2, 3):
             x += (.5 if w.me.how == "tanque" else 1.) * self.join_up(w, keep, i)
         if self.st.stat(i, "crit"):
@@ -448,7 +540,7 @@ class Tailor:
             gain = (self.strength(w, pick[:1], 2) + self.strength(w, pick[:3], 4)) / 2      # compra cedo, na rota, e fica até o fim
             r = rows[i]
             a = self.answer(w, i)
-            return gain + a + .8 * ((r["edge"] * .3 if r["edge"] < 0 and a >= .5 else r["edge"]) + self.common(r["share"])) + .35 * (r["share"] == top)
+            return gain + a + .8 * ((r["edge"] * .3 if r["edge"] < 0 and a >= .5 else r["edge"]) + self.common(seen(r, .7))) + 1.1 * clip(r.get("turn", 0), -1.6, 1.6) + .35 * (r["share"] == top)
         best = max(rows, key=lambda i: (value(i), -i))
         w.boots = was
         return best
@@ -509,7 +601,7 @@ class Tailor:
         runes = {k: r for k, r in t["runes"].items() if r["n"] >= max(25, .03 * sum(x["n"] for x in t["runes"].values()))} or t["runes"]
         def suits(k):
             return sum(.7 * (th.get(SWAPS[r][0], 0) - SWAPS[r][1]) for r in (*k[1], *k[3]) if r in SWAPS)
-        rk = max(runes, key=lambda k: runes[k]["edge"] + self.common(runes[k]["share"]) - (0 if b.fits(k, pick[:3]) else 1.5) + suits(k))
+        rk = max(runes, key=lambda k: runes[k]["edge"] + self.common(seen(runes[k], .9)) + .8 * clip(runes[k]["turn"], -1.6, 1.6) - (0 if b.fits(k, pick[:3]) else 1.5) + suits(k))
         page, told = [list(x) for x in s.best_shape(rk)], None
         row = lambda r: (self.st.runes.get(r, {}).get("tree"), self.st.runes.get(r, {}).get("row"))
         taken = {r for x in page for r in x[1:]}
@@ -520,8 +612,12 @@ class Tailor:
                 for n, old in enumerate(x[1:], 1):
                     if row(old) == row(new) and old in SWAPS and th.get(SWAPS[old][0], 0) < SWAPS[old][1] - .1:
                         x[n], told = new, f"{self.st.runes[new]['name']} no lugar de {self.st.runes[old]['name']}, porque {text}"
-        r = runes[rk]
+        r, same = runes[rk], [x for k, x in t["runes"].items() if k[1][0] == rk[1][0]]
         base = "a melhor taxa entre as páginas com muitos jogos" if r["edge"] >= .5 else "a página mais segura para esse confronto" if enemy else "a página mais segura"
+        tot = sum(x["vn"] for x in t["runes"].values())
+        here, usual = sum(x["vn"] for x in same) / (tot or 1), sum(x["usual"] for x in same)
+        if enemy and tot >= 200 and here >= .1 and here >= 1.2 * usual:                  # a runa principal também muda com o rival
+            base = f"{here:.0%} vão de {self.st.runes.get(rk[1][0], {}).get('name', 'outra runa')} contra {self.st.champ_name(enemy)} ({self.elsewhere(usual)})"
         return rk, page, f"{base}, com {told}" if told else base
 
     # --- em palavras -------------------------------------------------------------------------------------------------------------
@@ -532,7 +628,7 @@ class Tailor:
     def parts(self, w, keep, i, stage, lane=False):
         """De onde vem o valor do item aqui, inimigo por inimigo: [(pontos, motivo, quem)]. `lane`: item de começo, o rival da rota vem primeiro."""
         st, me, team = self.st, w.me, [f for f in w.teams[stage] if f.champ]
-        rival = next((f for f in team if f.near > 1), None) if lane else None
+        rival = next((f for f in team if f.rival), None) if lane else None
         name = lambda l, n=3: join([st.champ_name(f.champ) for f in l[:n]])
         late = {f.champ: f for f in w.teams[4] if f.champ}                     # o número que vai no texto é o mesmo da ficha: com quatro itens
         out = [x for x in (w.reply.get(i) or self.replies(i, w.th, me)) if x[0] >= .4]
@@ -577,18 +673,37 @@ class Tailor:
             rows = [f for f in team if f.true >= .2]
             if rows:
                 out.append((1.2 * len(rows), f"dano verdadeiro ignora armadura, e vida é o que segura {name(rows)}", [f.champ for f in rows]))
+        if me.alone and (ar >= 20 or mr >= 20 or st.stat(i, "hp") >= 450):
+            out.append((1.3, "ninguém do seu time aguenta na frente além de você", []))
+        if len(me.mates) >= 3 and me.same >= .88 and max(st.stat(i, "arpen"), st.stat(i, "mpenp")) >= 25:
+            out.append((1.6, f"o seu time só causa dano {'mágico' if me.magic > .5 else 'físico'}, e eles vão comprar {'resistência mágica' if me.magic > .5 else 'armadura'}", []))
         if (st.stat(i, "let") >= 10 or st.stat(i, "mpen") >= 10) and len(w.th["who"]["mole"]) >= 3:
             out.append((.5 * len(w.th["who"]["mole"]), f"{len(w.th['who']['mole'])} deles quase não têm resistência", w.th["who"]["mole"][:3]))
         return sorted(out, key=lambda x: -x[0])
 
+    def custom(self, w, i, slot):
+        """O que as pessoas fazem com este item contra o seu rival, quando é bem mais do que contra os outros. É a prova de que ele é da rota."""
+        rows = w.t["boots"] if not slot else w.t["slots"].get(slot, {})
+        r, tot = rows.get(i), sum(x["vn"] for x in rows.values())
+        if not r or tot < 200 or r["turn"] < .2 or r["vn"] < .05 * tot:
+            return None
+        here, usual = r["vn"] / tot, r["usual"]
+        return f"{here:.0%} fazem {'' if not slot else f'como {slot}º item '}contra {self.st.champ_name(w.enemy)} ({self.elsewhere(usual)})" if here >= 1.25 * usual else None
+
+    @staticmethod
+    def elsewhere(usual):
+        return "contra os outros rivais, " + ("quase ninguém" if usual < .015 else f"{usual:.0%}")
+
     def reason(self, w, pick, slot, i):
         """O motivo de um item, com nome de quem ele responde. `slot` 0 é a bota."""
         keep, stage = pick[:slot - 1] if slot else pick[:2], slot or 3
-        good, told = [], set()
+        good, told, own = [], set(), self.custom(w, i, slot) if slot < 4 else None
         for p, text, who in self.parts(w, keep, i, stage, slot in (1, 2)):
-            if p >= .9 and text not in told and len(good) < 2:
+            if p >= .9 and text not in told and len(good) < (1 if own else 2):
                 good.append(text)
                 told.add(text)
+        if own:
+            good.append(own)
         if i in w.have:
             return "já está com você" + (f", e {good[0]}" if good else "")
         r = (w.t["boots"].get(i) if not slot else w.t["slots"].get(slot, {}).get(i)) or {}

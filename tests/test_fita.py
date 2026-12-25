@@ -553,15 +553,17 @@ class ClienteDoLol(unittest.TestCase):
             self.assertAlmostEqual(sum(c["pick"] for c in lane), 2, delta=.02)                # dois de cada rota por partida
         v = s.builds.view(103, "MIDDLE", 238, [238, 64])
         first = next(o for o in v["options"] if o["group"] == "numeros")
-        self.assertEqual((first["id"], first["title"], v["elo"], v["thin"]), ("popular", "Mais popular na Platina", "platinum", False))
-        self.assertIn("Mais popular de Esmeralda para cima", [o["title"] for o in v["options"]])
+        self.assertEqual((first["id"], first["title"], v["elo"], v["thin"]), ("popular", "Mais jogada contra Zed", "platinum", False))      # a rota vem antes do elo
+        self.assertEqual(next(o for o in v["options"] if o["id"] == "elo")["title"], "Mais popular na Platina")
+        self.assertIn("mais popular de Esmeralda para cima", [x.lower().replace("esmeralda", "Esmeralda") for o in v["options"] for x in (o["title"], *o["tags"])])      # cartão próprio, ou etiqueta quando é a mesma build
+        self.assertEqual(next(o for o in s.builds.view(103, "MIDDLE")["options"] if o["group"] == "numeros")["title"], "Mais popular na Platina")       # sem rival na mesa, a do elo abre
         self.assertEqual(len({o["id"] for o in v["options"]}), len(v["options"]))
-        out = s.draft.send(103, "MIDDLE", 238, "popular", by_hand=True)
+        out = s.draft.send(103, "MIDDLE", 238, "elo", by_hand=True)
         self.assertEqual(out["option"]["title"], "Mais popular na Platina")
         self.assertEqual(s.builds.quick(103, "MIDDLE")["title"], "Mais popular na Platina")
         s.cfg.values["elo"] = ""
         self.assertEqual([c["wr"] for c in lab_.tiers()["roles"]["MIDDLE"]], [c["wr"] for c in wide["roles"]["MIDDLE"]])
-        self.assertEqual(next(o for o in s.builds.view(103, "MIDDLE", 238, [238])["options"] if o["group"] == "numeros")["title"], "Mais popular")
+        self.assertEqual(next(o for o in s.builds.view(103, "MIDDLE")["options"] if o["group"] == "numeros")["title"], "Mais popular")
 
     def test_elo_no_formato_de_verdade(self):
         """Respostas do OP.GG de 22/12/2026 para o Ouro. A taxa vem arredondada, e a conta tem que usar as vitórias."""
@@ -630,7 +632,8 @@ class ClienteDoLol(unittest.TestCase):
         s.gg.overall = lambda role, champ, tier=None: None if tier == "diamond" else good(role, champ, tier)
         v = s.builds.view(103, "MIDDLE", 238, [238])
         self.assertTrue(v["thin"])
-        self.assertEqual(next(o for o in v["options"] if o["group"] == "numeros")["title"], "Mais popular")
+        self.assertEqual(next(o for o in v["options"] if o["group"] == "numeros")["title"], "Mais jogada contra Zed")
+        self.assertEqual(next(o for o in s.builds.view(103, "MIDDLE")["options"] if o["group"] == "numeros")["title"], "Mais popular")
         self.assertEqual(s.builds.quick(103, "MIDDLE")["title"], "Mais popular")
 
     def test_filtro_que_nao_baixa_diz_por_que_e_segue_com_os_de_sempre(self):
@@ -645,7 +648,7 @@ class ClienteDoLol(unittest.TestCase):
         self.assertTrue(s.engine.recommend("MIDDLE")["list"])
 
     def test_trocar_o_filtro_refaz_a_selecao_aberta(self):
-        s = self.service("aberta", auto_build=True, auto_pick="popular")
+        s = self.service("aberta", auto_build=True, auto_pick="elo")
         s.run_now("sync")
         s.draft.step()
         before = [c["wr"] for c in s.draft.now["any"]]
@@ -1639,7 +1642,7 @@ class Laboratorio(unittest.TestCase):
         self.assertEqual(self.lab.usual("MIDDLE")[0][0], 103)
 
     def test_pesos_mudam_a_ordem(self):
-        order = lambda **w: [c["champ"] for c in (self.cfg.values.update(weights=w), self.s.picks.best("MIDDLE", limit=9))[1]["list"]]
+        order = lambda **w: [c["champ"] for c in (self.cfg.values.update(weights=w), self.s.picks.best("MIDDLE", limit=9, deep=False))[1]["list"]]
         a, b = order(estilo=0, forca=0, mao=100), order(estilo=0, forca=100, mao=0)
         self.cfg.values["weights"] = dict(config.DEFAULTS["weights"])
         self.assertEqual(b[0], 90)                                       # o mais forte da rota no meta de mentira
@@ -1729,7 +1732,7 @@ class Escolha(unittest.TestCase):
         keys = [(tuple(x["page"][0]), tuple(sorted(x["items"]))) for x in o.values() if x["group"] == "numeros"]
         self.assertEqual(len(keys), len(set(keys)))
         self.assertGreaterEqual(len({x["page"][0][1] for x in o.values()}), 2)                                   # mais de uma runa principal para escolher
-        self.assertEqual((top["shards"], top["spells"], top["skills"], top["boots"]), ([5005, 5008, 5001], [4, 11], ["Q", "W", "E"], 3047))
+        self.assertEqual((top["shards"], top["spells"], top["skills"], top["boots"]), ([5005, 5008, 5001], [4, 11], ["Q", "W", "E"], 3111))      # contra este rival a bota mais feita muda
         for x in o.values():
             self.assertTrue(self.s.st.page_ok(x["page"]) and len(set(x["full"])) == len(x["full"]) <= 6)
 

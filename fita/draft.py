@@ -47,6 +47,7 @@ def read(s):
     pick = my_pick(s)
     picking = any(a.get("type") == "pick" and (a.get("completed") or a.get("isInProgress")) for a in acts)      # começou a escolha, acabou o ban
     phase = (s.get("timer") or {}).get("phase")
+    done = {a.get("actorCellId") for a in acts if a.get("type") == "pick" and a.get("completed")}               # quem já confirmou: só com esses a build e a IA contam
     shown = phase in ("FINALIZATION", "GAME_STARTING")                 # a rota dos inimigos só vale a partir da hora em que ela aparece na sua tela
     return {
         "mates": {spot(p): wish(p) for p in others if spot(p) and wish(p)}, "to_ban": bool(ban) and not picking,
@@ -54,6 +55,7 @@ def read(s):
         "role": POSITION.get(str(me.get("assignedPosition") or "").lower()), "locked": locked,
         "hover": me["championId"] or me.get("championPickIntent") or 0,
         "allies": [p["championId"] or p.get("championPickIntent") or 0 for p in others if p["championId"] or p.get("championPickIntent")],
+        "firm": sorted(p["championId"] for p in others if p["championId"] > 0 and p["cellId"] in done),
         "taken": sorted((bans | {p["championId"] for p in others} | {p["championId"] for p in s["theirTeam"]}) - {0, -1}),
         "bans": sorted(bans - {0, -1}), "enemies": [p["championId"] for p in s["theirTeam"] if p["championId"] > 0],
         "theirs": {p["championId"]: spot(p) for p in s["theirTeam"] if shown and p["championId"] > 0 and spot(p)},
@@ -252,7 +254,7 @@ class Draft:
         seats.hear(d["theirs"])
         role = seats.fix["me"] or d["role"] or (eng.spot(d["locked"], d["spells"]) if d["locked"] else eng.main_role())      # sem rota no cliente, quem diz é o campeão
         elo = (self.svc.gg.elo(), self.svc.gg.on)
-        key = (d["game"], role, tuple(d["allies"]), tuple(d["taken"]), tuple(d["enemies"]), d["locked"], d["to_ban"], tuple(d["bench"]), d["hover"] if d["aram"] else 0, json.dumps([seats.fix, seats.said], sort_keys=True), elo)
+        key = (d["game"], role, tuple(d["allies"]), tuple(d["firm"]), tuple(d["taken"]), tuple(d["enemies"]), d["locked"], d["to_ban"], tuple(d["bench"]), d["hover"] if d["aram"] else 0, json.dumps([seats.fix, seats.said], sort_keys=True), elo)
         if d["turn"] and self.free is None:              # uma vez por seleção
             self.free = sorted(self.svc.client.pickable() or [])
         if key != self._key:
@@ -271,7 +273,7 @@ class Draft:
                     theirs, m2 = seats.place(d["enemies"], "theirs")
                     d["mates"], lanes = {r: c for r, c in ours.items() if c not in m1}, {r: c for r, c in theirs.items() if c not in m2}
                     mine = d["locked"] or d["hover"]
-                    seats.now = {"me": role, "ours": dict(ours, **({role: mine} if mine else {})), "theirs": theirs}
+                    seats.now = {"me": role, "ours": dict(ours, **({role: mine} if mine else {})), "theirs": theirs, "firm": d["firm"]}
                     now.update(foe=lanes.get(role), mates=d["mates"], lanes={c: r for r, c in lanes.items()}, seats=seats.view(m1 | m2))
             except RuntimeError as e:
                 now.update(error=str(e), busy=False)
@@ -285,6 +287,8 @@ class Draft:
             self._show = (show, self._show[1] + 1 if self._show[0] == show else 0)
             if self._show[1] == 1:                       # continua no mesmo campeão na segunda olhada: não é só o mouse passando
                 self.go(self.prepare, *show[:4], key)
+        if not d["aram"] and not d["locked"]:
+            self.svc.ai.eye(now, d["firm"])
         if d["aram"]:
             self.auto(d["hover"], "ARAM", None, steady=4)
         elif d["locked"]:
@@ -343,14 +347,22 @@ class Draft:
                 menu = self.menu(d["locked"], role, foe, d["enemies"]) if self.svc.builds.data(d["locked"], role, foe) else None
             yield {"menu": menu}
         else:
-            best = lambda **kw: self.svc.picks.best(role, lanes.get(role), d["mates"] or d["allies"], lanes or d["enemies"], set(d["taken"]), **kw)
-            with gg.rush("ja"):
-                res = best()
+            table = (role, lanes.get(role), d["mates"] or d["allies"], lanes or d["enemies"], set(d["taken"]))
+            res, whole = self.svc.picks.fast(*table)
             picks = res["list"]
             yield {"picks": picks, "from_pool": res["from_pool"]}
-            with gg.rush("ja"):
-                anyone = best(anyone=True)["list"]
-            yield {"any": anyone, "busy": False}
+            other, done = self.svc.picks.fast(*table, anyone=True)
+            anyone = other["list"]
+            yield {"any": anyone, "busy": False, "whole": whole and done}
+            if not whole or not done:                        # a lista rápida já está na tela: agora a que conta quem ainda pode cair e lê a build de cada um
+                try:
+                    with gg.rush("ja"):
+                        picks = self.svc.picks.best(*table)["list"]
+                        yield {"picks": picks}
+                        anyone = self.svc.picks.best(*table, anyone=True)["list"]
+                except RuntimeError as e:                    # o OP.GG caiu no meio: fica a rápida
+                    print(f"! a lista completa de picks não fechou: {e}")
+                yield {"any": anyone, "whole": True}
         lab.warm(dict(mates, **({role: d["locked"]} if d["locked"] else {})), lanes)
         if d["locked"]:
             ours = dict(mates, **{role: d["locked"]})
@@ -404,7 +416,8 @@ class Draft:
             return
         id = None if role == "ARAM" else mine["id"] if mine else self.svc.cfg["auto_pick"]
         theirs = tuple(sorted(self.now["enemies"])) if id in ("medida", "ia") else ()
-        want = (champ, role, foe, id, theirs, (self.svc.ai.last(champ, role) or {}).get("at") if id == "ia" else None, self.svc.gg.elo())
+        ours = tuple(self.now["firm"]) if id == "medida" else ()               # o seu time também muda a sob medida
+        want = (champ, role, foe, id, theirs, ours, (self.svc.ai.last(champ, role) or {}).get("at") if id == "ia" else None, self.svc.gg.elo())
         if self._want != want:
             self._want, self._since = want, time.time()
         if (self.sent or {}).get("key") != want and self._tried != want and time.time() - self._since >= steady:

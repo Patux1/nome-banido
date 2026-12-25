@@ -39,6 +39,16 @@ class Lista(mesa.Gg):
     def lanes(self):
         return self.LANES
 
+    BEATS = {}                                        # {(rota, campeão): {rival: (jogos, vitórias dele)}}
+
+    def matchup(self, role, me, foe):
+        rows = self.BEATS.get((role, me), {})
+        self.guides[(role, me)] = [foe]
+        return {"counters": [{"champion_id": IDS[c], "play": n, "win": w} for c, (n, w) in rows.items()]}
+
+    def overall(self, role, champ, tier=None):
+        return super().overall(role, champ, tier) if champ in self.back else None
+
 
 def service(name, pool=None, games=(), mastery=None):
     """`games`: as suas partidas, em (campeão, rota, venceu)."""
@@ -164,7 +174,7 @@ class Situacao(unittest.TestCase):
 
     def test_o_aliado_tambem(self):
         me, th = self.s.foes.read(IDS["Ornn"], "TOP", light=True), {"team": [], "n": 0, "magico": .5}
-        ally = lambda c, r, tough, magic: SimpleNamespace(champ=c, role=r, tough=tough, magic=magic, phys=1 - magic)
+        ally = lambda c, r, tough, magic: SimpleNamespace(champ=c, role=r, tough=tough, front=tough, magic=magic, phys=1 - magic)
         rest = [ally(JINX, "BOTTOM", False, 0), ally(LEE, "JUNGLE", False, 0)]
         need = lambda malph: [t for _, t in self.s.picks.needs(me, [*rest, malph], th)]
         self.assertIn("falta uma linha de frente no seu time", need(ally(MALPHITE, "MIDDLE", False, 1)))         # ele foi de mago: ainda falta quem aguente

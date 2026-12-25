@@ -6,7 +6,7 @@ Coach pessoal de League of Legends que roda no seu PC. Ele:
 
 - lê o seu perfil e o seu histórico direto do cliente do LoL, **sem chave da Riot**;
 - busca a força dos campeões, builds, runas e confrontos no OP.GG, também sem chave;
-- monta uma build **sob medida para a partida**, inimigo por inimigo, com o motivo de cada item;
+- monta uma build **sob medida para a partida**, primeiro contra o seu rival da rota e depois contra o time inteiro, com o motivo de cada item;
 - mostra os **melhores picks** entre os seus campeões ou entre todos, com o efeito de cada inimigo na escolha;
 - traz a **tier list de cada rota**, atualizada junto com o meta;
 - lista builds com taxa de vitória (estatísticas, pro players com o elo deles, monos) e importa a que você escolher: runas, itens e, se quiser, feitiços;
@@ -105,7 +105,7 @@ O seletor **Elo** aparece no **Ao vivo**, em **Campeões** e no **Simulador**, e
 
 - **Nos picks, nos bans, na tier list e na chance da partida,** a força de cada campeão passa a ser a daquele elo. Na primeira vez que você usa um elo, o app baixa a ficha de todos os campeões nele, o que leva uns 20 segundos.
 - **O confronto direto** o OP.GG só divulga de Esmeralda para cima. O app usa esse confronto e ajusta pelo quanto cada um dos dois rende a mais ou a menos no elo escolhido.
-- **Nas builds,** a primeira das estatísticas passa a ser a mais popular daquele elo. O OP.GG divulga uma por elo, então as outras opções continuam de Esmeralda para cima, com isso escrito na tela. A sob medida também não muda, porque depende dos confrontos.
+- **Nas builds,** a mais popular daquele elo abre as estatísticas enquanto o rival não aparece. Com ele na mesa, as duas do confronto vêm antes. O OP.GG divulga uma por elo, então as outras opções continuam de Esmeralda para cima, com isso escrito na tela. A sob medida também não muda, porque depende dos confrontos.
 
 ### Trocar alguém de rota
 
@@ -117,9 +117,12 @@ Quando o cliente não informa nem a sua rota, como na escolha às cegas, vale o 
 
 Antes da nota vem o filtro: **só entra campeão da rota**. O OP.GG lista em cada rota todo mundo que aparece em meio por cento das partidas dela, e aí cabe quem só vai às vezes, como Swain de atirador. O app fica com quem é comum na rota (3% das partidas) ou faz nela uma boa parte dos próprios jogos: um quarto, se a classe dele é a de costume ali, e pouco mais de um terço, se não é. Quem passa, mas joga mais em outra rota, perde até 11 pontos, e a tela diz quanto ele aparece ali. Quem você já jogou três vezes na rota ou pôs no seu conjunto entra sempre. Os outros continuam na aba **Tabela**.
 
-1. **Números:** a taxa do campeão contra o seu rival de rota, no OP.GG, mais o seu estilo e a sua experiência com ele. A experiência vale por rota: a maestria que você fez com Warwick na selva não conta no topo. Na lista **Qualquer campeão**, ela fica de fora: é o melhor pick mesmo que você nunca tenha jogado com ele.
-2. **Cada outro inimigo:** se o campeão derrete o tanque deles, se é alvo fácil para quem pula na linha de trás, se atrapalha quem vive de ataque básico, se elimina o atirador em um combo. O OP.GG não mede isso, porque só cruza quem se enfrenta na rota, então são regras escritas à mão, com peso pequeno e teto. Cada um é lido pelos itens que costuma fazer na rota em que está: Malphite no topo é tanque, e no meio é mago.
-3. **O que falta no seu time:** dano mágico ou físico, linha de frente, iniciação, controle, proteção.
+1. **A rota:** a taxa do campeão contra o seu rival, no OP.GG. Enquanto ele não escolhe, vale a vitória esperada contra quem ainda pode cair ali: cada banimento e cada escolha tira gente dessa conta. Se quem bate no campeão já saiu da mesa, ele sobe. Se ainda está livre, a tela avisa e ele perde alguns pontos. Bater nele quer dizer vencer mais do que a força dos dois explica: o campeão forte da vez, que vence de todo mundo, não conta.
+2. **Você:** o seu estilo e a sua experiência com ele. A experiência vale por rota: a maestria que você fez com Warwick na selva não conta no topo. Na lista **Qualquer campeão**, ela fica de fora: é o melhor pick mesmo que você nunca tenha jogado com ele.
+3. **Cada outro inimigo:** se o campeão derrete o tanque deles, se é alvo fácil para quem pula na linha de trás, se atrapalha quem vive de ataque básico, se elimina o atirador em um combo. O OP.GG não mede isso, porque só cruza quem se enfrenta na rota, então são regras escritas à mão, com peso pequeno e teto. Cada um é lido pelos itens que costuma fazer na rota em que está: Malphite no topo é tanque, e no meio é mago. Na rota de baixo, o parceiro do seu rival conta uma vez e meia, porque você também joga contra ele.
+4. **O que falta no seu time:** dano mágico ou físico, linha de frente, iniciação, controle, proteção. Quem aguenta na frente sai da vida e das resistências com três itens, e não da classe: Kayn e Yasuo não contam, e Thresh conta.
+
+A lista rápida aparece na hora. A completa, que pergunta ao OP.GG quem ainda pode cair e relê os primeiros pela build de verdade, entra por cima alguns segundos depois.
 
 Os pesos de estilo, força e experiência são seus, no Simulador. Os rostos embaixo de cada pick mostram a favor (+) ou contra (−) de quem ele joga; passe o mouse para ler o motivo.
 
@@ -131,11 +134,12 @@ Os pesos de estilo, força e experiência são seus, no Simulador. Os rostos emb
 
 | Grupo | O que é | De onde sai a taxa |
 |---|---|---|
-| Para esta partida | **Sob medida**: itens, bota e runas calculados contra o time deles, com o motivo de cada um. Com uma chave de IA, também a **Da IA** | OP.GG, no geral e contra o seu rival |
-| Pelas estatísticas | a mais popular, a de maior taxa de vitória, outras runas principais, a do seu elo e a do Mestre para cima | OP.GG |
+| Para esta partida | **Sob medida**: itens, bota e runas calculados contra o seu rival e o time deles, com o motivo de cada um. Com uma chave de IA, também a **Da IA** | OP.GG, no geral e contra o seu rival |
+| Pelas estatísticas | com o rival na mesa, a mais jogada e a que mais vence **contra ele**. Depois a mais popular do elo do filtro, a da rota sem olhar o rival, outras runas principais, a do seu elo e a do Mestre para cima | OP.GG |
 | Pro players | a última partida oficial de cada pro com o campeão: runas completas, itens, contra quem foi, o placar e o elo dele na solo/duo | Leaguepedia, sem taxa: é uma partida só |
 | Monos | jogadores do Diamante para cima que mais jogam com ele no Brasil, na Coreia e na Europa | as últimas 20 partidas de cada um |
 
+- **O que muda contra o seu rival** é o quadro que abre as builds quando ele é conhecido: as runas, a bota, os itens, o começo e os feitiços que as pessoas trocam nesse confronto, com a parcela que faz cada coisa contra ele e contra os outros rivais. Só aparece diferença que não cabe na sorte. Com menos de 100 jogos no confronto, o quadro some e a lista volta a abrir pela mais popular.
 - **Pro players** e **Monos** ficam recolhidos, mostrando os três itens que mais se repetem entre eles. Clique para abrir a lista, com uma linha por jogador, e clique em um jogador para ver a build completa dele ao lado.
 - **Importar para o jogo** envia o que estiver marcado: runas, itens, feitiços. Dá para misturar as runas de uma com os itens de outra.
 - O que você importa na mão vale até o fim da seleção. O envio automático não passa por cima, a não ser que você tenha escolhido a sob medida ou a da IA, que se refazem conforme os inimigos aparecem.
@@ -147,17 +151,18 @@ Os pesos de estilo, força e experiência são seus, no Simulador. Os rostos emb
 
 ### Como a sob medida pensa
 
-Ela não parte da build mais usada. Para cada partida, o app:
+Ela não copia a build mais usada. Para cada partida, o app:
 
-1. **Lê os cinco inimigos:** a vida, a armadura e a resistência mágica que cada um costuma ter naquela altura, que tipo de dano causa, se vive de ataque básico, se elimina em um combo, se cura, se prende.
-2. **Faz a conta de cada item:** quanto ele aumenta o seu dano nesses cinco e quanto aumenta o tempo que você fica de pé contra o dano deles. O peso de cada lado depende do seu campeão: atirador vive de dano, tanque vive de ficar de pé.
-3. **Olha a rota primeiro:** no primeiro item, o seu rival pesa sete vezes mais que os outros, e no segundo, quase três. Do terceiro em diante vale o time inteiro, porque a rota não dura para sempre.
-4. **Confere com a realidade:** o que o OP.GG mostra do item naquela posição e naquele campeão entra na conta, mais forte nos primeiros itens.
-5. **Corta o que não serve:** contra um time que só causa dano físico, item que só dá resistência mágica nem entra na lista, e a tela explica por que o popular ficou de fora.
+1. **Começa pela rota:** runas, item inicial, bota e os primeiros itens partem do que as pessoas mudam contra o seu rival. A vitória de cada item quase não muda de um rival para outro, mas o que se compra muda muito: contra Sion, 49% dos Kayn fazem Cutelo Negro em segundo, e contra os outros, 27%.
+2. **Lê os cinco inimigos:** a vida, a armadura e a resistência mágica que cada um costuma ter naquela altura, que tipo de dano causa, se vive de ataque básico, se elimina em um combo, se cura, se prende.
+3. **Faz a conta de cada item:** quanto ele aumenta o seu dano nesses cinco e quanto aumenta o tempo que você fica de pé contra o dano deles. O peso de cada lado depende do seu campeão: atirador vive de dano, tanque vive de ficar de pé. O do rival depende da rota: no topo e no meio ele pesa seis vezes mais que os outros no primeiro item, na selva pouco mais que os outros, e embaixo contam os dois da rota. Do quarto item em diante vale o time inteiro por igual.
+4. **Olha o seu time**, com quem já confirmou: se ninguém aguenta na frente, se vocês só causam um tipo de dano, se alguém já corta cura. Se o campeão tem mais de um jeito de itemizar, isso ajuda a escolher qual.
+5. **Confere com a realidade:** o que o OP.GG mostra do item naquela posição e naquele campeão entra na conta, mais forte nos primeiros itens. Item que quase ninguém compra tão cedo perde pontos.
+6. **Corta o que não serve:** contra um time que só causa dano físico, item que só dá resistência mágica nem entra na lista, e a tela explica por que o popular ficou de fora.
 
 A tela mostra o motivo de cada item, um quadro **Inimigo por inimigo** com os itens que respondem a cada um e os **Populares que ficaram de fora**. No meio da partida, **Refazer com a partida atual** respeita o que está na sua mochila e pesa mais quem está forte.
 
-É um modelo: usa atributos de verdade, mas não simula habilidade por habilidade. A conta está em `fita/tailor.py`, a leitura dos inimigos em `fita/foes.py` e as listas de quem cura, prende ou elimina alguém em `fita/kits.py`.
+É um modelo: usa atributos de verdade, mas não simula habilidade por habilidade. Conferido às cegas em 132 confrontos do OP.GG, com o confronto escondido da conta, os três primeiros itens dela venceram 0,3, 0,4 e 0,7 ponto acima da média da posição. Os da mais popular ficaram em 0,1. É ganho pequeno, de décimos: build ajuda, e quem decide a partida é você. A conta está em `fita/tailor.py`, a leitura dos inimigos em `fita/foes.py` e as listas de quem cura, prende ou elimina alguém em `fita/kits.py`.
 
 ### Respostas prontas
 
@@ -356,6 +361,7 @@ Pesos por prioridade: `MODES`, em `fita/stats.py`. No draft valem os seus, ajust
 
 A sob medida, os picks e a análise das partidas já pensam sozinhos, sem chave. Com uma chave sua em Ajustes, entra também um modelo de linguagem, e ele trabalha sem você pedir:
 
+- **opina sobre o campeão** na seleção: até três opções tiradas da lista de picks, quem ela evitaria e como o time ganha. Espera três confirmados, ou um só na sua vez, e fala até quatro vezes por seleção, com a última guardada para a hora de você escolher. O botão **Pedir a opinião da IA** também está em **Melhores picks**, para uma mesa montada na mão;
 - monta a build **Da IA** quando você confirma o campeão e refaz quando o time deles fecha ou o rival muda, até três vezes por partida;
 - escreve um **plano de jogo** para a rota, o meio da partida e as lutas, com o inimigo mais perigoso para você e itens de reserva;
 - comenta a partida assim que ela entra no histórico, no nível de detalhe que você escolheu;
@@ -363,7 +369,7 @@ A sob medida, os picks e a análise das partidas já pensam sozinhos, sem chave.
 
 Para isso ela recebe o dossiê inteiro: placar, objetivos com a posição de cada um do seu time, lutas, leitura rota por rota, os seus erros e os números. E tem uma cartilha de macro para cada posição, com a ordem de separar o que é fato do que é hipótese.
 
-Para a build, ele recebe os dois times, a leitura de cada inimigo, as suas partidas com o campeão, o texto dos itens e das runas e a conta da sob medida, e pode discordar dela. A escolha sai de uma lista fechada de runas e itens usados de verdade, e o app confere a resposta antes de mostrar.
+Para a build, ele recebe os dois times, o que as pessoas mudam contra o seu rival, a leitura de cada inimigo, as suas partidas com o campeão, o texto dos itens e das runas e a conta da sob medida, e pode discordar dela. A escolha sai de uma lista fechada de runas e itens usados de verdade, e o app confere a resposta antes de mostrar.
 
 - **Gemini:** a chave sai em [aistudio.google.com/apikey](https://aistudio.google.com/apikey) e tem cota gratuita. No plano gratuito, o Google pode usar o que recebe para melhorar os produtos dele. O modelo mais novo vive lotado: quando ele recusa, o app passa sozinho para os outros do Gemini, e a tela diz qual respondeu.
 - **Claude:** chave da API, cobrada por uso, à parte da assinatura do app. Com as duas chaves, quem responde é o Claude. Como ele é pago, só entra sozinho se você marcar essa opção em Ajustes.
@@ -442,7 +448,7 @@ fita/service.py     sincronização e agendamento
 fita/config.py      ajustes e onde ficam os dados
 fita/db.py          banco local (SQLite)
 fita/demo.py        gerador de dados inventados
-web/                interface (logo em logo.svg, escolha do campeão em lock.js, busca de builds em seek.js, minimapa e clipes em stage.js, gráfico do elo em elo.js, coach fase a fase em phases.js, comparação dos times em teams.js, caderno e avisos em diary.js)
+web/                interface (logo em logo.svg, escolha do campeão em lock.js, busca de builds em seek.js, minimapa e clipes em stage.js, gráfico do elo em elo.js, coach fase a fase em phases.js, comparação dos times em teams.js, opinião da IA e o que muda contra o rival em advice.js, caderno e avisos em diary.js)
 ```
 
 ## O que vai junto

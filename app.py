@@ -283,10 +283,11 @@ class App:
         mates = {r: c for r, c in ours.items() if r != role}
         taken = set(mates.values()) | set(theirs.values()) | banned              # o que você já escolheu segue na lista, para comparar
         anyone = bool(b.get("anyone"))
-        res = self.svc.picks.best(role, theirs.get(role), mates, theirs, taken, anyone=anyone, limit=8)
+        table, how = (role, theirs.get(role), mates, theirs, taken), dict(anyone=anyone, limit=8)
+        res, whole = self.svc.picks.fast(*table, **how) if b.get("fast") else (self.svc.picks.best(*table, **how), True)
         picks = [dict(c, chance=lab.estimate(dict(mates, **{role: c["champ"]}), theirs, None if anyone else role, fresh=c["champ"])["p"] if theirs else None) for c in res["list"]]
         full = len(ours) == 5 and len(theirs) == 5
-        return {"role": role, "chance": lab.estimate(ours, theirs, role) if ours and theirs else None, "picks": picks, "from_pool": res["from_pool"],
+        return {"role": role, "chance": lab.estimate(ours, theirs, role) if ours and theirs else None, "picks": picks, "whole": whole, "from_pool": res["from_pool"],
                 "notes": lab.notes(ours.values(), theirs.values()), "curve": lab.curve(ours, theirs) if full else None, "teams": self.svc.teams.view(ours, theirs) if ours or theirs else None,
                 "bans": lab.bans(role, lab.usual(role), skip=taken | set(ours.values()))}
 
@@ -321,8 +322,19 @@ class App:
             role = b["role"] if b.get("role") in ROLES else svc.engine.main_role()
             ours, theirs = ([int(c) for c in b.get(k) or [] if c] for k in ("ours", "theirs"))
             foe = int(b.get("foe") or 0) or None
-            res = svc.picks.best(role, foe, ours, theirs, {*ours, *theirs, foe}, anyone=bool(b.get("anyone", True)), limit=max(1, min(30, int(b.get("limit") or 12))))
-            return dict(res, role=role)
+            table, how = (role, foe, ours, theirs, {*ours, *theirs, foe}), dict(anyone=bool(b.get("anyone", True)), limit=max(1, min(30, int(b.get("limit") or 12))))
+            res, whole = svc.picks.fast(*table, **how) if b.get("fast") else (svc.picks.best(*table, **how), True)      # a tela pede a rápida primeiro, e a inteira em seguida se precisar
+            return dict(res, role=role, whole=whole)
+        if path == "/api/advise":                    # a opinião da IA sobre o campeão: na seleção que está aberta, ou em uma mesa montada na mão
+            self.need_static()
+            if b.get("here"):
+                return {"ok": svc.ai.eye(svc.draft.now or {}, (svc.draft.now or {}).get("firm") or (), ask=True)}
+            role = b["role"] if b.get("role") in ROLES else svc.engine.main_role()
+            ours, theirs = ([int(c) for c in b.get(k) or [] if c] for k in ("ours", "theirs"))
+            foe = int(b.get("foe") or 0) or None
+            table = (role, foe, ours, theirs, {*ours, *theirs, foe})
+            mine, others = (svc.picks.best(*table, anyone=x, limit=8)["list"] for x in (False, True))
+            return svc.ai.advise(role, foe, ours, [*([foe] if foe else []), *(c for c in theirs if c != foe)], (), mine, others)
         if path == "/api/duels":                     # a sua anotação sobre um campeão
             return svc.diary.write(int(b.get("champ") or 0), b.get("text"))
         if path == "/api/front":                     # a análise acabou de abrir: a janela aparece, sem tirar o teclado de ninguém

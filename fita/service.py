@@ -391,7 +391,8 @@ class Service:
         role = self.engine.main_role()               # deixa prontas as builds que você mais deve abrir
         mine = [c for c, _ in self.engine.lab.usual(role)]
         top = [c["champ"] for c in self.engine.recommend(role)["list"][:6]]
-        job.total = len(mine) + len(top)
+        foes = [c for c, _ in self.engine.lab.field(role, top=12)[0]]
+        job.total = len(mine) + len(top) + len(foes)
         for n, c in enumerate(top + mine):
             job.done, job.text = n + 1, f"Guardando builds do OP.GG ({n + 1} de {job.total})"
             if n < len(top):
@@ -399,6 +400,9 @@ class Service:
             else:                                    # dos seus campeões vem tudo: confrontos para sugestão de ban e as opções de build
                 self.engine.lab.table(role, c)
                 self.builds.stats(c, role)
+        for n, c in enumerate(foes):                 # e os rivais mais comuns da sua rota: é com eles que os picks contam quem ainda pode cair
+            job.done, job.text = len(top) + len(mine) + n + 1, f"Guardando os confrontos da sua rota ({n + 1} de {len(foes)})"
+            self.engine.lab.table(role, c)
         self.db.run("DELETE FROM cache WHERE ts<?", int(time.time()) - 45 * 86400)      # o que ninguém abre há mês e meio
         job.text = "Meta atualizado"
 

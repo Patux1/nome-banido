@@ -923,6 +923,10 @@ def fake_ai(cfg, system, text, tokens=0, data=False):
     time.sleep(WAIT)
     if not data:
         return "Texto inventado do modo demo. Com uma chave sua, quem comenta a partida aqui é a IA de verdade.", "demo"
+    if "CANDIDATOS" in text:                             # a pergunta sobre o campeão
+        ids = [int(i) for i in re.findall(r"^- (\d+) ", text.split("CANDIDATOS")[1], re.M)]
+        return json.dumps({"escolhas": [{"id": i, "porque": "motivo inventado do modo demo"} for i in ids[:2]], "evite": {"id": ids[-1], "porque": "motivo inventado do modo demo"} if len(ids) > 3 else None,
+                           "plano": "Texto inventado do modo demo. Com uma chave sua, quem lê a mesa aqui é a IA de verdade."}), "demo"
     paths = [json.loads(m) for m in re.findall(r"^- (\[\d+, \d+, \d+\]):", text, re.M)]
     items = [int(i) for i in re.findall(r"^- (\d+) ", text.split("Itens permitidos")[1].split("Botas:")[0], re.M)]
     path = random.Random(text).choice(paths[:4])

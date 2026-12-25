@@ -254,6 +254,7 @@ async function nowClick(e) {
   if (a) aramChamp = +a.dataset.aram;
   if (c) { await api("/api/demo", { scene: c.dataset.v }); nowKey = null; setTimeout(tickNow, 700); }
   const take = e.target.closest("[data-pick]"); if (take) return locker.take(+take.dataset.pick);
+  const say = e.target.closest("[data-advise]"); if (say) { say.disabled = true; return api("/api/advise", { here: true }).then(r => { if (!r.ok) { say.disabled = false; toast("A lista de picks ainda está sendo montada. Tente em um instante."); } }).catch(x => { say.disabled = false; toast(x.message); }); }
   const b = e.target.closest("[data-send]"); if (b) sendBuild(b, +b.dataset.send, b.dataset.role, b.dataset.foe);
   const sw = e.target.closest("[data-swap]"); if (sw) { await swapSpells(sw); nowKey = null; tickNow(); }
   const st = e.target.closest("[data-seat]"), au = e.target.closest("[data-unseat]"), who = e.target.closest('[data-seg="who"] button');
@@ -336,8 +337,8 @@ function inDraft(n) {
     <div class="table">${seatsBox(d.seats)}<section class="aside">${faces(d.bans, "Banidos")}${d.spells?.every(Boolean) ? `<div><p class="dim">Seus feitiços</p><div style="margin-top:6px">${keysBox(d.spells)}</div></div>` : ""}</section></div>
     ${d.locked ? `<p class="said">${n.sent && n.sent.champ === d.locked ? esc(sentText(n.sent)) : S.config.auto_build ? "Enviando a build padrão." : "O envio automático está desligado em Ajustes. Escolha uma e importe."}</p><div id="bpslot" class="panel bpslot"></div><div class="cols"><div class="stack">${duelBox(d.duel)}${spareBox(d.spare)}${planBox(d.plan)}${curveBox(d.plan?.curve)}${notesBox(d.plan?.notes)}</div><div class="stack">${chanceBox(d.chance)}${edgeBox(d.chance)}${mixBox(d.teams?.ours, d.teams?.theirs)}${pairsBox(d.teams)}</div></div>`
     : `<div class="cols" style="margin-top:16px"><div>${first ? bansBox(d.ban_ideas, "Banimentos que mais ajudam você", '<p class="help">Considera quanto cada um atrapalha os seus campeões e a chance de ele aparecer contra você. Quem o seu time já mostrou fica de fora.</p>') + '<h2 style="margin:22px 0 10px">Seus melhores picks</h2>' : ""}
-      <div class="bar whobar">${seg("who", { meus: "Meus campeões", todos: "Qualquer campeão" }, anyPick ? "todos" : "meus")}${eloPick()}</div>
-      ${d.busy ? '<p class="dim" style="margin-bottom:12px" role="status">Refazendo a conta com quem está na mesa agora.</p>' : ""}
+      <div class="bar whobar">${seg("who", { meus: "Meus campeões", todos: "Qualquer campeão" }, anyPick ? "todos" : "meus")}${eloPick()}${S.config.ai && !n.ai?.pick ? '<button class="btn" data-advise>Pedir a opinião da IA</button>' : ""}</div>
+      ${adviceBox(n.ai?.pick, id => takeBtn(d, id))}${d.busy ? '<p class="dim" style="margin-bottom:12px" role="status">Refazendo a conta com quem está na mesa agora.</p>' : ""}
       ${anyPick ? `<p class="dim" style="margin-bottom:12px">Os mais fortes para esta partida, sem contar se você já joga com eles.</p>` : d.from_pool ? "" : `<p style="margin-bottom:12px">Nenhum campeão que você joga nessa rota está livre. Estes são os mais fortes dela.</p>`}
       <ol class="picks">${(anyPick ? d.any : d.picks).map(c => pickCard({ ...c, on: d.turn && c.champ === d.hover }, takeBtn(d, c.champ) + `<button class="btn" data-send="${c.champ}" data-role="${d.role}" data-foe="${d.foe || ""}">Enviar build</button>`)).join("")}</ol></div>
       <div class="stack">${duelBox(d.duel)}${chanceBox(d.chance, "O draft até aqui")}${edgeBox(d.chance)}${mixBox(d.teams?.ours, d.teams?.theirs)}${pairsBox(d.teams)}</div></div>`}`;
@@ -444,7 +445,7 @@ async function viewStyle(sub) {
 }
 
 // ---------- ajustes ----------
-const AUTO_NAME = { medida: "Sob medida (acompanha o time deles)", ia: "Da IA (até ela responder, vai a sob medida)", popular: "Mais popular", vence: "Maior taxa de vitória", elo: "Mais popular no meu elo", mestre: "Mais popular do Mestre para cima" };
+const AUTO_NAME = { medida: "Sob medida (acompanha o time deles)", ia: "Da IA (até ela responder, vai a sob medida)", popular: "Mais jogada contra o rival da rota", vence: "Maior vitória contra o rival da rota", elo: "Mais popular no meu elo", mestre: "Mais popular do Mestre para cima" };
 // os mesmos nomes do menu que aparece no jogo com o Tab apertado
 const PANELS = [["farm", "Farm", "o seu contra a meta"], ["gold", "Ouro", "seu time contra o deles, em itens"], ["lane", "Sua rota", "você contra o rival"], ["plan", "Próximo passo", "habilidade e item"], ["kit", "Sua build", "os seis itens e as respostas prontas"],
   ["objs", "Objetivos", "dragão, Barão e quem está com o bônus"], ["rows", "Rota por rota", "ouro em itens de cada dupla"], ["dmg", "Dano deles", "físico ou mágico"], ["foes", "Feitiços deles", "tempo de recarga de tabela"], ["focus", "Seu treino", "o que você escolheu treinar no Coach"]];
@@ -481,7 +482,7 @@ async function viewSettings() {
     <fieldset ${dis}><legend>Meta</legend>
       <label class="field"><span>Atualizar a cada quantas horas</span><input type="number" name="meta_hours" min="1" max="168" value="${c.meta_hours}"></label></fieldset>
     <fieldset ${dis}><legend>IA (opcional)</legend>
-      <p class="help">A build sob medida e a análise das partidas já pensam sozinhas, sem chave nenhuma. Com uma chave, entra também um modelo de linguagem: ele monta a build "Da IA" quando você confirma o campeão, refaz quando o time deles fecha e comenta a partida no fim.</p>
+      <p class="help">A build sob medida e a análise das partidas já pensam sozinhas, sem chave nenhuma. Com uma chave, entra também um modelo de linguagem: ele opina sobre o campeão enquanto você escolhe, monta a build "Da IA" quando você confirma, refaz quando o time deles fecha e comenta a partida no fim.</p>
       ${[["gemini", "Chave do Gemini", "Tem cota gratuita"], ["claude", "Chave da API do Claude", "Cobrada por uso, à parte da assinatura do app"]].map(([k, l, hint]) => `<label class="field"><span>${l}</span><input name="${k}_key" type="password" autocomplete="off" placeholder="${c[`has_${k}_key`] ? "Já há uma salva. Cole outra para trocar" : hint}"></label>${c[`has_${k}_key`] ? `<button type="button" class="linkish" data-forget="${k}_key">Apagar a chave ${k === "gemini" ? "do Gemini" : "do Claude"}</button>` : ""}`).join("")}
       <div class="checks"><label><input type="checkbox" name="ai_auto" ${aiAuto ? "checked" : ""}> Deixar a IA entrar sozinha na seleção e no fim da partida</label></div>
       <p class="help">A do Gemini é gratuita em <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>. No plano gratuito, o Google pode usar o que recebe para melhorar os produtos dele. Daqui saem só campeões, itens e números, nada da sua conta. Com as duas chaves, quem responde é o Claude, e como ele é cobrado por uso, só entra sozinho se você marcar a opção acima.</p></fieldset>

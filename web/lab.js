@@ -118,25 +118,30 @@ async function runSim() {
   const w = S.config.weights, res = $("#res"), old = res.innerHTML;
   if (!old) res.innerHTML = `<p class="dim">Fazendo a conta.</p>`;
   $("#mid").innerHTML = `<section class="panel chance"><h2>Chance de vocês</h2><p class="dim">Fazendo a conta. Na primeira vez, o OP.GG demora alguns segundos.</p></section>`;
+  const ask = fast => api("/api/sim", { ...sim, fast });
+  const cards = l => l.map(c => pickCard(dict(c, { on: sim.ours[sim.role] === c.champ }), sim.ours[sim.role] === c.champ ? '<span class="tag">no draft</span>' : `<button class="btn" data-use="${c.champ}">Usar</button>`, 46)).join("") || '<li class="dim">Ninguém livre com esse filtro.</li>';
   let r;
-  try { r = await api("/api/sim", sim); } catch (e) { if (turn === simTurn) { $("#mid").innerHTML = `<section class="panel chance"><p>${esc(e.message)}</p></section>`; } return; }
+  try { r = await ask(true); } catch (e) { if (turn === simTurn) { $("#mid").innerHTML = `<section class="panel chance"><p>${esc(e.message)}</p></section>`; } return; }
   if (turn !== simTurn || !$("#mid")) return;
   $("#mid").innerHTML = (r.chance ? chanceBox(r.chance) : `<section class="panel chance"><h2>Chance de vocês</h2><p class="dim">Coloque pelo menos um campeão de cada lado para a conta fazer sentido.</p></section>`) + mixBox(r.teams?.ours, r.teams?.theirs, { small: true });
   const open = $("#tune")?.open;
   res.innerHTML = `<div class="cols"><section><div class="headline"><h2>Melhores picks para jogar ${AT[sim.role]}</h2><button class="btn" data-do="anyone">${sim.anyone ? "Ver só os meus campeões" : "Ver qualquer campeão"}</button></div>
       ${r.from_pool || sim.anyone ? "" : `<p class="dim" style="margin-bottom:10px">Nenhum campeão que você joga nessa rota está livre. Estes são os mais fortes dela.</p>`}
-      <ol class="picks">${r.picks.map(c => pickCard(dict(c, { on: sim.ours[sim.role] === c.champ }), sim.ours[sim.role] === c.champ ? '<span class="tag">no draft</span>' : `<button class="btn" data-use="${c.champ}">Usar</button>`, 46)).join("") || '<li class="dim">Ninguém livre com esse filtro.</li>'}</ol>
+      <ol class="picks">${cards(r.picks)}</ol>
       <details id="tune" class="panel" ${open ? "open" : ""}><summary>Ajustar os pesos da nota</summary><form id="weights" onsubmit="return false">${[["estilo", "Combina com meu estilo"], ["forca", "Força contra este draft"], ["mao", "Minha experiência com ele"]].map(([k, t]) => `<label class="field"><span>${t}</span><input type="range" name="${k}" min="0" max="100" step="5" value="${w[k]}"></label>`).join("")}
         <label class="field"><span>Esconder campeões com taxa de escolha menor que, em %</span><input name="min_pick" inputmode="decimal" value="${String(S.config.min_pick).replace(".", ",")}"></label>
         <button class="btn main" data-do="weights" type="button">Salvar pesos</button></form></details></section>
       <div class="stack">${edgeBox(r.chance)}${pairsBox(r.teams)}${curveBox(r.curve)}${notesBox(r.notes)}${bansBox(r.bans)}</div></div>`;
+  if (r.whole) return;
+  try { r = await ask(false); } catch { return; }            // a lista completa pergunta mais coisas ao OP.GG: quando chega, só ela troca
+  if (turn === simTurn && $("#res ol.picks")) $("#res ol.picks").innerHTML = cards(r.picks);
 }
 const withHim = c => c.chance ? `<span class="num ${c.chance > .505 ? "up" : c.chance < .495 ? "down" : ""}" title="Chance da partida inteira com ele">${nf(c.chance * 100)}% com ele</span>` : "";
 const upper = s => s ? s[0].toUpperCase() + s.slice(1) : "";
 const dict = (a, b) => ({ ...a, ...b });
 
 // ---------- melhores picks, mesmo de quem não joga com eles ----------
-const best = { role: null, foe: 0, theirs: [], ours: [], anyone: true };
+const best = { role: null, foe: 0, theirs: [], ours: [], anyone: true, tip: null };
 async function viewBest() {
   best.role ||= S.role;
   $("#out").innerHTML = `<div class="bar"><div class="field"><span>Rota</span>${seg("bestrole", ROLES_UI, best.role)}</div><div class="field"><span>Quem entra na lista</span>${seg("bestwho", { todos: "Qualquer campeão", meus: "Meus campeões" }, best.anyone ? "todos" : "meus")}</div>${eloPick()}</div>
@@ -156,24 +161,39 @@ async function viewBest() {
       best.theirs = best.theirs.filter(Boolean); best.ours = best.ours.filter(Boolean);
       return runBest();
     }
+    if (e.target.closest("[data-advise]")) return adviseBest();
     if (e.target.closest("[data-wipe]")) { best.foe = 0; best.theirs = []; best.ours = []; return runBest(); }
     if (go) seekGo(+go.dataset.open, best.role, best.foe ? String(best.foe) : "", [best.foe, ...best.theirs].filter(Boolean));
   };
   runBest();
 }
 let bestTurn = 0;
+const tipBox = () => best.tip ? adviceBox(best.tip, id => `<button class="btn" data-open="${id}">Ver builds</button>`) : S.config.ai ? '<p style="margin-bottom:16px"><button class="btn" data-advise>Pedir a opinião da IA</button></p>' : "";
+async function adviseBest() {
+  const turn = bestTurn, draw = () => { if (turn === bestTurn && $("#tip")) $("#tip").innerHTML = tipBox(); };
+  best.tip = { ...best.tip, busy: true, error: null }; draw();
+  try { best.tip = await api("/api/advise", { role: best.role, foe: best.foe, theirs: best.theirs, ours: best.ours }); } catch (e) { best.tip = { error: e.message }; }
+  draw();
+}
 async function runBest() {
   const turn = ++bestTurn, chip = (side, n, id, hint) => `<button class="chip" data-best="${side}.${n}" title="${id ? `Trocar ${esc(cname(id))}` : hint}">${id ? champ(id, 40) : '<span class="pic" style="--s:40px">+</span>'}</button>`;
   const row = (side, hint) => Array.from({ length: 4 }, (_, i) => chip(side, i, best[side][i], hint)).join("");
   $("#besttable").innerHTML = `<div class="bar bestbar"><div><p class="dim">Rival da rota</p><div class="row">${chip("foe", 0, best.foe, "Escolher o rival")}</div></div><div><p class="dim">Resto do time deles</p><div class="row">${row("theirs", "Adicionar um inimigo")}</div></div>
     <div><p class="dim">Seu time</p><div class="row">${row("ours", "Adicionar um aliado")}</div></div>${best.foe || best.theirs.length || best.ours.length ? '<button class="btn" data-wipe>Limpar</button>' : ""}</div>`;
-  const out = $("#best");
+  const out = $("#best"), ask = fast => api("/api/picks", { role: best.role, foe: best.foe, theirs: best.theirs, ours: best.ours, anyone: best.anyone, limit: 12, fast });
+  best.tip = null;
   if (!out.innerHTML) out.innerHTML = `<p class="dim">Fazendo a conta.</p>`;
-  let r;
-  try { r = await api("/api/picks", { role: best.role, foe: best.foe, theirs: best.theirs, ours: best.ours, anyone: best.anyone, limit: 12 }); } catch (e) { if (turn === bestTurn && $("#best")) out.innerHTML = `<div class="empty"><p>${esc(e.message)}</p></div>`; return; }
-  if (turn !== bestTurn || !$("#best")) return;
+  for (const fast of [true, false]) {                       // a rápida aparece na hora, e a inteira entra por cima quando chega
+    let r;
+    try { r = await ask(fast); } catch (e) { if (turn === bestTurn && $("#best") && fast) out.innerHTML = `<div class="empty"><p>${esc(e.message)}</p></div>`; return; }
+    if (turn !== bestTurn || !$("#best")) return;
+    drawBest(r);
+    if (r.whole) return;
+  }
+}
+function drawBest(r) {
   const some = best.foe || best.theirs.length;
-  out.innerHTML = `<p class="dim" style="margin-bottom:12px">${best.anyone ? "A força de cada campeão na rota, sem contar a sua experiência com ele." : r.from_pool ? "Entre os campeões que você joga nessa rota, contando a sua experiência nela e o seu estilo." : "Nenhum campeão que você joga nessa rota está livre, então a lista é geral."} ${some ? "Cada um foi comparado com cada inimigo: azul ajuda, vermelho atrapalha. Passe o mouse para ver o motivo." : "Adicione inimigos e aliados para a lista mudar conforme a partida."}</p>
+  $("#best").innerHTML = `<div id="tip">${tipBox()}</div><p class="dim" style="margin-bottom:12px">${best.anyone ? "A força de cada campeão na rota, sem contar a sua experiência com ele." : r.from_pool ? "Entre os campeões que você joga nessa rota, contando a sua experiência nela e o seu estilo." : "Nenhum campeão que você joga nessa rota está livre, então a lista é geral."} ${some ? "Cada um foi comparado com cada inimigo: azul ajuda, vermelho atrapalha. Passe o mouse para ver o motivo." : "Adicione inimigos e aliados para a lista mudar conforme a partida."}${r.whole ? "" : " Ainda estou conferindo quem pode cair contra você."}</p>
     <ol class="picks wide">${r.list.map(c => pickCard(c, `<button class="btn" data-open="${c.champ}">Ver builds</button>`, 46)).join("") || '<li class="dim">Ninguém livre com esse filtro.</li>'}</ol>
     <p class="help" style="margin-top:12px">${S.elo_on ? `Vitória na rota: OP.GG, ${bandOf(S.elo_on)[2]}. Confronto direto ele só divulga de Esmeralda para cima, então entra ajustado pela força dos dois no elo escolhido.` : "Vitória na rota e contra o rival: OP.GG, de Esmeralda para cima."} Contra os outros inimigos ninguém publica essa estatística, então valem regras do app sobre o que cada campeão faz, e elas pesam menos.</p>`;
 }

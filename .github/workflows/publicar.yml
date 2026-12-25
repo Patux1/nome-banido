@@ -34,7 +34,7 @@ jobs:
         if: steps.v.outputs.nova
         run: |
           uv python install -q 3.13
-          for t in fita mesa mapa filme novo diario fases rota; do uv run -q --no-project --python 3.13 python -B "tests/test_$t.py" > "/tmp/$t.txt" 2>&1 & p="${p:-} $t:$!"; done
+          for t in fita mesa mapa filme novo diario fases rota rival; do uv run -q --no-project --python 3.13 python -B "tests/test_$t.py" > "/tmp/$t.txt" 2>&1 & p="${p:-} $t:$!"; done
           for x in $p; do wait "${x#*:}" && echo "${x%:*}: passou" || { grep -v ResourceWarning "/tmp/${x%:*}.txt" | tail -60; ruim=1; }; done
           [ -z "${ruim:-}" ]
       - name: Montar

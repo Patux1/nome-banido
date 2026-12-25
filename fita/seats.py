@@ -78,6 +78,7 @@ class Seats:
                 known[mine] = self.fix["me"] or known.get(mine) or hint
             lanes, maybe = self.place(by, side, known)
             self.now[side] = lanes
+            self.now.pop("firm", None)                         # com o jogo aberto, todo mundo já confirmou
             for r, c in lanes.items():
                 if c not in maybe:
                     out[id(by[c])] = r

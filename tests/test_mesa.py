@@ -180,6 +180,11 @@ class Escolhas(unittest.TestCase):
         self.assertEqual(m([(3, "derrete Ornn"), (2.5, "derrete Sejuani"), (2, "derrete Leona")], 3), ["derrete Ornn, Sejuani e Leona"])
         self.assertEqual(m([(2, "elimina Lux em um combo"), (1.9, "elimina Jinx em um combo"), (1, "derrete Ornn")], 3), ["elimina Lux e Jinx em um combo", "derrete Ornn"])
         self.assertEqual(m([(2, "a"), (1, "b"), (3, "c")], 2), ["c", "a"])
+        go, dive = "{} não tem fuga quando você entra", "{} pula em você, que não tem fuga"
+        self.assertEqual(m([(3, go.format("Jhin")), (2.5, go.format("Lux")), (2, go.format("Jinx"))], 3), ["Jhin, Lux e Jinx não têm fuga quando você entra"])
+        self.assertEqual(m([(3, dive.format("Zed")), (2, dive.format("Kha'Zix"))], 2), ["Zed e Kha'Zix pulam em você, que não tem fuga"])
+        self.assertEqual(m([(3, "derrete Nunu e Willump"), (2, "derrete Ornn"), (1, "derrete Leona")], 2), ["derrete Nunu e Willump, Ornn e Leona"])
+        self.assertEqual(m([(4 - n, "derrete " + c) for n, c in enumerate("ABCD")], 3), ["derrete A, B e C", "derrete D"])      # quatro nomes na mesma frase já é lista demais
 
 
 class Rotas(unittest.TestCase):
