@@ -437,7 +437,9 @@ class Film:
                 quiet.join(8)
             with self.lock:
                 reel["ended"] = time.time()
-                if reel["parts"] and reel["marks"] and reel["marks"][-1][1] > (BRIEF if modes.of(reel.get("mode") or "CLASSIC").drill else SHORT):
+                if self.now and self.now["started"] == reel["started"]:          # a mesma partida já continua em outro pedaço, e quem cuida dos arquivos agora é ela
+                    pass
+                elif reel["parts"] and reel["marks"] and reel["marks"][-1][1] > (BRIEF if modes.of(reel.get("mode") or "CLASSIC").drill else SHORT):
                     self.save(reel)
                 else:
                     self.drop(reel)
@@ -520,6 +522,11 @@ class Film:
         """A linha dela na lista de partidas, que tem as de todos os modos."""
         return self.svc.db.one("SELECT * FROM board WHERE who=? AND champ=? AND ABS(ts/1000-?)<300 ORDER BY ABS(ts/1000-?) LIMIT 1", self.svc.db.get("owner"), champ, started, started)
 
+    def torn(self, champ, kind, started, last):
+        """É pedaço de uma partida que está na lista com outro campeão? Até a 1.1.22, o Viego possuindo alguém partia a gravação em duas. `last`: até que segundo da partida ela vai."""
+        rows = self.svc.db.all("SELECT queue, mode FROM board WHERE who=? AND ABS(ts/1000-?)<300 AND duration+30>?", self.svc.db.get("owner"), started, last) if champ else []
+        return any(board.kind(r["queue"], r["mode"]) == kind for r in rows) and not self.placed(champ, started)
+
     def coached(self, queue, mode):
         """O coach analisa partida desta fila?"""
         return mode == "CLASSIC" and queue in self.cfg["queues"]
@@ -561,6 +568,15 @@ class Film:
                 tale.update(win=bool(row["win"]), kda=[row["k"], row["d"], row["a"]], place=row["place"] or None, kind=board.kind(row["queue"], row["mode"]), name=board.title(row["queue"], row["mode"], db.get("queue_names") or {}))
                 db.run("UPDATE OR REPLACE plays SET match_id=?, ts=?, data=? WHERE who=? AND match_id=?", row["match_id"], row["ts"], json.dumps(tale, ensure_ascii=False), db.get("owner"), p["match_id"])
                 db.run("UPDATE clips SET match_id=? WHERE match_id=?", row["match_id"], p["match_id"])
+            elif self.torn(tale["champ"], tale["kind"], p["ts"] / 1000, max((t for h in tale["high"] for t in h["at"]), default=0)):          # as mesmas jogadas já estão na partida certa
+                for c in db.all("SELECT id, file FROM clips WHERE match_id=?", p["match_id"]):
+                    try:
+                        os.unlink(c["file"])
+                    except OSError:
+                        pass
+                    db.run("DELETE FROM clips WHERE id=?", c["id"])
+                db.run("DELETE FROM plays WHERE who=? AND match_id=?", db.get("owner"), p["match_id"])
+                self.used(True)
 
     def harvest(self):
         """Casa cada gravação com a partida dela e corta os clipes. Chamado sempre que o histórico é lido."""
@@ -612,6 +628,9 @@ class Film:
         if row:
             n = self.cut(r, row, svc.report(row["match_id"]))
         else:
+            log = r.get("log")
+            if log and self.torn(log["people"][log["me"]][0], board.kind(r.get("queue"), log["mode"]), r["started"], log["end"]):
+                return self.drop(r)
             got = self.loose(r, age > OLD)
             if not got:
                 if age > OLD:

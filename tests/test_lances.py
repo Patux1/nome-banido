@@ -289,6 +289,28 @@ class Corte(Base):
         self.harvest()
         self.assertEqual(([c["match_id"] for c in self.clips()], [(h["match"], h["kda"]) for h in self.s.highlights()]), (["BR1_90"], [("BR1_90", [9, 3, 12])]))
 
+    def test_pedaco_do_viego_no_nome_do_possuido(self):
+        """Até a 1.1.22, cada posse do Viego gravava outro arquivo da mesma partida, no nome de quem ele possuiu. Isso não pode ficar no quadro como jogada repetida."""
+        r = self.reel("CHERRY", 30, 1750, champ=85, ended=film.LATE + 5)
+        self.harvest()
+        self.assertEqual([h["champ"] for h in self.s.highlights()], [85])                                  # sem a partida na lista, não dá para saber
+        file = Path(self.clips()[0]["file"])
+        self.row(r, "BR1_91", 1750, "CHERRY", 234, place=1)
+        self.harvest()
+        self.assertEqual((self.s.highlights(), self.clips(), file.exists()), ([], [], False))
+        self.reel("CHERRY", 30, 1750, champ=85)
+        self.harvest()                                                                                     # com ela na lista, nem chega a virar clipe
+        self.assertEqual((self.s.highlights(), self.clips(), self.f.reels()), ([], [], []))
+
+    def test_outra_partida_no_mesmo_horario_nao_e_pedaco(self):
+        for mode, place, queue, champ in (("PRACTICETOOL", 11, 3140, 103), ("CHERRY", 30, 1750, 0)):        # treino antes da partida, e campeão que o app ainda não conhece
+            r = self.reel(mode, place, queue, champ=champ, ended=film.LATE + 5)
+            self.row(r, "BR1_92", 1750, "CHERRY", 234, place=1)
+            self.harvest()
+            self.harvest()
+            self.assertEqual([h["match"] for h in self.s.highlights()], [f"vivo_{r['started']}"], mode)
+            self.s.db.run("DELETE FROM plays")
+
     def test_treino_sozinho_nao_espera(self):
         self.reel("PRACTICETOOL", 11, 3140, ended=8)
         self.assertTrue(self.f.ripe())

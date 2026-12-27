@@ -498,6 +498,67 @@ class Partida(unittest.TestCase):
         odd = live.clean({"gameData": {"gameTime": 5}, "allPlayers": [{"championName": "Ahri", "items": None, "scores": {"kills": 1}, "summonerSpells": gone}], "events": None, "activePlayer": None})
         self.assertEqual((odd["allPlayers"][0], odd["events"], odd["activePlayer"]), ({"championName": "Ahri", "items": [], "scores": {"kills": 1}, "summonerSpells": {}}, {"Events": []}, {}))
 
+    def turn(self, t, champ="Viego", items=(3153, 6672), who="Demo", name=None, packet=demo.arena_packet):
+        """Uma leitura com `who` aparecendo como `champ`, com os itens dele. `name`: o nome que o jogo mostra."""
+        g = packet(t)
+        p = next(p for p in g["allPlayers"] if p["riotIdGameName"] == who)
+        p.update(championName=champ, rawChampionName=f"game_character_displayname_{champ}", skinName=f"skin de {champ}", items=[{"itemID": i, "count": 1} for i in items])
+        if name:
+            p.update(riotIdGameName=name, summonerName=name, riotId=name)
+        if who == "Demo":
+            g["activePlayer"]["abilities"] = {k: {"abilityLevel": n} for k, n in zip("QWER", (5, 3, 1, 1) if champ == "Viego" else (1, 1, 1, 1))}
+        return g
+
+    def test_viego_possuindo_alguem_segue_sendo_o_viego(self):
+        """Foi assim numa partida de verdade: aos 420 segundos ele possuiu um Kennen, e por oito segundos o jogo disse que o jogador era o Kennen. O app achou que era outra partida."""
+        film, seen, born = self.s.film, [], []
+
+        def begin(started, champ, t=0, who=None, mode="CLASSIC"):
+            born.append(champ)
+            film.now = {"started": started, "champ": champ, "who": who, "mode": mode, "parts": [], "marks": []}
+
+        def read(g, x):
+            self.s.on_read(g, x)
+            seen.append((x["me"]["championName"], x["me"]["skinName"], [i["itemID"] for i in x["me"]["items"]], g["activePlayer"]["abilities"]["Q"]["abilityLevel"], self.s.hud.data["champ"], self.s.game.key, self.s.scout.key[1]))
+        rec = live.Recorder(self.s.db, lambda: None, on_read=read)
+        with mock.patch.object(film, "begin", begin), mock.patch.object(film, "save"), mock.patch.object(type(film), "able", True), mock.patch.object(self.s.game, "start") as start:
+            for t in (416, 418, 420):
+                rec.feed(self.turn(t))
+            for t in (422, 424, 426, 428):
+                rec.feed(self.turn(t, "Kennen", (3157,)))
+            rec.feed(self.turn(430))
+            film.now = None
+        self.assertEqual({repr(x) for x in seen}, {repr(seen[0])})                             # nada mudou, da primeira leitura à última
+        self.assertEqual((seen[0][:5], born, start.call_count), (("Viego", "skin de Viego", [3153, 6672], 5, 234), ["viego"], 1))
+
+    def test_viego_do_outro_time_e_de_nome_escondido(self):
+        got = lambda rec, g: next(p["championName"] for p in rec.steady(live.clean(g))["allPlayers"] if "skinName" in p)
+        for name in (None, "Viego"):                                                             # quem esconde o nome aparece com o do campeão
+            rec = live.Recorder(self.s.db, lambda: None)
+            self.assertEqual(got(rec, self.turn(600, who="Fulano10", name=name)), "Viego")
+            for shown in {name, name and "Kennen"}:                                              # e não se sabe se o nome escondido acompanha a posse
+                self.assertEqual(got(rec, self.turn(604, "Kennen", who="Fulano10", name=shown)), "Viego")
+
+    def test_quem_mudou_de_campeao_de_verdade(self):
+        """Outra partida, com outro campeão, vale na hora. No meio da mesma, só depois de três minutos."""
+        rec, who = live.Recorder(self.s.db, lambda: None), lambda g: live.mine(rec.steady(live.clean(g)))["championName"]
+        self.assertEqual([who(self.turn(t, c)) for t, c in ((900, "Viego"), (5, "Kennen"), (7, "Ahri"), (120, "Ahri"), (190, "Ahri"), (192, "Ahri"))], ["Viego", "Kennen", "Kennen", "Kennen", "Ahri", "Ahri"])
+        stop = SimpleNamespace(n=0)
+
+        def wait(_):
+            stop.n += 1
+            return stop.n > 6
+        with mock.patch.object(live, "call", side_effect=OSError("acabou")):                     # o jogo fechou
+            rec.run(SimpleNamespace(wait=wait))
+        self.assertEqual(who(self.turn(400, "Kennen")), "Kennen")
+
+    def test_posse_no_rift_nao_encerra_a_analise(self):
+        ended = []
+        rec = live.Recorder(self.s.db, lambda: ended.append(1))
+        for t, c in ((900, "Viego"), (902, "Viego"), (904, "Kennen"), (908, "Kennen"), (912, "Viego")):
+            rec.feed(self.turn(t, c, packet=demo.live_packet))
+        self.assertEqual((ended, rec.session["champ"], [x["t"] for x in rec.session["samples"]]), ([], "viego", [900, 902, 904, 908, 912]))
+
     def test_uma_leitura_estranha_nao_derruba_o_resto(self):
         """Um painel que se perde não leva junto os outros nem a gravação, e quem lê a partida continua lendo."""
         got, stop, packs = [], threading.Event(), iter([1, 2, 3])

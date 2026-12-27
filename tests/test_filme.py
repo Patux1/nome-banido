@@ -312,6 +312,23 @@ class Gravacao(unittest.TestCase):
             self.assertEqual(len(f.reels()), 1)
             self.assertEqual(len(f.reels()[0]["parts"]), 2)
 
+    def test_continuar_a_mesma_partida_nao_apaga_a_gravacao(self):
+        """A gravação antiga fecha enquanto a nova, da mesma partida, já está rodando. Curta demais para guardar, ela apagava os arquivos das duas."""
+        os.environ["FITA_FILM"] = "-re " + SCENE
+        f = self.make("continua").film
+        f.how, f.sure = "gdi/cpu", True
+        w0 = time.time() - 100
+        f._feed(100, "ahri", w0 + 100)
+        time.sleep(1.2)
+        first = f.worker
+        f.end()
+        f._feed(102, "ahri", w0 + 102)
+        first.join(15)
+        time.sleep(1.2)
+        self.assertTrue(f.now and Path(f.now["parts"][-1]["file"]).is_file())
+        self.assertTrue(list(f.home.glob("*.json")))
+        f.close()
+
 
 class Fita(unittest.TestCase):
     """O som no ritmo do relógio: o segundo N do arquivo é sempre N segundos depois do começo."""

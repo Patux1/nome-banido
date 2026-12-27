@@ -2,6 +2,10 @@
 
 O que está aqui aparece no aviso de versão nova, dentro do app. Uma linha por item, na linguagem de quem joga.
 
+## 1.1.23
+
+- **Viego:** quando ele possui alguém, o jogo passa uns segundos dizendo que o Viego é o outro campeão. O app achava que tinha começado outra partida: cortava a gravação e refazia painéis e plano a cada posse, tanto com você de Viego quanto com um Viego em qualquer um dos times. Agora ele segue sendo o Viego até o fim, e o que ficou gravado com o nome errado não vira highlight repetido.
+
 ## 1.1.22
 
 - Highlights da Arena: só é virada quando você derruba alguém sozinho e continua de pé. Antes valia mesmo caindo logo em seguida.

@@ -51,14 +51,17 @@ def clean(g):
     return dict(g, allPlayers=players, activePlayer=ap if isinstance(ap, dict) else {}, events={"Events": [e for e in ev or [] if e.get("EventTime", 0) <= t + 5]})           # nos primeiros segundos, a lista ainda pode ser a da partida anterior
 
 
+def mine(g):
+    """Você, na lista de jogadores."""
+    ap = g.get("activePlayer") or {}
+    ids = {ap.get("riotId"), ap.get("summonerName")} - {None, ""}
+    return next((p for p in g["allPlayers"] if {p.get("riotId"), p.get("summonerName")} & ids), None)
+
+
 def sample(g):
     """Reduz o pacote do jogo ao que a análise usa. None se não for partida jogada por você."""
-    ap = g.get("activePlayer") or {}
-    if "championStats" not in ap or modes.playing(g).kind == "fora":
-        return None
-    ids = {ap.get("riotId"), ap.get("summonerName")} - {None, ""}
-    me = next((p for p in g["allPlayers"] if {p.get("riotId"), p.get("summonerName")} & ids), None)
-    if not me:
+    ap, me = g.get("activePlayer") or {}, mine(g)
+    if "championStats" not in ap or modes.playing(g).kind == "fora" or not me:
         return None
     cs = ap["championStats"]
     alive = lambda same: sum(1 for p in g["allPlayers"] if (p["team"] == me["team"]) == same and not p.get("isDead"))
@@ -68,6 +71,8 @@ def sample(g):
         "dead": bool(me.get("isDead")), "aa": alive(True), "ea": alive(False)}}
 
 
+FACE = "championName", "rawChampionName", "skinID", "skinName", "rawSkinName"          # o que o placar troca em quem aparece como outro campeão
+GHOST, LATE = "viego", 180                               # quem possui os outros, e por quantos segundos ainda se espera alguém voltar a ser quem era
 CALLS = {"DragonKill", "BaronKill", "HeraldKill", "HordeKill", "AtakhanKill", "Multikill", "Ace"}
 
 
@@ -83,6 +88,7 @@ class Recorder:
         self.db, self.on_end, self.idle, self.step, self.on_read = db, on_end, idle, step, on_read
         self.odd = set()                                 # os erros de leitura que já foram para o fita.log: um aviso de cada basta
         self.session, self.last, self.other, self.people = None, None, "", 0      # other: o modo da partida que a gente acompanha sem gravar. people: quantas pessoas estão nela
+        self.faces, self.clock, self.kit = {}, 0, None    # quem é cada jogador nesta partida, a hora da última leitura, e as suas habilidades nela
 
     def view(self):
         s = self.session
@@ -98,7 +104,7 @@ class Recorder:
             except (urllib.error.URLError, OSError, ValueError):
                 misses += 1
                 if misses >= 4:
-                    mode, self.other = self.other, ""
+                    mode, self.other, self.faces = self.other, "", {}
                     if self.session:
                         self.finish()
                     elif mode and (self.people > 1 or not modes.of(mode).drill):             # sem análise, mas o placar dela entra na lista de partidas. Treino sozinho não vai para o histórico
@@ -112,8 +118,32 @@ class Recorder:
                     print(f"! leitura ao vivo estranha, pulei: {e!r}")
                     traceback.print_exc()
 
+    def steady(self, g):
+        """Ninguém troca de campeão no meio da partida, mas o jogo diz que troca: enquanto possui alguém, o Viego vem com o nome, a skin e os itens do outro. Aqui cada um segue sendo quem era.
+        Sem isso, a gravação, os painéis e a IA achariam que começou outra partida, a cada posse. Quem passa três minutos sem voltar a ser quem era mudou mesmo."""
+        t, ap, you, players = g["gameData"].get("gameTime") or 0, g["activePlayer"], mine(g), []
+        if t < self.clock - 5:                            # o relógio voltou: é outra partida
+            self.faces = {}
+        self.clock = t
+        for i, p in enumerate(g["allPlayers"]):
+            champ, team, name = champ_key(p), p.get("team"), str(p.get("riotId") or p.get("summonerName") or "")
+            masked = name.split("#")[0].strip().lower() in ("", champ, str(p.get("championName")).lower())          # quem escondeu o nome aparece com o do campeão. Desse, só o Viego interessa, pelo lugar na lista
+            old = self.faces.get((team, name)) or self.faces.get((team, i))
+            if old and champ not in (old["champ"], GHOST) and t - old["t"] < LATE:
+                players.append(dict(p, **old["own"]))
+                if p is you and self.kit:
+                    g = dict(g, activePlayer=dict(ap, abilities=self.kit))
+                continue
+            if not masked or champ == GHOST:
+                own = (*FACE, "items", "summonerSpells") if champ == GHOST else FACE
+                self.faces[team, i if masked else name] = {"champ": champ, "t": t, "own": {k: p[k] for k in own if k in p}}
+            players.append(p)
+            if p is you:
+                self.kit = ap.get("abilities")
+        return dict(g, allPlayers=players)
+
     def feed(self, g):
-        g = clean(g)
+        g = self.steady(clean(g))
         x = sample(g)
         if not x:
             return
