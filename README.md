@@ -304,7 +304,7 @@ Quando a partida abre, o app lê no seu cliente o elo, a maestria e as últimas 
 
 ### Uma partida por dentro
 
-Quando a partida entra no histórico, um ou dois minutos depois do fim, a análise abre sozinha. Se você já estiver na fila, na seleção, em outra partida ou mexendo no app, ela só avisa. A janela aparece por cima, sem tomar o teclado. Dá para desligar em Ajustes.
+Um ou dois minutos depois do fim da partida, a análise abre sozinha. O app busca a partida pelo número dela, porque a lista do cliente às vezes só se atualiza quando a seguinte termina. Se ele fechar nesse meio tempo, continua de onde parou na próxima vez que abrir. Se você já estiver na fila, na seleção, em outra partida ou mexendo no app, ela só avisa. A janela aparece por cima, sem tomar o teclado. Dá para desligar em Ajustes.
 
 O coach mostra:
 

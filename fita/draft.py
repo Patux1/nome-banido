@@ -83,6 +83,7 @@ class Draft:
         self.sending, self.poke = threading.Lock(), threading.Event()
         self._want, self._tried, self._since, self._show = None, None, 0., (None, 0)
         self.pair, self._pair, self._hold = [], None, 0.             # os dois campeões do Jogo Dinâmico, com a build de cada um, e o que já foi mandado
+        self.noted = 0                               # True: o número da partida que está aberta já foi guardado. Até lá, quantas vezes perguntou
         self.asked = 99                              # quantas vezes já perguntou quem está na partida que carrega. Só pergunta depois de uma seleção
         self.deep = self.free = None                 # quem está fazendo a conta da mesa, e os campeões que a sua conta pode usar
 
@@ -517,6 +518,10 @@ class Draft:
     def step(self):
         """Uma olhada no cliente. Devolve quanto esperar até a próxima."""
         before, self.phase = self.phase, self.svc.client.phase()
+        if self.phase in ("InProgress", "Reconnect"):
+            self.noted = self.noted if self.noted is True or self.noted > 20 else self.svc.note_game() or self.noted + 1
+        else:
+            self.noted = 0
         if self.phase == "ChampSelect" and self.svc.st.ready:
             if before != "ChampSelect":                  # seleção nova: o que foi mandado na partida passada não conta mais
                 self.sent, self.choice, self.inside, self._key, self._tried, self.free, self.pair, self._pair = None, None, {}, None, None, None, [], None

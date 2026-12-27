@@ -311,10 +311,109 @@ class DepoisDaPartida(Base):
         self.assertIsNone(self.s.done)                                                # nada para analisar: nenhuma tela abre sozinha
 
     def test_ranqueada_espera_a_analise(self):
-        self.assertEqual(self.after([whole(420, ago=0)]), 6)                           # o placar chegou, mas a linha do tempo ainda não: continua tentando
+        self.assertEqual(self.after([whole(420, ago=0)]), 8)                           # o placar chegou, mas a linha do tempo ainda não: continua tentando
 
     def test_ranqueada_refeita_nao_prende(self):
         self.assertEqual(self.after([whole(420, ago=0, gid=88)], ["BR1_88"]), 1)
+
+
+class ListaParada(Base):
+    """No PC dele, uma em cada cinco partidas só apareceu na lista do cliente quando a seguinte terminou: a análise e os clipes atrasavam de 31 a 46 minutos.
+    Pelo número, a partida já está pronta."""
+    NEW = 9000001
+
+    def setUp(self):
+        super().setUp()
+        self.assertIsNone(self.s.run_now("sync"))
+        self.c, self.n = self.s.client, self.db.one("SELECT COUNT(*) n FROM mine")["n"]
+        real, self.asked, self.ready = self.c.get, [], True
+        self.c.games[self.NEW] = (int(time.time() * 1000) - 2400_000, 103, "MIDDLE")
+
+        def get(path):
+            self.asked.append(path)
+            if str(self.NEW) in path and not self.ready:
+                raise ClientError("not-found")
+            d = real(path)
+            if "/matches?" in path:                                # a lista ficou parada
+                d["games"]["games"] = [g for g in d["games"]["games"] if g["gameId"] != self.NEW]
+            return d
+        self.c.get = get
+        self.play = lambda gid=self.NEW, ago=0: self.db.set("playing", [gid, int(time.time()) - ago])
+        self.have = lambda: self.db.one("SELECT 1 FROM mine WHERE match_id=?", f"BR1_{self.NEW}") is not None
+
+    def test_vem_pelo_numero(self):
+        self.s.run_now("sync")
+        self.assertFalse(self.have() or any(str(self.NEW) in p for p in self.asked))           # sem saber o número, só resta esperar a lista
+        self.play()
+        self.ready = False
+        self.assertIsNone(self.s.run_now("sync"))
+        self.assertEqual((self.have(), self.s.unseen()), (False, self.NEW))                    # acabou agora: nem pelo número ainda
+        self.ready = True
+        self.assertIsNone(self.s.run_now("sync"))
+        self.assertEqual((self.have(), self.s.unseen(), self.db.one("SELECT COUNT(*) n FROM mine")["n"]), (True, 0, self.n + 1))
+        r = self.db.one("SELECT who, champ, win, k FROM board WHERE match_id=?", f"BR1_{self.NEW}")
+        self.assertEqual((r["who"], r["champ"], r["k"]), ("eu", 103, self.s.report(f"BR1_{self.NEW}")["kda"][0]))                 # a linha é a dele, e não a do primeiro dos dez
+        self.asked.clear()
+        self.s.run_now("sync")
+        self.assertFalse([p for p in self.asked if str(self.NEW) in p])                        # e não pergunta de novo
+
+    def test_o_que_ainda_falta(self):
+        s, one = self.s, "BR1_9000000"
+        self.assertEqual(s.unseen(), 0)
+        self.play(9000000)
+        self.assertEqual(s.unseen(), 9000000)                                                  # analisada, mas sem o placar
+        self.keep(whole(420, ago=1, gid=9000000))
+        self.assertEqual(s.unseen(), 0)
+        self.play()
+        self.keep(whole(420, ago=0, gid=self.NEW))
+        self.assertEqual(s.unseen(), self.NEW)                                                 # o placar chegou, a análise não
+        self.db.set("skipped", [f"BR1_{self.NEW}"])
+        self.assertEqual(s.unseen(), 0)
+        self.play(55, 5 * 3600)
+        self.assertEqual(s.unseen(), 0)                                                        # faz tempo demais
+        self.play(56)
+        self.keep(whole(450, "ARAM", 0, gid=56))
+        self.assertEqual(s.unseen(), 0)
+        self.play(57)
+        self.keep(whole(420, ago=0, gid=157), who="amiga")
+        self.assertEqual(s.unseen(), 57)
+        self.assertTrue(one)
+
+    def test_guarda_o_numero_da_partida(self):
+        d, ids = self.s.draft, iter([0, 0, 4321, 5])
+        with mock.patch.object(self.c, "playing", side_effect=lambda: next(ids)) as ask:
+            self.c.stage = "InProgress"
+            for _ in range(6):
+                d.step()
+            self.assertEqual((ask.call_count, self.db.get("playing")[0]), (3, 4321))           # pergunta até o cliente dizer, e para
+            self.c.stage = "Lobby"
+            d.step()
+            self.c.stage = "InProgress"
+            d.step()
+            self.assertEqual(self.db.get("playing")[0], 5)
+        with mock.patch.object(self.c, "playing", return_value=0) as ask:
+            self.c.stage = "Lobby"
+            d.step()
+            self.c.stage = "InProgress"
+            for _ in range(40):
+                d.step()
+            self.assertEqual((ask.call_count, self.db.get("playing")[0]), (21, 5))             # treino sem número: desiste
+        for got, want in ({"gameData": {"gameId": 77}}, 77), ({"gameData": None}, 0), (None, 0), ({"gameData": {"gameId": "x"}}, 0):
+            with mock.patch.object(self.c, "get", return_value=got):
+                self.assertEqual(self.c.playing(), want)
+
+    def test_app_fechado_logo_depois_da_partida(self):
+        s = self.s
+        with mock.patch.object(s, "auto_coach", return_value=True) as ai, mock.patch("fita.service.time.sleep"):
+            s.resume()
+            self.assertIsNone(s.after)                                                         # não havia partida nenhuma
+            self.play()
+            s.resume()
+            s.after.join(20)
+            self.assertEqual((self.have(), s.done and s.done["id"], ai.call_count), (True, f"BR1_{self.NEW}", 1))
+            s.resume()                                                                         # a partida já está toda aqui: só falta o parecer
+            s.after.join(20)
+            self.assertEqual(ai.call_count, 2)
 
 
 class PelaTela(unittest.TestCase):

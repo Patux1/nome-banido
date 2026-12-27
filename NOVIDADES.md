@@ -2,6 +2,11 @@
 
 O que está aqui aparece no aviso de versão nova, dentro do app. Uma linha por item, na linguagem de quem joga.
 
+## 1.1.21
+
+- A análise e os clipes não ficam mais esperando a partida seguinte. Às vezes o cliente do LoL demora para pôr a partida na lista dele, e tudo atrasava mais de meia hora. Agora o app busca a partida pelo número.
+- Se o app fechar logo depois de uma partida, ele continua de onde parou quando abrir: análise, clipes e o parecer da IA.
+
 ## 1.1.20
 
 - Arena: acabou o "?" em cima de carta e de item. Crueldade, Promessa Empírea e Dança da Morte têm o mesmo nome de cartas do ARAM, e o app olhava a errada. E faltavam cartas na lista, como Do Lixo ao Luxo. Agora ela é a do próprio jogo, carta por carta.

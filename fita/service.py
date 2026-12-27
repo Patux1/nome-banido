@@ -134,7 +134,7 @@ class Service:
         self.db.set("mastery", self.client.masteries())
         job.text = "Lendo seu histórico"
         have = {r["match_id"] for r in self.db.all("SELECT match_id FROM mine")} | set(self.db.get("skipped") or [])
-        todo = [x for x in self.client.history(self.cfg["my_matches"], self.cfg["queues"], lambda l: ladder.keep(self.db, me["puuid"], l)) if x[0] not in have]
+        todo = [x for x in self.client.history(self.cfg["my_matches"], self.cfg["queues"], lambda l: ladder.keep(self.db, me["puuid"], l), self.unseen()) if x[0] not in have]
         job.total, new, skipped = len(todo), 0, []
         for n, (mid, gid) in enumerate(todo):
             job.done, job.text = n, f"Buscando suas partidas ({n + 1} de {len(todo)})"
@@ -481,10 +481,31 @@ class Service:
                     self.start("elo")
                 if not sync.running and self.film.ripe():
                     self.film.harvest()
+                if self.client_open and not self.resumed and sync.ended and not sync.running:
+                    self.resumed = True
+                    if self.free() and not (self.after and self.after.is_alive()):
+                        self.resume()
             except Exception:
                 traceback.print_exc()
 
     after = None                                     # quem está esperando a última partida aparecer no histórico
+    resumed = False                                  # já conferiu, ao abrir, se ficou uma partida para trás
+
+    def note_game(self):
+        """Guarda o número da partida que está aberta, para buscar por ele quando ela acabar. Devolve True quando deu."""
+        gid = self.client.playing()
+        if gid:
+            self.db.set("playing", [gid, int(time.time())])
+        return bool(gid)
+
+    def unseen(self):
+        """O número da última partida, se o app ainda não tem tudo dela. 0 se não falta nada."""
+        gid, at = self.db.get("playing") or (0, 0)
+        if not gid or time.time() - at > 4 * 3600:
+            return 0
+        r = self.db.one("SELECT match_id, queue FROM board WHERE who=? AND substr(match_id, instr(match_id, '_') + 1)=?", self.db.get("owner"), str(gid))
+        whole = r and (r["queue"] not in self.cfg["queues"] or r["match_id"] in (self.db.get("skipped") or []) or self.db.one("SELECT 1 FROM mine WHERE match_id=?", r["match_id"]))
+        return 0 if whole else gid
 
     BUSY = ("Matchmaking", "ReadyCheck", "ChampSelect", "GameStart", "InProgress", "Reconnect")
 
@@ -506,7 +527,7 @@ class Service:
             last = lambda: self.db.one("SELECT match_id, ts, duration, champ, win FROM mine ORDER BY ts DESC LIMIT 1")
             before, r = last(), board.newest(self.db, self.db.get("owner"))
             known = r["ts"] if r else 0
-            for wait in (20, 30, 45, 60, 90, 120):
+            for wait in (15, 20, 25, 35, 50, 70, 90, 120):
                 time.sleep(wait)
                 self.run_now("sync")
                 r = last()
@@ -523,3 +544,15 @@ class Service:
             self.db.close()
         self.after = threading.Thread(target=run, daemon=True)
         self.after.start()
+
+    def resume(self):
+        """O app acabou de abrir. Se ele fechou logo depois de uma partida, continua de onde parou: espera por ela, ou só pede o parecer da IA que faltou."""
+        if self.unseen():
+            return self.after_game()
+
+        def run():
+            self.auto_coach()
+            self.db.close()
+        if self.db.get("playing"):
+            self.after = threading.Thread(target=run, daemon=True)
+            self.after.start()

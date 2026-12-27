@@ -170,14 +170,28 @@ class Client:
             yield fresh
             time.sleep(self.pause)
 
-    def history(self, want, queues, each=lambda block: None):
-        """Ids das partidas das filas pedidas, da mais nova para a mais velha. `each` recebe cada bloco do jeito que o cliente mandou."""
-        out = []
-        for block in self.blocks():
+    def history(self, want, queues, each=lambda block: None, last=0):
+        """Ids das partidas das filas pedidas, da mais nova para a mais velha. `each` recebe cada bloco do jeito que o cliente mandou.
+        `last` é o número da partida que acabou de acabar: às vezes o cliente só põe ela na lista quando a próxima termina, mas pelo número ela já está pronta."""
+        out, seen = [], set()
+
+        def add(block):
             each(block)
-            out += [g for g in block if g.get("queueId") in queues and g.get("mapId", 11) == 11]
+            seen.update(g["gameId"] for g in block)
+            out.extend(g for g in block if g.get("queueId") in queues and g.get("mapId", 11) == 11)
+        for block in self.blocks():
+            add(block)
             if len(out) >= want:
                 break
+        if last and last not in seen:
+            try:
+                g = self.get(f"/lol-match-history/v1/games/{last}") or {}
+            except ClientClosed:
+                raise
+            except ClientError:                              # ainda não chegou, ou é treino, que não vai para o histórico
+                g = {}
+            if g.get("gameId") and g.get("gameCreation") and g.get("participants"):
+                add([g])
         out.sort(key=lambda g: -g["gameCreation"])
         return [(f"{g.get('platformId', 'LOL')}_{g['gameId']}", g["gameId"]) for g in out[:want]]
 
@@ -185,6 +199,13 @@ class Client:
         """Partida e linha do tempo, já no formato que o resto do app entende."""
         return convert(self.get(f"/lol-match-history/v1/games/{gid}"), self.get(f"/lol-match-history/v1/game-timelines/{gid}"))
 
+
+    def playing(self):
+        """O número da partida que está aberta. 0 se o cliente não disser."""
+        try:
+            return int(((self.get("/lol-gameflow/v1/session") or {}).get("gameData") or {}).get("gameId") or 0)
+        except (ClientError, TypeError, ValueError):
+            return 0
 
     # --- seleção de campeões --------------------------------------------------
     def phase(self):
