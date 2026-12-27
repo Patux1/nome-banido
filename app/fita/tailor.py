@@ -621,7 +621,8 @@ class Tailor:
                     _, p, why = max(good)
                     gain = (now - was + .3 * min(3, p)) * share
                     also.append((gain, c, why, i))
-                    best[c] = max(best.get(c, (-9,)), (now + 2 * (now - was) + .4 * min(3, p), i, gain, why))
+                    x = now + 2 * (now - was) + .4 * min(3, p), i, gain, why
+                    best[c] = max(best.get(c, x), x)
             for c, (_, i, gain, why) in best.items():
                 found.setdefault(i, []).append((gain, c, why))
             rank = sorted(((max(l), i, l) for i, l in found.items()), key=lambda x: -x[0][0])
@@ -712,7 +713,7 @@ class Tailor:
         if st.stat(i, "hp") >= 500 and stand >= .6 and ar < 20 and mr < 20:
             rows = [f for f in team if f.true >= .2]
             if rows:
-                out.append((1.2 * len(rows), f"dano verdadeiro ignora armadura, e vida é o que segura {name(rows)}", [f.champ for f in rows]))
+                out.append((1.2 * len(rows), f"a vida segura o dano verdadeiro de {name(rows)}, que ignora armadura", [f.champ for f in rows]))
         if me.alone and (ar >= 20 or mr >= 20 or st.stat(i, "hp") >= 450):
             out.append((1.3, "ninguém do seu time aguenta na frente além de você", []))
         if len(me.mates) >= 3 and me.same >= .88 and max(st.stat(i, "arpen"), st.stat(i, "mpenp")) >= 25:
