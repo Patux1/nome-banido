@@ -491,21 +491,27 @@ class Service:
     after = None                                     # quem está esperando a última partida aparecer no histórico
     resumed = False                                  # já conferiu, ao abrir, se ficou uma partida para trás
 
+    def opened(self):
+        """[número, quando, de que conta] das últimas partidas que você abriu, da mais nova para a mais velha."""
+        l = self.db.get("playing") or []
+        return l if not l or isinstance(l[0], list) else [[*l, self.db.get("owner")]]           # até a 1.1.23, guardava só a última
+
     def note_game(self):
-        """Guarda o número da partida que está aberta, para buscar por ele quando ela acabar. Devolve True quando deu."""
-        gid = self.client.playing()
-        if gid:
-            self.db.set("playing", [gid, int(time.time())])
+        """Guarda o número da partida que está aberta, para buscar por ele quando ela acabar. Devolve True quando deu.
+        Fica mais de uma: na Arena dá para cair, sair e já entrar em outra, com a anterior ainda rolando para os outros."""
+        gid, was = self.client.playing(), self.opened()
+        if gid and gid not in [g for g, *_ in was]:
+            self.db.set("playing", [[gid, int(time.time()), self.db.get("owner")], *was][:5])
         return bool(gid)
 
     def unseen(self):
-        """O número da última partida, se o app ainda não tem tudo dela. 0 se não falta nada."""
-        gid, at = self.db.get("playing") or (0, 0)
-        if not gid or time.time() - at > 4 * 3600:
-            return 0
-        r = self.db.one("SELECT match_id, queue FROM board WHERE who=? AND substr(match_id, instr(match_id, '_') + 1)=?", self.db.get("owner"), str(gid))
-        whole = r and (r["queue"] not in self.cfg["queues"] or r["match_id"] in (self.db.get("skipped") or []) or self.db.one("SELECT 1 FROM mine WHERE match_id=?", r["match_id"]))
-        return 0 if whole else gid
+        """Os números das últimas partidas desta conta de que o app ainda não tem tudo."""
+        me = self.db.get("owner")
+
+        def whole(gid):
+            r = self.db.one("SELECT match_id, queue FROM board WHERE who=? AND substr(match_id, instr(match_id, '_') + 1)=?", me, str(gid))
+            return r and (r["queue"] not in self.cfg["queues"] or r["match_id"] in (self.db.get("skipped") or []) or self.db.one("SELECT 1 FROM mine WHERE match_id=?", r["match_id"]))
+        return [gid for gid, at, who in self.opened() if who == me and time.time() - at < 4 * 3600 and not whole(gid)]
 
     BUSY = ("Matchmaking", "ReadyCheck", "ChampSelect", "GameStart", "InProgress", "Reconnect")
 

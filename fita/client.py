@@ -170,9 +170,9 @@ class Client:
             yield fresh
             time.sleep(self.pause)
 
-    def history(self, want, queues, each=lambda block: None, last=0):
+    def history(self, want, queues, each=lambda block: None, last=()):
         """Ids das partidas das filas pedidas, da mais nova para a mais velha. `each` recebe cada bloco do jeito que o cliente mandou.
-        `last` é o número da partida que acabou de acabar: às vezes o cliente só põe ela na lista quando a próxima termina, mas pelo número ela já está pronta."""
+        `last` são os números das partidas que acabaram de acabar: às vezes o cliente só põe uma delas na lista quando a próxima termina, mas pelo número ela já está pronta."""
         out, seen = [], set()
 
         def add(block):
@@ -183,9 +183,11 @@ class Client:
             add(block)
             if len(out) >= want:
                 break
-        if last and last not in seen:
+        for n in last:
+            if n in seen:
+                continue
             try:
-                g = self.get(f"/lol-match-history/v1/games/{last}") or {}
+                g = self.get(f"/lol-match-history/v1/games/{n}") or {}
             except ClientClosed:
                 raise
             except ClientError:                              # ainda não chegou, ou é treino, que não vai para o histórico

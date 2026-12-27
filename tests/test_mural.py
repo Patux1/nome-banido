@@ -338,7 +338,7 @@ class ListaParada(Base):
                 d["games"]["games"] = [g for g in d["games"]["games"] if g["gameId"] != self.NEW]
             return d
         self.c.get = get
-        self.play = lambda gid=self.NEW, ago=0: self.db.set("playing", [gid, int(time.time()) - ago])
+        self.play = lambda gid=self.NEW, ago=0: self.db.set("playing", [[gid, int(time.time()) - ago, "eu"]])
         self.have = lambda: self.db.one("SELECT 1 FROM mine WHERE match_id=?", f"BR1_{self.NEW}") is not None
 
     def test_vem_pelo_numero(self):
@@ -347,10 +347,10 @@ class ListaParada(Base):
         self.play()
         self.ready = False
         self.assertIsNone(self.s.run_now("sync"))
-        self.assertEqual((self.have(), self.s.unseen()), (False, self.NEW))                    # acabou agora: nem pelo número ainda
+        self.assertEqual((self.have(), self.s.unseen()), (False, [self.NEW]))                  # acabou agora: nem pelo número ainda
         self.ready = True
         self.assertIsNone(self.s.run_now("sync"))
-        self.assertEqual((self.have(), self.s.unseen(), self.db.one("SELECT COUNT(*) n FROM mine")["n"]), (True, 0, self.n + 1))
+        self.assertEqual((self.have(), self.s.unseen(), self.db.one("SELECT COUNT(*) n FROM mine")["n"]), (True, [], self.n + 1))
         r = self.db.one("SELECT who, champ, win, k FROM board WHERE match_id=?", f"BR1_{self.NEW}")
         self.assertEqual((r["who"], r["champ"], r["k"]), ("eu", 103, self.s.report(f"BR1_{self.NEW}")["kda"][0]))                 # a linha é a dele, e não a do primeiro dos dez
         self.asked.clear()
@@ -358,26 +358,54 @@ class ListaParada(Base):
         self.assertFalse([p for p in self.asked if str(self.NEW) in p])                        # e não pergunta de novo
 
     def test_o_que_ainda_falta(self):
-        s, one = self.s, "BR1_9000000"
-        self.assertEqual(s.unseen(), 0)
+        s = self.s
+        self.assertEqual(s.unseen(), [])
         self.play(9000000)
-        self.assertEqual(s.unseen(), 9000000)                                                  # analisada, mas sem o placar
+        self.assertEqual(s.unseen(), [9000000])                                                  # analisada, mas sem o placar
         self.keep(whole(420, ago=1, gid=9000000))
-        self.assertEqual(s.unseen(), 0)
+        self.assertEqual(s.unseen(), [])
         self.play()
         self.keep(whole(420, ago=0, gid=self.NEW))
-        self.assertEqual(s.unseen(), self.NEW)                                                 # o placar chegou, a análise não
+        self.assertEqual(s.unseen(), [self.NEW])                                                 # o placar chegou, a análise não
         self.db.set("skipped", [f"BR1_{self.NEW}"])
-        self.assertEqual(s.unseen(), 0)
+        self.assertEqual(s.unseen(), [])
         self.play(55, 5 * 3600)
-        self.assertEqual(s.unseen(), 0)                                                        # faz tempo demais
+        self.assertEqual(s.unseen(), [])                                                        # faz tempo demais
         self.play(56)
         self.keep(whole(450, "ARAM", 0, gid=56))
-        self.assertEqual(s.unseen(), 0)
+        self.assertEqual(s.unseen(), [])
         self.play(57)
         self.keep(whole(420, ago=0, gid=157), who="amiga")
-        self.assertEqual(s.unseen(), 57)
-        self.assertTrue(one)
+        self.assertEqual(s.unseen(), [57])
+        self.db.set("playing", [58, int(time.time())])
+        self.assertEqual(s.unseen(), [58])                                                     # como a 1.1.21 guardava
+        self.db.set("owner", "amiga")
+        self.play(59)
+        self.assertEqual(s.unseen(), [])                                                       # partida de uma conta não se procura na outra
+        self.db.set("owner", "eu")
+
+    def test_entrou_em_outra_antes_de_a_anterior_acabar(self):
+        """Foi assim numa Arena de verdade: ele caiu aos 17 minutos, entrou em outra partida dois minutos depois, e a primeira ainda não tinha acabado para os outros."""
+        real = self.c.get
+
+        def get(path):
+            if "9000002" in path:
+                raise ClientError("not-found")
+            return real(path)
+        self.c.get = get
+        for gid in (self.NEW, self.NEW, 9000002):
+            with mock.patch.object(self.c, "playing", return_value=gid):
+                self.assertTrue(self.s.note_game())
+        self.ready = False
+        self.assertIsNone(self.s.run_now("sync"))
+        self.assertEqual((self.have(), self.s.unseen()), (False, [9000002, self.NEW]))
+        self.ready = True
+        self.assertIsNone(self.s.run_now("sync"))
+        self.assertEqual((self.have(), self.s.unseen()), (True, [9000002]))
+        for gid in range(1, 9):
+            with mock.patch.object(self.c, "playing", return_value=gid):
+                self.s.note_game()
+        self.assertEqual([g for g, *_ in self.s.opened()], [8, 7, 6, 5, 4])
 
     def test_guarda_o_numero_da_partida(self):
         d, ids = self.s.draft, iter([0, 0, 4321, 5])
@@ -385,19 +413,19 @@ class ListaParada(Base):
             self.c.stage = "InProgress"
             for _ in range(6):
                 d.step()
-            self.assertEqual((ask.call_count, self.db.get("playing")[0]), (3, 4321))           # pergunta até o cliente dizer, e para
+            self.assertEqual((ask.call_count, self.db.get("playing")[0][0]), (3, 4321))           # pergunta até o cliente dizer, e para
             self.c.stage = "Lobby"
             d.step()
             self.c.stage = "InProgress"
             d.step()
-            self.assertEqual(self.db.get("playing")[0], 5)
+            self.assertEqual(self.db.get("playing")[0][0], 5)
         with mock.patch.object(self.c, "playing", return_value=0) as ask:
             self.c.stage = "Lobby"
             d.step()
             self.c.stage = "InProgress"
             for _ in range(40):
                 d.step()
-            self.assertEqual((ask.call_count, self.db.get("playing")[0]), (21, 5))             # treino sem número: desiste
+            self.assertEqual((ask.call_count, self.db.get("playing")[0][0]), (21, 5))             # treino sem número: desiste
         for got, want in ({"gameData": {"gameId": 77}}, 77), ({"gameData": None}, 0), (None, 0), ({"gameData": {"gameId": "x"}}, 0):
             with mock.patch.object(self.c, "get", return_value=got):
                 self.assertEqual(self.c.playing(), want)
