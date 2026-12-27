@@ -30,8 +30,18 @@ def save(name, data):
     data = data if isinstance(data, bytes) else data.encode()
     open("saida/" + name + ".gz", "wb").write(gzip.compress(data, 9)); print(name, len(data), "bytes")
 
-out = {}
-for c, pos in (("AHRI", "mid"), ("LEE_SIN", "jungle"), ("RIVEN", "top"), ("JINX", "adc"), ("LEONA", "support"), ("MALPHITE", "top"), ("GRAVES", "jungle"), ("YASUO", "mid")):
-    out[c] = tool("lol_get_champion_analysis", champion=c, position=pos, game_mode="ranked", lang="pt_BR", desired_output_fields=["data.skill_combos[].{name,video_url}", "data.summary.average_stats.{play,win_rate}"])
-    print(c, out[c][:900].replace("\n", " ")); print()
+import re
+L = tool("lol_list_lane_meta_champions", position="all", lang="en_US", desired_output_fields=[f"data.positions.{k}[].{{champion,play}}" for k in ("top", "jungle", "mid", "adc", "support")])
+print(L[:600])
+D = json.loads(get(f"https://ddragon.leagueoflegends.com/cdn/{json.loads(get('https://ddragon.leagueoflegends.com/api/versions.json'))[0]}/data/en_US/champion.json"))["data"]
+slug = lambda n: re.sub(r"[^A-Z0-9]+", "_", n.upper().replace("'", "").replace(".", "")).strip("_")
+def one(c):
+    tags = c["tags"]; order = {"Marksman": ("adc", "mid", "jungle"), "Support": ("support", "mid"), "Mage": ("mid", "support", "top"), "Assassin": ("mid", "jungle", "top"), "Fighter": ("top", "jungle", "mid"), "Tank": ("top", "support", "jungle")}[tags[0]]
+    for pos in (*order, "top", "jungle", "mid", "adc", "support"):
+        r = tool("lol_get_champion_analysis", champion=slug(c["name"]), position=pos, game_mode="ranked", lang="en_US", desired_output_fields=["data.skill_combos[].{name,video_url}"])
+        l = re.findall(r'SkillCombo\("((?:[^"\\\\]|\\\\.)*)",\s*"?([^")]*)', r)
+        if l: return c["id"], l
+    return c["id"], r[:200]
+with ThreadPoolExecutor(3) as ex: out = dict(ex.map(one, D.values()))
+print(sum(isinstance(v, list) for v in out.values()), "com combos de", len(out))
 save("combos.json", json.dumps(out, ensure_ascii=False))
