@@ -75,6 +75,7 @@ DEFAULTS = {
     "hud_focus": "tab",                  # o que você está treinando e a meta
     "hud_brief": "auto",                 # o resumo da rota: aparece no carregamento e até os 3 minutos
     "hud_cards": "sempre",               # o tier em cima de cada carta, no ARAM: Desordem
+    "tier_look": "misto",                # o desenho do tier: misto é losango nas cartas do jogo e anel nas listas; losango ou anel põem o mesmo em tudo
     "hud_tilt": "auto",                  # o aviso de tilt: aparece quando você morre, se estiver morrendo demais
     "rest": "sempre",                    # o aviso de pausa no fim da partida: sempre, ruim (só se perdeu ou ficou 1/todos) ou nao
     "map_blink": 30,                     # de quantos em quantos segundos o minimapa pisca. Zero ou menos é desligado: o negativo guarda o intervalo de antes
@@ -192,6 +193,9 @@ class Config:
                 elif key == "rest":
                     if val not in ("sempre", "ruim", "nao"):
                         raise ValueError("Opção desconhecida para o aviso de pausa.")
+                elif key == "tier_look":
+                    if val not in ("misto", "losango", "anel"):
+                        raise ValueError("Não conheço esse desenho de tier.")
                 elif key == "film_sound":
                     if val not in ("jogo", "tudo", "nao"):
                         raise ValueError("Opção de som desconhecida.")

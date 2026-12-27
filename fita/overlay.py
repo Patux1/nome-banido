@@ -21,9 +21,10 @@ import urllib.request
 from ctypes import wintypes
 
 if __package__:
-    from . import radar
+    from . import radar, seal
 else:                               # rodando direto, como processo à parte
     import radar
+    import seal
 
 WIN = sys.platform == "win32"
 if WIN:
@@ -35,16 +36,32 @@ if WIN:
     user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND] + [ctypes.c_int] * 4 + [ctypes.c_uint]
     user32.FindWindowW.argtypes, user32.FindWindowW.restype = [wintypes.LPCWSTR, wintypes.LPCWSTR], wintypes.HWND
     user32.GetClientRect.argtypes, user32.ClientToScreen.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)], [wintypes.HWND, ctypes.POINTER(wintypes.POINT)]
+    user32.UpdateLayeredWindow.argtypes = [wintypes.HWND, wintypes.HDC, ctypes.c_void_p, ctypes.c_void_p, wintypes.HDC, ctypes.c_void_p, wintypes.COLORREF, ctypes.c_void_p, wintypes.DWORD]
+    gdi32 = ctypes.windll.gdi32
+    gdi32.CreateCompatibleDC.argtypes, gdi32.CreateCompatibleDC.restype = [wintypes.HDC], wintypes.HDC
+    gdi32.CreateDIBSection.argtypes, gdi32.CreateDIBSection.restype = [wintypes.HDC, ctypes.c_void_p, wintypes.UINT, ctypes.c_void_p, wintypes.HANDLE, wintypes.DWORD], wintypes.HBITMAP
+    gdi32.SelectObject.argtypes, gdi32.SelectObject.restype = [wintypes.HDC, wintypes.HGDIOBJ], wintypes.HGDIOBJ
+    gdi32.DeleteObject.argtypes, gdi32.DeleteDC.argtypes = [wintypes.HGDIOBJ], [wintypes.HDC]
     try:
         ctypes.windll.shcore.SetProcessDpiAwareness(1)
     except (AttributeError, OSError):
         pass
 
+
+
+class BitmapHead(ctypes.Structure):
+    """O cabeçalho de uma imagem do Windows: 32 bits por ponto, com a primeira linha no alto quando a altura é negativa."""
+    _fields_ = [("size", ctypes.c_uint32), ("w", ctypes.c_int32), ("h", ctypes.c_int32), ("planes", ctypes.c_uint16), ("bits", ctypes.c_uint16), ("rest", ctypes.c_uint32 * 6)]
+
+
+class Blend(ctypes.Structure):
+    _fields_ = [(k, ctypes.c_ubyte) for k in ("op", "flags", "alpha", "format")]
+
+
 KEY = "#010203"                     # cor que o Windows trata como buraco: é por onde o jogo aparece
 PHYS, MAGIC = "#D9A074", "#A9A2DD"
 NIGHT, LINE, HOT, SUN, INK, DIM, UP, DOWN = "#0D1317", "#2C373E", "#3D1D1C", "#CDB277", "#F1ECDF", "#BDB9AC", "#9FCFE1", "#EBA89F"
 TRACK, CHIP, SHADE = "#46535B", "#1D272D", "#05080A"
-TIER = {"S": (SUN, "#17130A", "#F1DDA6"), "A": (UP, "#0B1A20", "#D3EBF5"), "B": ("#36434B", INK, "#8E9BA3"), "C": (CHIP, DIM, TRACK), "D": ("#5A2F2C", INK, DOWN)}      # fundo, letra e contorno do selo de cada tier
 LEVEL = {2: (UP, "#0B1A20"), 1: ("#4F7C8C", INK), 0: (CHIP, DIM), -1: ("#8C5650", INK), -2: (DOWN, "#240F0D")}      # quem é mais forte em cada nível: azul é você, coral é ele, e a cor cheia é vantagem grande
 SOLID = {"builds": .9, "picks": .9, "menu": .92, "rest": .94}                      # os que ficam por cima do cliente ou são de clicar: vidro sempre mais fechado
 GAME, CLIENT = "League of Legends (TM) Client", "League of Legends"
@@ -54,7 +71,7 @@ NAMES = {"brief": "Resumo da rota", "map": "Minimapa pisca", "tilt": "Aviso de t
 CLICKS = ("builds", "rest")                                            # os dois que aceitam clique sem segurar nada, e só por cima do cliente
 HELP = ("Arraste qualquer um, até este menu.", "Tire no x e coloque de volta aqui.")
 SAMPLE = {"rest": {"left": 822, "long": 900, "bad": True, "early": False, "title": "1/9/2. Não entre em outra agora.", "text": "Cabeça quente costuma perder a próxima também. Beba água e volte quando o relógio zerar."},
-          "cards": ["S", "B", "A"], "tilt": {"kda": "1/7/2", "title": "Respire.", "text": "Já foi. A próxima vida começa do zero: sem revanche e sem pressa."},
+          "cards": [["S+", 1], ["B", 21], ["A", 9]], "tilt": {"kda": "1/7/2", "title": "Respire.", "text": "Já foi. A próxima vida começa do zero: sem revanche e sem pressa."},
           "brief": {"title": "Jogue avançado", "stance": "avancado", "me": [21, 89], "foe": [222, 117], "cells": [0, 2, 2, 1, 1, 2, 1, 0, 0, -1, -1], "level": 1, "say": "Você e Leona são mais fortes do nível 2 ao 7; eles, do nível 10 em diante.",
                     "do": "Empurrem a primeira onda e subam ao nível 2 antes deles: a luta é de vocês. Com Leona, bata em quem ela prender: a marca dela dá mais dano.",
                     "short": "Empurrem a primeira onda e subam ao nível 2 antes deles: a luta é de vocês.", "watch": [[117, "A transformação: espere ela gastar antes de entrar."]], "late": "", "fresh": True},
@@ -416,37 +433,77 @@ class Ring(Panel):
         self.grab, self.moved, self.sizing = None, False, False
 
 
-class Tag(Panel):
-    """O selo com o tier, na beirada de cima de uma carta do ARAM: Desordem. Nunca pega clique, nem com o Tab apertado: embaixo dele tem uma carta para você escolher."""
-    def __init__(self, app, n):
-        super().__init__(app, f"carta{n}", 62, 46, lambda w, h: (0, 0))
-        self.spot = [0, 0]
+class Tag:
+    """O selo com o tier, na beirada de cima de uma carta do jogo. Nunca pega clique, nem com o Tab apertado: embaixo dele tem uma carta para você escolher.
+    A janela é uma imagem com transparência por ponto, que o Windows põe na tela direto. Onde isso não existe, ou se ele recusar, a imagem vai sobre um fundo escuro."""
+    def __init__(self, app):
+        self.app, self.win, self.pic, self.shown, self.pos, self.size, self.last, self.raised, self.flat = app, None, None, False, None, None, None, 0, not WIN
 
-    def click_through(self, on):
-        super().click_through(True)
+    def pane(self):
+        """A janela nasce só quando a primeira carta aparece: quase toda partida passa sem nenhuma."""
+        self.win = tk.Toplevel(self.app.root, bg=NIGHT)
+        self.win.withdraw()
+        self.win.overrideredirect(True)
+        self.win.attributes("-topmost", True)
+        self.pic = tk.Label(self.win, bg=NIGHT, bd=0, highlightthickness=0)
+        self.pic.pack()
 
-    def settle(self, _):
-        if self.spot != self.pos or not self.shown:
-            self.pos = list(self.spot)
-            self.cv.config(width=self.w, height=self.h)
-            self.at(*self.pos)
+    def hwnd(self):
+        self.win.update_idletasks()
+        return int(self.win.wm_frame(), 16)
 
-    def mark(self, c):
-        """`c` é a carta: {tier, x, y, h}, com o meio da beirada de cima e a altura do jogo. None esconde."""
-        if c:
-            s = max(.75, c["h"] / 1080)
-            size = round(62 * s), round(46 * s)
-            if size != (self.w, self.h):
-                (self.w, self.h), self.pos = size, None
-            self.spot = [round(c["x"] - self.w / 2), round(c["y"] - self.h / 2)]
-        self.show(bool(c), None)
-        if c and (c["tier"], self.w) != self.last:
-            self.last = c["tier"], self.w
-            back, ink, line = TIER.get(c["tier"], TIER["C"])
-            self.cv.delete("all")
-            self.cv.create_rectangle(0, 0, self.w, self.h, fill=SHADE, outline="")
-            self.cv.create_rectangle(2, 2, self.w - 3, self.h - 3, fill=back, outline=line, width=2)
-            self.cv.create_text(self.w / 2, self.h / 2, text=c["tier"] or "?", font=(self.app.fam, -round(29 * self.h / 46), "bold"), fill=ink)          # tamanho negativo é em pontos da tela
+    def pour(self, w, h, px):
+        """Entrega a imagem ao Windows. False: ele não quis."""
+        hwnd = self.hwnd()
+        user32.SetWindowLongW(hwnd, -20, user32.GetWindowLongW(hwnd, -20) | 0x80000 | 0x80 | 0x20 | 0x8000000)           # por pontos, fora da barra, o clique passa e nunca pega foco
+        head, bits = BitmapHead(40, w, -h, 1, 32), ctypes.c_void_p()
+        dc = gdi32.CreateCompatibleDC(None)
+        bmp = gdi32.CreateDIBSection(dc, ctypes.byref(head), 0, ctypes.byref(bits), None, 0)
+        try:
+            if not bmp or not bits.value:
+                return False
+            swap = bytearray(px)                                      # o Windows guarda azul, verde e vermelho
+            swap[0::4], swap[2::4] = px[2::4], px[0::4]
+            ctypes.memmove(bits, bytes(swap), len(swap))
+            was = gdi32.SelectObject(dc, bmp)
+            size, zero, how = wintypes.SIZE(w, h), wintypes.POINT(0, 0), Blend(0, 0, 255, 1)
+            ok = user32.UpdateLayeredWindow(hwnd, None, None, ctypes.byref(size), dc, ctypes.byref(zero), 0, ctypes.byref(how), 2)
+            gdi32.SelectObject(dc, was)
+            return bool(ok)
+        finally:
+            if bmp:
+                gdi32.DeleteObject(bmp)
+            gdi32.DeleteDC(dc)
+
+    def mark(self, c, look="losango"):
+        """`c` é a carta: {tier, place, of, x, y, w, h}, com o meio da beirada de cima, a largura dela e a altura do jogo. None esconde."""
+        if not c:
+            if self.shown:
+                self.win.withdraw()
+                self.shown = False
+            return
+        if not self.win:
+            self.pane()
+        w, h, px, mx, my = self.app.seals.picture(c.get("tier"), look, c["h"], c.get("w"), c.get("place"), c.get("of"))
+        pos, key = (round(c["x"]) - mx, round(c["y"]) - my), (c.get("tier"), c.get("place"), look, w, h)
+        if pos != self.pos or (w, h) != self.size:
+            self.win.geometry(f"{w}x{h}+{pos[0]}+{pos[1]}")
+        if key != self.last or not self.shown:                        # escondida e de volta, o Windows pode ter jogado a imagem fora
+            if not self.flat and not self.pour(w, h, px):
+                self.flat = True
+                hwnd = self.hwnd()
+                user32.SetWindowLongW(hwnd, -20, user32.GetWindowLongW(hwnd, -20) & ~0x80000)
+            if self.flat:
+                self.image = tk.PhotoImage(master=self.app.root, data=base64.b64encode(seal.png(w, h, seal.straight(px))))
+                self.pic.config(image=self.image)
+        self.pos, self.size, self.last = pos, (w, h), key
+        if not self.shown:
+            self.win.deiconify()
+            self.win.update_idletasks()
+        if WIN and (not self.shown or time.time() - self.raised > 1):
+            self.raised = time.time()
+            user32.SetWindowPos(self.hwnd(), -1, 0, 0, 0, 0, 0x13)
+        self.shown = True
 
 
 class Overlay:
@@ -461,7 +518,7 @@ class Overlay:
         self.dpi, self.size = self.root.winfo_fpixels("1i") / 96, 100          # a escala do Windows, e o tamanho que você escolheu, em %
         self.k, self.f = self.dpi, self.fonts()
         left, right = lambda y: lambda w, h: (int(w * .012), int(h * .4 + y * self.k)), lambda y, size: lambda w, h: (int(w * .988 - size * self.k), int(h * .14 + y * self.k))
-        self.tags = [Tag(self, n) for n in range(5)]                 # quase sempre são três cartas, e com o Maestro Jhin são quatro
+        self.seals, self.tags = seal.Seals(), [Tag(self) for _ in range(5)]          # quase sempre são três cartas, e com o Maestro Jhin são quatro
         self.ring, self.fields = Ring(self), {}                      # a moldura do minimapa, e onde o jogo e o cliente estão na tela
         self.panels = {
             "brief": Panel(self, "brief", 330, 170, lambda w, h: (int(w * .012), int(h * .03))),
@@ -581,7 +638,7 @@ class Overlay:
     def pretend(self):
         """Três selos de mentira onde as cartas ficariam, para você ver como é sem abrir uma partida."""
         x, y, w, h = self.ground() or [0, 0, 1920, 1080]
-        return [{"tier": t, "x": x + w / 2 + (n - 1) * .341 * h, "y": y + .181 * h, "h": h} for n, t in enumerate(SAMPLE["cards"])]
+        return [{"tier": t, "place": p, "of": 47, "x": x + w / 2 + (n - 1) * .341 * h, "y": y + .181 * h, "w": round(.293 * h), "h": h} for n, (t, p) in enumerate(SAMPLE["cards"])]
 
     def by_button(self, sw, sh):
         """O lugar da pausa: em cima do botão de jogar de novo, que fica no pé do cliente, no meio do que sobra da barra de amigos."""
@@ -657,7 +714,7 @@ class Overlay:
         self.ring.beat(self.ground() if play or self.edit else None, d.get("map") or {}, d.get("t"), o.get("map") != "nao")
         cards = (self.pretend() if self.edit else d.get("cards") if play else None) if o.get("cards") != "nao" else None
         for n, tag in enumerate(self.tags):
-            tag.mark(cards[n] if cards and n < len(cards) else None)
+            tag.mark(cards[n] if cards and n < len(cards) else None, d.get("look") or "losango")
         pos = d.get("pos", {})
         for name, p in self.panels.items():
             p.show(bool(want[name]), pos.get(name))

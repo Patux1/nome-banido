@@ -234,14 +234,17 @@ As mesmas regras proíbem um app que lê a partida e manda o jogador fazer algo.
 
 ### Cartas do ARAM: Desordem
 
-Na hora de escolher, cada carta ganha um selo com o tier dela **para o seu campeão**: S, A, B, C ou D. A lista inteira, por cor, está em **Campeões**, na aba **ARAM**, e no **Ao vivo** durante a partida.
+Na hora de escolher, cada carta ganha um selo com o tier dela **para o seu campeão**, de S+ a D, e com a posição dela entre as da mesma cor: "3ª de 47". É a posição que desempata duas cartas com a mesma letra. A lista inteira, por cor, está em **Campeões**, na aba **ARAM**, e no **Ao vivo** durante a partida, com o nome em dourado nas cartas que rendem mais com aquele campeão do que com os outros.
 
-- **De onde vem o tier.** Do AramHex, que soma dezenas de milhões de partidas do modo no servidor chinês. A letra compara a carta com as outras da mesma cor naquele campeão, então uma prata S é a melhor entre as pratas, e não melhor que uma prismática B. Carta com menos de 1.500 jogos no campeão aparece com ?, porque com pouco jogo a letra seria chute.
+- **De onde vem o tier.** Dos números do AramHex, que soma dezenas de milhões de partidas do modo no servidor chinês. A conta é do app e é feita campeão por campeão, para os 173. As suas escolhas não entram nela.
+- **Como a conta é feita.** O ganho da carta é a vitória com ela menos a vitória de costume daquele campeão, separado por faixa de habilidade, para a carta não parecer boa só porque quem joga bem gosta dela. Os 5% melhores pesam mais. Com pouco jogo, a conta se apoia no que a carta faz em geral e no quanto quem joga com o campeão a escolhe. E o que a carta faz em qualquer um vale um pouco menos do que o que ela faz nele. Está tudo em `fita/grades.py`.
+- **Como ela foi conferida.** Escondendo os jogos dos 5% melhores e deixando a conta escolher entre três cartas sorteadas da mesma cor. Ela pegou 95% do que daria para ganhar acertando sempre. Escolher pela mais popular pega menos de um terço. Com os números que o OP.GG publica dos outros servidores, a concordância é de 0,8, em uma escala em que 1 é igual.
+- **O que a letra compara.** A carta com as outras da mesma cor naquele campeão, porque é entre elas que você escolhe. Uma prata S é a melhor entre as pratas, e não melhor que uma prismática B. Carta que quase nunca é oferecida ao campeão aparece com ?.
 - **Por que não tem a taxa de vitória.** A Riot não permite que apps mostrem a taxa de aprimoramento. Ela entra na conta e é descartada: não fica nem no banco.
 - **Como ele sabe quais cartas apareceram.** O jogo não informa isso a programa nenhum. Então o app faz o que você faz, olha: fotografa a faixa da tela onde ficam os títulos e lê com o leitor de texto que já vem no Windows. Só nesse modo, só com o jogo na frente, em um processo separado e de prioridade baixa. A foto é descartada na hora e nada sai do PC.
 - **Quando pode falhar.** Se o Windows não tiver leitor de texto instalado, se o LoL estiver em tela cheia exclusiva, ou se a Riot mudar o desenho da tela de cartas. Sem ter certeza do nome, ele não põe selo nenhum.
 
-Se preferir jogar sem isso, é só desligar em Ajustes. A escolha continua sua: o app não clica em carta nenhuma.
+O desenho do selo também é seu: losango nas cartas e anel nas listas do app, ou um dos dois em tudo. Se preferir jogar sem isso, é só desligar em Ajustes. A escolha continua sua: o app não clica em carta nenhuma.
 
 ## Partidas
 
@@ -484,7 +487,9 @@ fita/rest.py        pausa entre partidas e a conta de quem está 1/todos
 fita/teams.py       os dois times lado a lado: tipo de dano e sinergias
 fita/draft.py       seleção de campeões, feitiços e envio da build
 fita/aram.py        builds de ARAM
-fita/cards.py       tier das cartas do ARAM: Desordem e o nome lido na tela
+fita/cards.py       cartas do ARAM: Desordem: a tabela, os nomes e o que foi lido na tela
+fita/grades.py      a conta do tier das cartas, campeão por campeão
+fita/seal.py        monta o selo de tier que vai em cima da carta
 fita/eye.py         lê o título das cartas na tela, em um processo à parte
 fita/game.py        prepara plano e build quando a partida abre
 fita/scout.py       Raio-X dos jogadores
@@ -498,7 +503,8 @@ fita/service.py     sincronização e agendamento
 fita/config.py      ajustes e onde ficam os dados
 fita/db.py          banco local (SQLite)
 fita/demo.py        gerador de dados inventados
-web/                interface (logo em logo.svg, escolha do campeão em lock.js, busca de builds em seek.js, minimapa e clipes em stage.js, gráfico do elo em elo.js, coach fase a fase em phases.js, comparação dos times em teams.js, opinião da IA e o que muda contra o rival em advice.js, resumo da rota em brief.js, cartas do ARAM em cards.js, lista de partidas e placar em board.js, caderno e avisos em diary.js)
+web/                interface (logo em logo.svg, escolha do campeão em lock.js, busca de builds em seek.js, minimapa e clipes em stage.js, gráfico do elo em elo.js, coach fase a fase em phases.js, comparação dos times em teams.js, opinião da IA e o que muda contra o rival em advice.js, resumo da rota em brief.js, cartas do ARAM em cards.js, desenho dos tiers em tier.js, lista de partidas e placar em board.js, caderno e avisos em diary.js)
+arte/               quem desenha os selos de tier. O app não usa: o resultado já vai pronto
 ```
 
 ## O que vai junto

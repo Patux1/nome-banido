@@ -3,7 +3,7 @@ const boardOf = { kind: "", n: 40, seen: 0, reading: false, drawn: false };     
 const kdaOf = k => nf((k[0] + k[2]) / Math.max(1, k[1]), 1), perMin = g => g.duration ? nf(g.cs / g.duration * 60, 1) : "0";
 const ended = g => g.early ? "Refeita" : g.place ? `${g.place}º lugar` : g.win ? "Vitória" : "Derrota";
 const bagOf = l => l.slice(0, 6).map(i => i ? icon(i, 28) : '<span class="pic" style="--s:28px"></span>').join("");
-const handOf = l => !l?.length ? "" : `<span class="hand">${l.map(c => `<span class="held" title="${esc(c.name)}${c.tier ? `, tier ${c.tier}` : ""}">${pic(c.icon, c.name, 24)}${c.tier ? `<i class="t${c.tier}">${c.tier}</i>` : ""}</span>`).join("")}</span>`;
+const handOf = l => !l?.length ? "" : `<span class="hand">${l.map(c => `<span class="held" title="${esc(c.name)}${c.tier ? `, tier ${c.tier}` : ""}">${pic(c.icon, c.name, 26)}${c.tier ? `<i class="${"S+A".includes(c.tier) ? "full" : ""}" style="--c:${TIER_TINT[c.tier]}">${c.tier}</i>` : ""}</span>`).join("")}</span>`;
 const modeOf = t => `<small class="mode">${esc(t)}</small>`;          // na tela estreita a data some, e o modo desce para baixo do campeão
 /** A linha de uma partida que o coach não analisa. A das outras é a de sempre, com o nome da fila junto. */
 const boardRow = g => `<a class="game ${g.early ? "void" : g.win ? "win" : "loss"}" href="#placar/${esc(g.id)}">
@@ -50,7 +50,7 @@ async function viewScore(id) {
   const table = body => `<div class="sheet"><table class="placar"><thead><tr><th>Campeão<th>KDA<th>Dano em campeões<th class="gold2 right">Ouro${farm ? '<th class="gold2 right">Farm' : ""}<th class="bagcol">Itens</tr></thead>${body}</table></div>`;
   main.innerHTML = `<div class="head"><span class="vs">${champ(g.champ, 64)}</span><div><h1>${ended(g)} com ${esc(cname(g.champ))}</h1><p class="dim">${esc(g.name)}, ${ago(g.ts)}, ${clock(g.duration)} de jogo</p></div>
       <div class="kda num"><b>${g.kda.join(" / ")}</b>${g.dmg ? `<p class="dim">${nf(g.dmg)} de dano</p>` : ""}</div></div>
-    ${g.cards.length ? `<section class="panel" style="margin-top:16px"><h2>Suas cartas</h2><ul class="mycards">${g.cards.map(c => `<li>${c.tier ? tierTag(c.tier) : ""}${pic(c.icon, c.name, 30)}<span>${esc(c.name)}</span></li>`).join("")}</ul></section>` : ""}
+    ${g.cards.length ? `<section class="panel" style="margin-top:16px"><h2>Suas cartas</h2><ul class="mycards">${g.cards.map(c => `<li>${c.tier ? seal(c.tier, 30) : ""}${pic(c.icon, c.name, 30)}<span>${esc(c.name)}</span></li>`).join("")}</ul></section>` : ""}
     ${many ? `<section class="panel squad" style="margin-top:16px"><h2>Todos os times</h2>${table(g.teams.map(t => `<tbody><tr class="rank"><td colspan="6"><b class="${t.ours ? "up" : ""}">${t.place ? `${t.place}º lugar` : "Time"}${t.ours ? ", o seu time" : ""}</b> ${sums(t)}</tr>${t.players.map(row).join("")}</tbody>`).join(""))}</section>`
     : g.teams.map(t => `<section class="panel squad" style="margin-top:16px"><h2 class="${t.ours ? "up" : "down"}">${t.ours ? "Seu time" : "Eles"}${sums(t)}</h2>${table(`<tbody>${t.players.map(row).join("")}</tbody>`)}</section>`).join("")}
     ${g.why ? `<div class="note"><p>${esc(g.why)}</p></div>` : ""}

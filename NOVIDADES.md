@@ -2,6 +2,13 @@
 
 O que está aqui aparece no aviso de versão nova, dentro do app. Uma linha por item, na linguagem de quem joga.
 
+## 1.1.14
+
+- O tier das cartas do ARAM: Desordem foi refeito, campeão por campeão. O campeão vem em primeiro lugar e as suas escolhas não entram na conta.
+- Agora vai de S+ a D, e cada carta mostra a posição dela entre as da mesma cor, como "3ª de 47". Duas com a mesma letra deixam de empatar.
+- Na lista do app, o nome em dourado marca as cartas que rendem mais com aquele campeão do que com os outros.
+- Desenho novo dos tiers no app inteiro: losango com a linha acesa em cima das cartas, e anel nas listas, nas notas e na tier list. Dá para trocar em Ajustes, em Painéis da partida.
+
 ## 1.1.13
 
 - Correção: com quatro cartas para escolher, quando o Maestro Jhin está em cena, os selos não apareciam. Agora aparecem com quantas cartas houver.

@@ -930,11 +930,17 @@ def fake_cards(url, timeout=0):
     if url.endswith("latest.json"):
         return {"seq": 1, "patch": "demo", "path": "demo", "snapshot_at": "2026-12-23", "matches": 64_000_000}
     if url.endswith("/heroes.json"):
-        return {str(c): {"win_rate": .5} for c in CHAMPS}
+        return {str(c): {"win_rate": .5, "games": 1_000_000} for c in CHAMPS}
     if url.endswith("/augments.json"):
         return {str(i): {"rarity": k} for k, l in CARDS.items() for i, _ in l}
     if url.endswith("/hero_augments.json"):
-        return {str(c): {str(i): {"games": 40_000, "wins": round(40_000 * random.Random(f"carta-{c}-{i}").gauss(.5, .025))} for l in CARDS.values() for i, _ in l} for c in CHAMPS}
+        out = {}
+        for c in CHAMPS:
+            for i in (i for l in CARDS.values() for i, _ in l):
+                r = random.Random(f"carta-{c}-{i}")
+                rate, n = r.gauss(.5, .025), r.choice((8_000, 20_000, 40_000, 90_000))
+                out.setdefault(str(c), {})[str(i)] = {"games": n, "wins": round(n * rate)}
+        return out
     return [{"id": i, "nameTRA": n, "rarity": {"prismatic": "kPrismatic", "gold": "kGold", "silver": "kSilver"}[k], "augmentSmallIconPath": ""} for k, l in CARDS.items() for i, n in l]
 
 

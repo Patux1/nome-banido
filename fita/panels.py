@@ -11,7 +11,7 @@ def view(svc, edit=False):
     lane = (svc.game.info or {}).get("brief") if h else svc.matchup.last if svc.draft.phase in LOADING else None
     out = {
         "brief": brief(lane, h.get("level"), h.get("t")) if lane else None,
-        "tilt": h.get("tilt"), "cards": svc.cards.now() if h else None, "chaos": h.get("mode") == cards.MODE, "playing": bool(h), "t": h.get("t"), "farm": h.get("farm"), "gold": dict(gold, foe=name(gold["foe"]) if gold["foe"] else None) if gold else None,
+        "tilt": h.get("tilt"), "cards": svc.cards.now() if h else None, "look": "anel" if svc.cfg["tier_look"] == "anel" else "losango", "chaos": h.get("mode") == cards.MODE, "playing": bool(h), "t": h.get("t"), "farm": h.get("farm"), "gold": dict(gold, foe=name(gold["foe"]) if gold["foe"] else None) if gold else None,
         "lane": dict(duel, name=name(duel["foe"])) if duel else None, "plan": {"skill": h.get("skill"), "item": h.get("item")} if h.get("skill") or h.get("item") else None,
         "kit": kit(st, h["kit"]) if h.get("kit") else None, "focus": svc.focus() if h else None, "objs": h.get("objs"), "rows": [{"x": r["a"], "y": r["b"], "a": name(r["a"]), "b": name(r["b"]), "d": r["d"], "me": r["me"]} for r in h.get("rows") or []] or None, "dmg": {"mix": dmg["theirs"]["mix"], "hold": dmg["hold"]} if dmg else None,
         "foes": [{"champ": f["champ"], "name": name(f["champ"]), "spells": [[i, st.spells[i]["cd"]] for i in f["spells"]], "ult": ult(st, f["champ"])} for f in h.get("foes") or []] or None,

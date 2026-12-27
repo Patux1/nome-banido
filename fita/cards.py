@@ -1,8 +1,8 @@
 """As cartas do ARAM: Desordem: o tier de cada uma para o seu campeão.
 
-De onde vem o tier: AramHex, de czgreat, que soma dezenas de milhões de partidas do modo e publica o resultado sob CC BY-NC 4.0. O app baixa a tabela, compara
-cada carta com as outras da mesma cor naquele campeão e guarda só a letra. A Riot não deixa app nenhum mostrar taxa de vitória de aprimoramento, então ela não
-aparece em lugar nenhum: nem na tela, nem no banco.
+De onde vem o tier: AramHex, de czgreat, que soma dezenas de milhões de partidas do modo e publica o resultado sob CC BY-NC 4.0. O app baixa a tabela, faz a
+própria conta (`grades.py`) e guarda só a letra e a ordem. A Riot não deixa app nenhum mostrar taxa de vitória de aprimoramento, então ela não aparece em lugar
+nenhum: nem na tela, nem no banco.
 
 Quais cartas foram oferecidas o jogo não conta para programa nenhum. Quem descobre é o olho (`eye.py`), que lê o título delas na tela, e aqui o texto lido
 vira carta, pelo nome mais parecido.
@@ -14,59 +14,33 @@ import time
 import unicodedata
 import urllib.error
 import urllib.request
+import zlib
 from difflib import SequenceMatcher
+
+from .grades import letters, measure, median
 
 HOMES = ("https://raw.githubusercontent.com/czgreat/aramhex-data/main/", "https://cdn.jsdelivr.net/gh/czgreat/aramhex-data@main/")      # o segundo é um espelho, para quando o primeiro estiver lotado
 CREDIT = "https://github.com/czgreat/aramhex-data"
 CD = "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/"
 NAMES = "/lol-game-data/assets/v1/cherry-augments.json"             # a mesma lista no cliente do LoL, já no idioma dele
 FRESH = 24 * 3600                                                   # de quanto em quanto tempo procurar tabela nova
-FEW = 1500                                                          # com menos jogos que isso, a carta fica sem letra naquele campeão
-PRIOR = 300                                                         # jogos no resultado médio do campeão que entram na conta, para amostra pequena não gritar
-CUT = ((1.2, "S"), (.45, "A"), (-.4, "B"), (-1.1, "C"), (-99, "D"))  # em desvios da carta do meio, entre as da mesma cor
+BANDS = (("casual", .5), ("mid", 1.), ("high", 2.))                 # as faixas de habilidade que a tabela separa, e quanto cada uma pesa. A última são os 5% melhores
+VERSION = 2                                                         # muda quando a conta muda: a tabela guardada pela versão anterior do app é refeita
 RARITY = {"prismatic": "prisma", "gold": "ouro", "silver": "prata", "kPrismatic": "prisma", "kGold": "ouro", "kSilver": "prata"}
 MODE = "KIWI"                                                       # como o jogo chama o ARAM: Desordem
-
-
-def median(l):
-    """O do meio. O módulo statistics do Python não vai no executável."""
-    l = sorted(l)
-    return (l[(len(l) - 1) // 2] + l[len(l) // 2]) / 2
-
-
-def spread(l):
-    """O desvio padrão."""
-    m = sum(l) / len(l)
-    return (sum((x - m) ** 2 for x in l) / len(l)) ** .5
 
 
 def download(url, timeout=25):
     """Baixa e abre um JSON. Servidor lotado costuma passar em segundos, então tenta de novo antes de desistir."""
     for n in range(3):
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "NomeBanido"}), timeout=timeout) as r:
-                return json.loads(r.read())
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "NomeBanido", "Accept-Encoding": "gzip"}), timeout=timeout) as r:
+                raw = r.read()
+                return json.loads(zlib.decompress(raw, 31) if r.headers.get("Content-Encoding") == "gzip" else raw)
         except urllib.error.HTTPError as e:
             if e.code < 500 or n == 2:
                 raise
         time.sleep(1.5 * (n + 1))
-
-
-def grade(base, rows, rarity):
-    """As letras de um campeão: [[carta, letra]], da melhor para a pior dentro de cada cor. `rows`: {carta: {games, wins}}."""
-    by = {}
-    for i, r in rows.items():
-        if r.get("games", 0) >= FEW and i in rarity:
-            by.setdefault(rarity[i], []).append(((r["wins"] + PRIOR * base) / (r["games"] + PRIOR) - base, int(i)))
-    out = []
-    for color in ("prisma", "ouro", "prata"):
-        l = sorted(by.get(color) or [], reverse=True)
-        if len(l) < 6:                                              # pouca carta para comparar: melhor não dizer nada
-            continue
-        mid = median(x for x, _ in l)
-        wide = max(.008, spread([max(-.06, min(.06, x - mid)) for x, _ in l]))       # um punhado de cartas absurdas não estica a régua das outras
-        out += [[i, next(t for c, t in CUT if (x - mid) / wide >= c)] for x, i in l]
-    return out
 
 
 def plain(text):
@@ -116,7 +90,7 @@ class Cards:
 
     def stale(self):
         t = self.table
-        return time.time() - (t.get("at") or 0) > FRESH or not self.named
+        return time.time() - (t.get("at") or 0) > FRESH or t.get("v") != VERSION or not self.named
 
     def source(self):
         """(endereço, latest.json) do primeiro lugar que responder."""
@@ -131,12 +105,12 @@ class Cards:
         with self.lock:
             try:
                 (home, top), old = self.source(), self.table
-                if old.get("seq") != top.get("seq") or old.get("v") != 1:
+                if old.get("seq") != top.get("seq") or old.get("v") != VERSION:
                     base = home + str(top["path"]).strip("/") + "/"
-                    heroes, pairs, kinds = (self.get(base + f) for f in ("heroes.json", "hero_augments.json", "augments.json"))
-                    rarity = {i: RARITY[x["rarity"]] for i, x in kinds.items() if x.get("rarity") in RARITY}
-                    tiers = {c: grade(h["win_rate"], pairs.get(c) or {}, rarity) for c, h in heroes.items()}
-                    old = {"v": 1, "seq": top.get("seq"), "patch": top.get("patch"), "until": str(top.get("snapshot_at") or "")[:10], "matches": top.get("matches"), "rarity": rarity, "tiers": tiers}
+                    rarity = {i: RARITY[x["rarity"]] for i, x in self.get(base + "augments.json").items() if x.get("rarity") in RARITY}
+                    marks = measure(self.parts(base, top.get("bands")), rarity)
+                    tiers = {c: letters(l, rarity) for c, l in marks.items()}
+                    old = {"v": VERSION, "seq": top.get("seq"), "patch": top.get("patch"), "until": str(top.get("snapshot_at") or "")[:10], "matches": top.get("matches"), "rarity": rarity, "tiers": tiers}
                 self.db.set("cartas", dict(old, at=time.time()))
                 self._table = None
                 self.names()
@@ -147,6 +121,15 @@ class Cards:
             finally:
                 self._table = self._named = self.book = None
                 self.db.close()
+
+    def parts(self, base, bands):
+        """[(campeões, pares, peso)] de cada faixa de habilidade. Tabela sem as faixas entra inteira."""
+        if bands:
+            try:
+                return [(self.get(f"{base}bands/{b}/heroes.json"), self.get(f"{base}bands/{b}/hero_augments.json"), w) for b, w in BANDS]
+            except (OSError, ValueError):
+                pass
+        return [(self.get(base + "heroes.json"), self.get(base + "hero_augments.json"), 1.)]
 
     # --- os nomes -----------------------------------------------------------------------------------
     def names(self):
@@ -185,15 +168,26 @@ class Cards:
         return {"id": int(i), "name": name or english or f"Carta {i}", "icon": icon, "color": (self.table.get("rarity") or {}).get(str(i)) or color}
 
     # --- o que aparece no app -------------------------------------------------------------------------
+    def graded(self, champ):
+        """[[carta, letra, é a cara dele]] de um campeão. A tabela de uma versão anterior do app vem sem o último."""
+        return [r if len(r) > 2 else [*r, 0] for r in (self.table.get("tiers") or {}).get(str(champ)) or []]
+
     def tiers(self, champ):
         """{carta: letra} de um campeão."""
-        return dict((self.table.get("tiers") or {}).get(str(champ)) or [])
+        return {i: t for i, t, _ in self.graded(champ)}
+
+    def places(self, champ):
+        """{carta: (letra, posição, de quantas)}: a posição é entre as da mesma cor naquele campeão, e é ela que desempata duas com a mesma letra."""
+        by, color = {}, self.table.get("rarity") or {}
+        for i, t, _ in self.graded(champ):
+            by.setdefault(color.get(str(i)), []).append((i, t))
+        return {i: (t, n, len(l)) for l in by.values() for n, (i, t) in enumerate(l, 1)}
 
     def view(self, champ):
         """As cartas de um campeão, por cor e da melhor para a pior. Sem número nenhum: só a letra e a ordem."""
         self.refresh()
         t = self.table
-        rows = [dict(self.card(i), tier=x) for i, x in (t.get("tiers") or {}).get(str(champ)) or []]
+        rows = [dict(self.card(i), tier=x, own=bool(own)) for i, x, own in self.graded(champ)]
         return {"champ": champ, "patch": t.get("patch"), "until": t.get("until"), "matches": t.get("matches"), "credit": CREDIT, "error": self.error if not rows else None, "busy": not rows and self.lock.locked(),
                 "groups": [{"color": c, "list": [r for r in rows if r["color"] == c]} for c in ("prisma", "ouro", "prata")] if rows else []}
 
@@ -275,20 +269,20 @@ class Cards:
         y, out = median(f[4] for f in best), []
         for slot, (i, sure, _, x, _) in sorted(zip(spot, best)):     # a carta está no meio da coluna, e não onde a letra treme
             mid = w / 2 + (slot - (n - 1) / 2) * p * h
-            out.append({"slot": slot, "of": n, "id": i, "sure": sure, "x": round(mid if abs(x - mid) < .02 * h else x), "y": round(y), "top": round(y - TOP * min(1., p / PITCH) * h)})       # carta mais apertada é carta menor
+            out.append({"slot": slot, "of": n, "wide": round(p * h * .86), "id": i, "sure": sure, "x": round(mid if abs(x - mid) < .02 * h else x), "y": round(y), "top": round(y - TOP * min(1., p / PITCH) * h)})       # carta mais apertada é carta menor
         return out
 
     def look(self, lines, box, champ):
         """Uma leitura do olho: guarda as cartas que estão na tela, com a letra de cada uma, e diz quantas são. Para começar precisa de duas, porque um nome solto
         pode ser outra coisa. Depois, uma carta só some se faltar em duas leituras seguidas: o brilho dela às vezes atrapalha."""
         x0, y0, w, h = box
-        got, tiers, old = self.read(lines, w, h), self.tiers(champ), self.held if time.time() - self.at < 3 else []
+        got, tiers, old = self.read(lines, w, h), self.places(champ), self.held if time.time() - self.at < 3 else []
         self.at = time.time()
         if len(got) < 2 and not old:
             got = []
         if len(got) > 1 and got[0]["of"] != self.many:              # três viraram quatro, ou o contrário: é outra escolha, e nada da anterior vale
             old, self.many = [], got[0]["of"]
-        now = [({"id": c["id"], "name": self.card(c["id"])["name"], "tier": tiers.get(c["id"]), "x": x0 + c["x"], "y": y0 + c["top"], "h": h}, 0) for c in got]
+        now = [({"id": c["id"], "name": self.card(c["id"])["name"], **dict(zip(("tier", "place", "of"), tiers.get(c["id"]) or (None, None, None))), "x": x0 + c["x"], "y": y0 + c["top"], "w": c["wide"], "h": h}, 0) for c in got]
         now += [(c, miss + 1) for c, miss in old if miss < 1 and all(abs(c["x"] - x["x"]) > .12 * h for x, _ in now)]          # no lugar dela não apareceu outra
         self.held = sorted(now, key=lambda x: x[0]["x"])
         return len(now)

@@ -52,8 +52,7 @@ const GLYPH = {
   UTILITY: '<path d="M10 8 8 18l2-1.5 2 1.5zM10 7 6 6H2l3 3.5 3 .5zM10 7l4-1h4l-3 3.5-3 .5z" fill="currentColor"/><circle cx="10" cy="4" r="1.8" fill="currentColor"/>' };
 const ROLES_UI = Object.fromEntries(Object.entries(ROLE).map(([k, v]) => [k, `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">${GLYPH[k]}</svg>${v}`]));
 const letter = v => v >= 70 ? "S" : v >= 58 ? "A" : v >= 46 ? "B" : v >= 34 ? "C" : "D";
-const tier = v => `<span class="tier ${letter(v)}" title="Nota ${nf(v)} de 100">${letter(v)}</span>`;
-const grade = v => `<span class="tier ${letter(v)}" title="Nota ${nf(v)} de 100">${nf(v)}</span>`;
+const tier = v => seal(letter(v), 32, `Nota ${nf(v)} de 100`);
 const item = (id, note = "") => `<span class="item">${pic(`${cdn()}/item/${id}.png`, D.items[id]?.name || "Item", 32)}<span>${esc(D.items[id]?.name || "Item " + id)}${note ? ` <span class="dim">${esc(note)}</span>` : ""}</span></span>`;
 const rune = id => {
   const r = D.runes[id] || D.trees[id] || { name: "Runa " + id };
@@ -185,7 +184,7 @@ async function list() {
   out.innerHTML = `<div class="split"><div>
     <p class="dim" style="margin-bottom:12px">Força segundo o ${S.demo ? "OP.GG de mentira do modo demo" : `OP.GG, ${bandOf(S.elo_on)[2]}`}. ${r.me.games ? `O seu estilo vem de ${games(r.me.games)}${r.me.role ? " nesta rota" : " em todas as rotas"}.` : "Ainda não há partidas suas, então a nota só considera o meta. Abra o cliente do LoL para buscá-las."}${r.foe_ok ? "" : ` O OP.GG quase não tem jogos de ${esc(cname(pick.enemy))} nessa rota, então o confronto não entrou na nota.`}</p>
     <ol class="picks">${r.list.slice(0, 12).map(c => `<li><button class="pick" data-id="${c.champ}" aria-expanded="false">
-      ${grade(c.score)}${champ(c.champ, 46)}<span><b>${esc(cname(c.champ))}</b><span class="why">${why(c, meta)}</span></span>
+      ${gauge(c.score)}${champ(c.champ, 46)}<span><b>${esc(cname(c.champ))}</b><span class="why">${why(c, meta)}</span></span>
       ${meta ? "" : `<span class="meters">${[["Seu estilo", c.fit], ["Força", c.strength], ["Sua experiência", c.exp]].map(([l, v]) => `<span>${l} ${nf(v)}<i style="--v:${Math.max(0, Math.min(100, v))}%"></i></span>`).join("")}</span>`}
     </button></li>`).join("")}</ol></div><div id="build"></div></div>`;
   const first = r.list.find(c => c.champ === pick.champ) || r.list[0];
@@ -289,7 +288,7 @@ function seatsBox(s) {
 // um pick: nota, motivos e, embaixo, como ele vai contra cada inimigo
 function pickCard(c, act = "", size = 54) {
   const faces = (c.versus || []).map(v => { const k = v.x >= .8 ? "good" : v.x <= -.8 ? "bad" : ""; return `<span class="ring ${k}" title="${esc(cname(v.champ))}${v.lane ? ", seu rival" : ""}: ${esc(v.why || "nada que mude a escolha")}">${champ(v.champ, 28)}${k ? `<i>${k === "good" ? "+" : "−"}</i>` : ""}</span>`; }).join("");
-  return `<li class="pick now ${c.on ? "on" : ""}">${grade(c.score)}${champ(c.champ, size)}<span><b>${esc(cname(c.champ))}</b>${c.new ? ' <span class="tag quiet">novo para você</span>' : ""}
+  return `<li class="pick now ${c.on ? "on" : ""}">${gauge(c.score)}${champ(c.champ, size)}<span><b>${esc(cname(c.champ))}</b>${c.new ? ' <span class="tag quiet">novo para você</span>' : ""}
       <span class="why">${esc(upper(c.why.join("; ")))}.</span>${c.but?.length ? `<span class="why down">Contra: ${esc(c.but.join("; "))}.</span>` : ""}</span>
     <span class="foot">${faces ? `<span class="versus" aria-label="Contra cada inimigo">${faces}</span>` : ""}<span class="act">${withHim(c)}${act}</span></span></li>`;
 }
@@ -442,7 +441,7 @@ async function viewStyle(sub) {
 // ---------- ajustes ----------
 const AUTO_NAME = { medida: "Sob medida (acompanha o time deles)", ia: "Da IA (até ela responder, vai a sob medida)", popular: "Mais jogada contra o rival da rota", vence: "Maior vitória contra o rival da rota", elo: "Mais popular no meu elo", mestre: "Mais popular do Mestre para cima" };
 // os mesmos nomes do menu que aparece no jogo com o Tab apertado
-const PANELS = [["brief", "Resumo da rota", "como jogar e em que níveis você é mais forte"], ["tilt", "Aviso de tilt", "quando você fica 1/todos"], ["cards", "Tier das cartas", "em cima de cada carta, no ARAM: Desordem"], ["farm", "Farm", "o seu contra a meta"], ["gold", "Ouro", "seu time contra o deles, em itens"], ["lane", "Sua rota", "você contra o rival"], ["plan", "Próximo passo", "habilidade e item"], ["kit", "Sua build", "os seis itens e as respostas prontas"],
+const PANELS = [["brief", "Resumo da rota", "como jogar e em que níveis você é mais forte"], ["tilt", "Aviso de tilt", "quando você fica 1/todos"], ["cards", "Tier das cartas", "em cima de cada carta, na hora de escolher"], ["farm", "Farm", "o seu contra a meta"], ["gold", "Ouro", "seu time contra o deles, em itens"], ["lane", "Sua rota", "você contra o rival"], ["plan", "Próximo passo", "habilidade e item"], ["kit", "Sua build", "os seis itens e as respostas prontas"],
   ["objs", "Objetivos", "dragão, Barão e quem está com o bônus"], ["rows", "Rota por rota", "ouro em itens de cada dupla"], ["dmg", "Dano deles", "físico ou mágico"], ["foes", "Feitiços deles", "tempo de recarga de tabela"], ["focus", "Seu treino", "o que você escolheu treinar no Coach"]];
 
 const ALONE = { brief: "No carregamento e até os 3 minutos", tilt: "Ligado, enquanto você está morto", farm: "Só quando sai do normal", gold: "Só quando sai do normal" };      // os que sabem aparecer sozinhos
@@ -471,6 +470,7 @@ async function viewSettings() {
       <p class="help">Na partida, segure Tab para soltar os painéis: arraste para mover e clique no × para tirar. O botão Painéis, no alto da tela, abre a lista para colocar de volta, e também sai do lugar. Farm e ouro sabem aparecer sozinhos: 5 de farm acima ou abaixo da meta, mil de ouro entre os times ou 500 contra o seu rival.</p>
       <label class="field"><span>Transparência do fundo<small>o texto continua firme. Para ver o efeito na hora, clique em Escolher onde ficam e mexa aqui</small></span><span class="slide"><input type="range" name="hud_glass" min="0" max="90" step="2" value="${c.hud_glass}"><output class="num">${c.hud_glass}%</output></span></label>
       <label class="field"><span>Tamanho<small>de 70% a 150%, letras e ícones juntos. Vale também para os painéis da seleção</small></span><span class="slide"><input type="range" name="hud_size" min="70" max="150" step="5" value="${c.hud_size}"><output class="num">${c.hud_size}%</output></span></label>
+      <label class="field"><span>Desenho do tier<small>em cima das cartas do jogo e nas listas do app</small></span><select name="tier_look">${TIER_LOOK.map(([k, t]) => `<option value="${k}" ${k === c.tier_look ? "selected" : ""}>${t}</option>`).join("")}</select></label>
       <div class="when">${PANELS.map(([k, l, more]) => `<label class="field"><span>${l}<small>${more}</small></span><select name="hud_${k}">${[...(ALONE[k] ? [["auto", ALONE[k]]] : []), ...(k === "tilt" ? [] : k === "cards" ? [["sempre", "Ligado, na hora de escolher"]] : [["sempre", "Sempre na tela"], ["tab", "Só com Tab apertado"]]), ["nao", "Desligado"]].map(([v, t]) => `<option value="${v}" ${v === c["hud_" + k] ? "selected" : ""}>${t}</option>`).join("")}</select></label>`).join("")}
         <label class="field"><span>Minimapa piscando<small>uma moldura acende em volta dele, para você não esquecer de olhar</small></span><select name="map_blink">${BLINK.map(([v, t]) => `<option value="${v}" ${v === Math.max(0, c.map_blink) ? "selected" : ""}>${t}</option>`).join("")}</select></label></div>
       <p class="help">O lugar e o tamanho do minimapa saem das opções do próprio jogo. Se a moldura não cair certinho em cima dele, segure Tab, arraste e puxe pelo canto dourado.</p></fieldset>
