@@ -1,47 +1,38 @@
-"""Modos de jogo: o que o servidor MCP oficial do OP.GG aceita por modo, e o que o CommunityDragon diz dos mapas e modos. Só campeão, item e modo: nada de jogador."""
-import gzip, json, os, time, urllib.error, urllib.request
-from concurrent.futures import ThreadPoolExecutor
-URL = "https://mcp-api.op.gg/mcp"
+"""Roda o resumo da luta, a sob medida do ARAM e os combos com os dados de verdade. Só campeão e item: nada de jogador."""
+import json, os, sys, time, random, tempfile, traceback
+os.environ["FITA_DATA"] = tempfile.mkdtemp(); sys.path.insert(0, "app")
+from pathlib import Path
+from fita import config, demo, modes
+from fita.config import Config
+from fita.db import DB
+from fita.service import Service
 os.makedirs("saida", exist_ok=True)
-
-def get(url, n=0):
-    try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "NomeBanido"}), timeout=60) as r: return r.read()
-    except (urllib.error.URLError, OSError) as e:
-        if getattr(e, "code", 0) == 404 or n > 3: print("falhou", url, e); return b""
-        time.sleep(3 * (n + 1)); return get(url, n + 1)
-
-def rpc(method, params=None, n=0):
-    b = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}}).encode()
-    q = urllib.request.Request(URL, b, {"Content-Type": "application/json", "Accept": "application/json, text/event-stream", "User-Agent": "NomeBanido"})
-    try:
-        with urllib.request.urlopen(q, timeout=60) as r: t = r.read().decode()
-    except (urllib.error.URLError, OSError) as e:
-        if n < 5: time.sleep(6 * (n + 1)); return rpc(method, params, n + 1)
-        return {"erro": str(e)}
-    if "data:" in t[:200] and not t.lstrip().startswith("{"): t = next(l[5:] for l in t.splitlines() if l.startswith("data:"))
-    return json.loads(t)
-
-def tool(name, **a):
-    d = rpc("tools/call", {"name": name, "arguments": a}); r = d.get("result") or d
-    return "\n".join(c.get("text", "") for c in r.get("content", [])) if isinstance(r, dict) and "content" in r else json.dumps(r)
-
-def save(name, data):
-    data = data if isinstance(data, bytes) else data.encode()
-    open("saida/" + name + ".gz", "wb").write(gzip.compress(data, 9)); print(name, len(data), "bytes")
-
-import re
-L = tool("lol_list_lane_meta_champions", position="all", lang="en_US", desired_output_fields=[f"data.positions.{k}[].{{champion,play}}" for k in ("top", "jungle", "mid", "adc", "support")])
-print(L[:600])
-D = json.loads(get(f"https://ddragon.leagueoflegends.com/cdn/{json.loads(get('https://ddragon.leagueoflegends.com/api/versions.json'))[0]}/data/en_US/champion.json"))["data"]
-slug = lambda n: re.sub(r"[^A-Z0-9]+", "_", n.upper().replace("'", "").replace(".", "")).strip("_")
-def one(c):
-    tags = c["tags"]; order = {"Marksman": ("adc", "mid", "jungle"), "Support": ("support", "mid"), "Mage": ("mid", "support", "top"), "Assassin": ("mid", "jungle", "top"), "Fighter": ("top", "jungle", "mid"), "Tank": ("top", "support", "jungle")}[tags[0]]
-    for pos in (*order, "top", "jungle", "mid", "adc", "support"):
-        r = tool("lol_get_champion_analysis", champion=slug(c["name"]), position=pos, game_mode="ranked", lang="en_US", desired_output_fields=["data.skill_combos[].{name,video_url}"])
-        l = re.findall(r'SkillCombo\("((?:[^"\\\\]|\\\\.)*)",\s*"?([^")]*)', r)
-        if l: return c["id"], l
-    return c["id"], r[:200]
-with ThreadPoolExecutor(3) as ex: out = dict(ex.map(one, D.values()))
-print(sum(isinstance(v, list) for v in out.values()), "com combos de", len(out))
-save("combos.json", json.dumps(out, ensure_ascii=False))
+import gzip
+c = Config(); c.values = dict(c.values, weights=dict(config.DEFAULTS["weights"]))
+s = Service(c, DB(Path(os.environ["FITA_DATA"]) / "x.db"), demo.FakeClient())
+t = time.time(); s.st.refresh(); print("dados do jogo", round(time.time() - t, 1), "s", s.st.version, len(s.st.champs), len(s.st.items)); out = {}
+n = s.st.champ_name; I = s.st.item_name; r = random.Random(5)
+by = {v["id"]: k for k, v in s.st.champs.items()}
+teams = [("Graves", "Leona Jinx Lux Sett", "Ziggs Xerath Amumu Soraka Ezreal"), ("Ahri", "Garen Ashe Braum Vi", "Malphite Leona Amumu Yasuo Lulu"), ("Leona", "Jinx Brand Teemo Sona", "Zed Talon Khazix Jhin Senna"),
+         ("Malphite", "Veigar Caitlyn Nami Ekko", "Vayne KogMaw Lulu Sion DrMundo"), ("Jinx", "Thresh Orianna Darius Zac", "Vladimir Sylas Swain Warwick Yuumi"), ("Yasuo", "Malphite Diana Karma Varus", "Syndra Viktor Azir Velkoz Hwei"),
+         ("Soraka", "Draven Olaf Lissandra Shen", "Rengar Nocturne Fizz MissFortune Pyke"), ("Mel", "Ambessa Aurora Smolder Briar", "Zaahen Yunara Locke Naafiri Hwei")]
+def one(me, mates, foes, key, place):
+    me, mates, foes = by[me], [by[x] for x in mates.split() if x in by], [by[x] for x in foes.split() if x in by]
+    got, t0 = [], time.time()
+    s.fight.sheet(me, mates, foes, modes.of(key, place), lambda info, build, spare=(): got.append((round(time.time() - t0, 1), info, build, spare)))
+    info, build = got[-1][1], got[-1][2]; b = info["brief"]; m = info.get("made") or {}
+    print("\n==", key, n(me), "com", [n(x) for x in mates], "contra", [n(x) for x in foes], "| tempos", [g[0] for g in got])
+    print("  ", b["title"], "|", b["say"], "\n   VOCÊ:", b["do"], "\n   COMPRE:", b["late"], "| mix", b["mix"], "\n   RESPEITE:", [(n(w["champ"]), w["text"]) for w in b["watch"]])
+    print("   SOB MEDIDA:", m.get("sub"), [(I(i), (m.get("why") or {}).get(i)) for i in m.get("full") or []], "bota", m.get("boots") and I(m["boots"]))
+    print("   popular:", [I(i) for i in (info["aram"] or {}).get("builds", [{}])[0].get("items", [])] if info["aram"] else None, "| respostas", [([n(x) for x in q["champs"]], I(q["item"]), q["why"]) for q in got[-1][3]], "| precisa", info.get("needs"))
+    out[f"{key} {n(me)}"] = {"brief": b, "made": m, "tempos": [g[0] for g in got]}
+for me, mates, foes in teams:
+    try: one(me, mates, foes, "KIWI", 12)
+    except Exception: traceback.print_exc()
+for me, mates, foes in teams[:3]:
+    try: one(me, mates, foes, "URF", 11)
+    except Exception: traceback.print_exc()
+for who, role in (("Ahri", "MIDDLE"), ("LeeSin", "JUNGLE"), ("Riven", "TOP"), ("Malphite", "TOP"), ("Locke", "TOP")):
+    try: print("\nCOMBOS", who, [(" ".join(x["steps"]) if x["steps"] else "", x["name"]) for x in s.drill.combos(by[who], role)])
+    except Exception: traceback.print_exc()
+open("saida/modos.json.gz", "wb").write(gzip.compress(json.dumps(out, ensure_ascii=False).encode()))
