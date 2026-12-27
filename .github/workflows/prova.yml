@@ -1,14 +1,16 @@
 name: Fontes de tier
 on: {push: {branches: [prova]}}
-permissions: {contents: read}
+permissions: {contents: write}
 jobs:
   consulta:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
-      - run: |
+      - env: {T: "${{ github.token }}"}
+        run: |
           git init -q . && git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" && git fetch -q --depth 1 origin "$GITHUB_SHA" && git checkout -q FETCH_HEAD
           python3 prova.py
+          git checkout -q --orphan resultado && git rm -q -r --cached . && git add -f saida && git -c user.name=Claude -c user.email=noreply@anthropic.com commit -q -m "Fontes de tier" && git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$T" | base64 -w0)" push -q -f origin HEAD:refs/heads/prova-resultado
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: fontes, path: saida}
