@@ -259,7 +259,7 @@ class Builds:
 
     def later(self, d, core):
         """O que vem depois dos três: até três opções para cada posição, do jeito desse caminho e sem repetir família."""
-        t, s, have, taste, out = self.tables(d), d["sum"], set(core), self.taste(core), []
+        t, have, taste, out = self.tables(d), set(core), self.taste(core), []
         follow = Counter()                                  # quem já fez esses três e emendou outro
         for key, r in t["deep"].items():
             if have <= set(key):

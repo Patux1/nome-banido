@@ -11,8 +11,8 @@ from .arena import MODE as ARENA
 from .cards import CHAOS
 from .client import ClientError
 from .db import pack, unpack
+from .modes import KINDS
 
-KINDS = {"solo": "Solo/duo", "flex": "Flex", "normal": "Normal", "clash": "Clash", "aram": "ARAM", "caos": "ARAM: Desordem", "arena": "Arena", "urf": "URF", "classico": "Clássico", "treino": "Modo de Treino", "bots": "Contra bots", "outros": "Outros modos"}
 QUEUES = {420: "solo", 440: "flex", 400: "normal", 430: "normal", 490: "normal", 480: "normal", 700: "clash", 720: "clash"}
 MODES = {"ARAM": "aram", **{m: "caos" for m in CHAOS}, ARENA: "arena", "URF": "urf", "ARURF": "urf", "SNOWURF": "urf", "JADE": "classico", "PRACTICETOOL": "treino", "SWIFTPLAY": "normal"}
 NAMES = {430: "Escolha às Cegas", 480: "Jogo Dinâmico", 490: "Jogo Rápido", 720: "Clash no ARAM", 2450: "ARAM: Desordem Raiz", 3280: "ARAM: Desordem Raiz", 0: "Personalizada"}          # os nomes que o cliente usa em português
@@ -119,7 +119,8 @@ def view(svc, want="", size=40):
     for r in real:
         champs.setdefault(r["champ"], []).append(bool(r["win"]))
     add = lambda k: sum(r[k] for r in real)
-    return {"kind": want, "kinds": [[k, t, count[k]] for k, t in KINDS.items() if count[k]], "total": len(l), "of": len(some), "rows": [dict(line(svc, r, named), deep=r["match_id"] in deep) for r in some[:size]],
+    high = {p["match_id"]: len(json.loads(p["data"])["high"]) for p in db.all("SELECT match_id, data FROM plays WHERE who=?", who)}
+    return {"kind": want, "kinds": [[k, t, count[k]] for k, t in KINDS.items() if count[k]], "total": len(l), "of": len(some), "rows": [dict(line(svc, r, named), deep=r["match_id"] in deep, high=high.get(r["match_id"], 0)) for r in some[:size]],
             "plain": want == "normal" and any(r["queue"] == 400 and r["match_id"] not in deep for r in some),
             "sum": {"n": len(real), "wins": add("win"), "kda": [add("k"), add("d"), add("a")], "time": add("duration"),
                     "champs": [[c, len(w), sum(w)] for c, w in sorted(champs.items(), key=lambda x: -len(x[1]))[:3]]} if real else None}
@@ -164,4 +165,5 @@ def game(svc, mid):
         rows = [dict({x: p[x] for x in ("champ", "who", "me", "cs", "gold", "dmg", "level", "items", "spells")}, kda=[p["k"], p["d"], p["a"]],
                      cards=svc.cards.hand(p["champ"], p["cards"], row["mode"] in CHAOS, row["mode"] == ARENA)) for p in t]
         out.append({"ours": k == ours, "win": t[0]["win"], "place": pairs and t[0]["place"] or None, "kills": sum(p["k"] for p in t), "gold": sum(p["gold"] for p in t), "players": rows})
-    return dict(line(svc, row, db.get("queue_names") or {}), teams=out, why=why, deep=bool(deep))
+    tale = None if deep else db.one("SELECT data FROM plays WHERE who=? AND match_id=?", who, mid)
+    return dict(line(svc, row, db.get("queue_names") or {}), teams=out, why=why, deep=bool(deep), high=json.loads(tale["data"])["high"] if tale else [])

@@ -7,7 +7,7 @@ import sys
 import threading
 from pathlib import Path
 
-from . import radar
+from . import modes, radar
 from .opgg import ELOS
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -91,6 +91,7 @@ DEFAULTS = {
     "film_sound": "jogo",                # som dos clipes: só o do jogo, tudo que toca no PC, ou nao
     "film_space": 10,                    # quanto os clipes podem ocupar, em GB
     "film_how": "", "film_sure": False,                      # o jeito de gravar que funcionou neste PC
+    "film_off": [],                      # os modos que você não quer filmar (modes.KINDS). Vazio é filmar todos, e modo novo já entra sozinho
     "film_told": False,                  # você já viu o aviso de que a partida é gravada
     "hud_glass": 34,                     # transparência do fundo dos painéis, em %: 0 tampa o jogo, 90 é praticamente só o texto
     "hud_size": 100,                     # tamanho dos painéis, em %
@@ -99,7 +100,7 @@ DEFAULTS = {
     "hud_was": {},                       # como estava cada painel antes de você tirar, para voltar igual
     "open_review": True,                 # abrir a análise sozinha quando a partida entra no histórico
     "update": "avisar",                  # saiu versão nova: avisar e esperar o seu clique, atualizar sozinho fora de partida, ou nao procurar
-    "ver": 3,                            # formato deste arquivo
+    "ver": 4,                            # formato deste arquivo
 }
 IN_GAME = ("brief", "tilt", "cards", "farm", "gold", "lane", "plan", "kit", "objs", "rows", "dmg", "foes", "focus")      # os painéis da partida, que dá para tirar e pôr segurando Tab
 PANELS = (*IN_GAME, "picks", "builds")
@@ -143,7 +144,7 @@ class Config:
                 old["hud_gold"] = "auto"
             if old.get("auto_pick") == "popular":            # era o padrão antes de a sob medida saber pensar inimigo por inimigo
                 old["auto_pick"] = "medida"
-        if old.get("ver", 1) < 3:                # quem topou gravar topou sem som: o aviso aparece de novo, agora dizendo que tem
+        if old.get("ver", 1) < 4:                # quem topou gravar topou só o Rift, e antes disso sem som: o aviso aparece de novo, dizendo o que é filmado agora
             old["film_told"] = False
         return dict(old, ver=DEFAULTS["ver"])
 
@@ -204,6 +205,8 @@ class Config:
                         raise ValueError("Qualidade de vídeo desconhecida.")
                 elif key in ("auto_build", "hud_picks", "hud_builds", "scout", "send_spells", "film", "film_told", "film_sure", "hud_menu", "open_review"):
                     val = bool(val)
+                elif key == "film_off":
+                    val = [k for k in modes.KINDS if k in {str(x) for x in val or ()}]
                 elif key == "film_how":                 # quem escolhe é o teste de gravação, nunca a tela
                     val = val if isinstance(val, str) and re.fullmatch(r"(janela|tela|gdi)/[a-z-]{2,9}", val) else ""
                 elif key == "ai_auto":

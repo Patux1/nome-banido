@@ -4,6 +4,9 @@ Quem grava é o FFmpeg, que vem junto com o app. Ele pede ao Windows a imagem da
 placa de vídeo comprime. Nada encosta no jogo nem na memória dele, e nada além da janela do LoL aparece. O som é gravado à parte (sound.py) e só
 encontra a imagem no clipe pronto: se ele falhar, o clipe sai mudo, mas sai. Quando a análise da partida fica pronta, só os trechos que ela aponta
 viram clipe: os highlights e os seus erros. O resto é apagado.
+
+Fora das filas que o coach analisa (ARAM, Arena, URF, treino e os outros), os highlights saem do que o próprio jogo contou ao vivo: ver moments.py. E os modos que você desmarcou em
+Ajustes nem são filmados.
 """
 import json
 import math
@@ -18,7 +21,7 @@ import time
 import traceback
 from pathlib import Path
 
-from . import sound
+from . import board, modes, moments, sound
 from .clips import neat, videos
 from .config import DATA
 from .live import champ_key
@@ -30,10 +33,11 @@ QUALITY = {"leve": (720, 30, 3.5), "boa": (1080, 30, 7), "alta": (1080, 60, 11)}
 LOW = 0x4000 if WIN else 0                              # prioridade abaixo do normal: o jogo passa na frente
 MINE = "kind IN ('high','erro','lance') AND (who IS NULL OR who=?)"      # os clipes que saem sozinhos da gravação, da conta que está aberta
 LONG = 5400                                             # nenhum pedaço passa de uma hora e meia, nem que tudo dê errado
-MARGIN, SHORT = 1.5, 300                               # folga em volta do lance, partida curta demais para guardar
+MARGIN, SHORT, BRIEF = 1.5, 300, 60                    # folga em volta do lance, partida curta demais para guardar, e treino curto demais
 MOST, TALK = 3, 90                                      # por erro: quantos momentos, e quantos segundos somados
 ROOM = 4 << 30                                          # espaço livre no disco para começar a gravar
-OLD = 6 * 3600                                          # gravação que não casou com partida nenhuma até aqui é de fila que o app não analisa
+OLD = 6 * 3600                                          # gravação que não casou com partida nenhuma até aqui não casa mais
+LATE = 420                                              # quanto esperar o histórico antes de cortar os clipes sem ele
 AWAY = 7 * 86400                                        # a de outra conta espera a dona voltar por uma semana. Depois disso, o espaço vale mais
 
 
@@ -206,7 +210,7 @@ class Film:
         size, n = self.used(), self.sized[2]
         return {"able": self.able, "on": bool(self.cfg["film"]), "recording": bool(self.now and self.proc), "why": self.why, "cutting": self.cutting, "last": self.made, "clips": n, "used": size,
                 "how": {"nvenc": "a placa NVIDIA", "amf": "a placa AMD", "qsv": "a placa Intel", "mf": "a placa de vídeo", "cpu": "o processador"}.get(self.how.split("/")[-1].split("-")[0]) if self.how else None,
-                "screen": self.how.startswith("tela"), "sound": self.heard}
+                "screen": self.how.startswith("tela"), "sound": self.heard, "modes": [[k, t, k not in self.cfg["film_off"]] for k, t in modes.KINDS.items()]}
 
     # --- gravar ----------------------------------------------------------------------------------
     def command(self, key, win, out, secs=0):
@@ -291,24 +295,27 @@ class Film:
             self.cfg.update({"film_how": key, "film_sure": sure})
 
     def feed(self, g, x):
-        """Cada leitura da partida ao vivo passa por aqui: a primeira liga a câmera, e todas acertam o relógio."""
-        if not (self.cfg["film"] and self.able) or g["gameData"].get("gameMode") != "CLASSIC":
+        """Cada leitura da partida ao vivo passa por aqui: a primeira liga a câmera, e todas acertam o relógio e anotam o que o jogo contou."""
+        if not (self.cfg["film"] and self.able):
             return
         try:
-            self._feed(x["s"]["t"], champ_key(x["me"]), time.time(), x.get("riot_id"))
+            self._feed(x["s"]["t"], champ_key(x["me"]), time.time(), x.get("riot_id"), g["gameData"].get("gameMode") or "CLASSIC")
+            with self.lock:
+                if self.now:
+                    self.now["log"] = moments.note(self.now.get("log"), g, x, self.svc.hud.key)
         except Exception:                               # filmar é um extra: se der errado, os painéis e a análise seguem
             traceback.print_exc()
 
-    def _feed(self, t, champ, wall, who=None):
+    def _feed(self, t, champ, wall, who=None, mode="CLASSIC"):
         with self.lock:
             r = self.now
-            if r and (r["champ"] != champ or r.get("who") != who or r["marks"] and t < r["marks"][-1][1] - 5):          # outro campeão, ou o relógio voltou: é outra partida
+            if r and (r["champ"] != champ or r.get("who") != who or r.get("mode", mode) != mode or r["marks"] and t < r["marks"][-1][1] - 5):          # outro campeão ou outro modo, ou o relógio voltou: é outra partida
                 self.end()
             if not self.now:
                 if self.gave and self.gave[0] == champ and t >= self.gave[1]:
                     self.gave = champ, t                # desisti desta partida, e ela ainda é a mesma
                     return
-                self.begin(int(wall - t), champ, t, who)
+                self.begin(int(wall - t), champ, t, who, mode)
             if self.now:
                 if not self.now["marks"] or t > self.now["marks"][-1][1]:
                     self.now["marks"].append([round(wall, 2), t])
@@ -318,15 +325,16 @@ class Film:
 
     seen, dark = 0, False
 
-    def asked(self):
-        """A partida é de uma fila que o app analisa? Na dúvida, filma: se ela não aparecer no histórico, a gravação é apagada."""
+    def asked(self, reel):
+        """Você quer filmar este modo? Anota a fila na gravação. Se o cliente não disser qual é, e o modo sozinho não resolver, filma."""
         try:
             q = (((self.svc.client.get("/lol-gameflow/v1/session") or {}).get("gameData") or {}).get("queue") or {}).get("id")
         except RuntimeError:
-            return True
-        return q is None or q in self.cfg["queues"]
+            q = None
+        reel["queue"], mode = q, reel.get("mode") or "CLASSIC"
+        return q is None and mode == "CLASSIC" or board.kind(q, mode) not in self.cfg["film_off"]
 
-    def begin(self, started, champ, t=0, who=None):
+    def begin(self, started, champ, t=0, who=None, mode="CLASSIC"):
         self.why, self.gave = "", None
         self.home.mkdir(parents=True, exist_ok=True)
         if shutil.disk_usage(self.home).free < ROOM:
@@ -334,7 +342,7 @@ class Film:
             return
         # o app fechou e abriu no meio da partida? Continua a mesma gravação, em mais um pedaço
         same = next((r for r in self.reels() if r["champ"] == champ and abs(r["started"] - started) < 120 and r["marks"] and r["marks"][-1][1] <= t), None)
-        self.now, self.seen, self.falls = same or {"started": started, "champ": champ, "who": who, "parts": [], "marks": []}, time.time(), 0
+        self.now, self.seen, self.falls = same or {"started": started, "champ": champ, "who": who, "mode": mode, "parts": [], "marks": []}, time.time(), 0
         self.worker = threading.Thread(target=self.follow, args=(self.now,), daemon=True)
         self.worker.start()
         self.ear = None
@@ -362,7 +370,7 @@ class Film:
 
     def follow(self, reel):
         """Mantém a câmera ligada até a partida acabar. Se ela cair no meio, sobe outra e a gravação continua em mais um pedaço."""
-        p, blank, skip = None, 0, not self.asked()
+        p, blank, skip = None, 0, not self.asked(reel)
         try:
             while self.now is reel and self.falls < 8 and not skip:
                 win = window()
@@ -429,7 +437,7 @@ class Film:
                 quiet.join(8)
             with self.lock:
                 reel["ended"] = time.time()
-                if reel["parts"] and reel["marks"] and reel["marks"][-1][1] > SHORT:
+                if reel["parts"] and reel["marks"] and reel["marks"][-1][1] > (BRIEF if modes.of(reel.get("mode") or "CLASSIC").drill else SHORT):
                     self.save(reel)
                 else:
                     self.drop(reel)
@@ -508,10 +516,57 @@ class Film:
         me = self.svc.db.get("riot_id")
         return not reel.get("who") or not me or reel["who"].lower() == me.lower()
 
+    def placed(self, champ, started):
+        """A linha dela na lista de partidas, que tem as de todos os modos."""
+        return self.svc.db.one("SELECT * FROM board WHERE who=? AND champ=? AND ABS(ts/1000-?)<300 ORDER BY ABS(ts/1000-?) LIMIT 1", self.svc.db.get("owner"), champ, started, started)
+
+    def coached(self, queue, mode):
+        """O coach analisa partida desta fila?"""
+        return mode == "CLASSIC" and queue in self.cfg["queues"]
+
+    def ripe(self):
+        """Tem gravação que o histórico não vai resolver? Treino sozinho nem aparece nele, e com o cliente fechado ele não é lido."""
+        for r in self.reels() if not self.cutting else []:
+            wait = 5 if modes.of(r.get("mode") or "CLASSIC").drill else LATE
+            if r.get("log") and r.get("ended") and time.time() - r["ended"] > wait and time.time() - r.get("failed", 0) > 1800 and self.ours(r) and self.loose(r):
+                return True
+        return False
+
+    def loose(self, r, late=False):
+        """Partida que o coach não analisa: (a linha dela, os highlights tirados do que o jogo contou ao vivo, o que guardar). None enquanto for melhor esperar."""
+        log, db = r.get("log"), self.svc.db
+        if not log:
+            return None
+        champ, mode = log["people"][log["me"]][0], log["mode"]
+        row = self.placed(champ, r["started"])
+        if row and self.coached(row["queue"], row["mode"]) and row["match_id"] not in (db.get("skipped") or []) and not late:
+            return None                                  # essa o coach ainda vai ler, e os clipes saem da análise
+        if not row and not late:
+            maybe = self.coached(r.get("queue"), mode) or r.get("queue") is None and mode == "CLASSIC"
+            if maybe or time.time() - (r.get("ended") or time.time()) < (5 if modes.of(mode).drill else LATE):
+                return None                              # o histórico demora um pouco para trazer a partida que acabou
+        queue = row["queue"] if row else r.get("queue")
+        high = moments.find(log, self.svc.st.champ_name, row and row["place"])
+        tale = {"champ": champ, "kind": board.kind(queue, mode), "name": board.title(queue, mode, db.get("queue_names") or {}), "win": bool(row["win"]) if row else log["win"], "place": row["place"] or None if row else None,
+                "kda": [row["k"], row["d"], row["a"]] if row else log["kda"], "high": high}
+        return {"match_id": row["match_id"] if row else f"vivo_{r['started']}", "champ": champ, "ts": row["ts"] if row else r["started"] * 1000}, high, tale
+
+    def settle(self):
+        """Clipe que saiu antes de a partida aparecer no histórico ganha a partida dele assim que ela chega."""
+        db = self.svc.db
+        for p in db.all("SELECT match_id, ts, data FROM plays WHERE who=? AND match_id LIKE 'vivo_%'", db.get("owner")):
+            tale = json.loads(p["data"])
+            row = self.placed(tale["champ"], p["ts"] / 1000)
+            if row:
+                tale.update(win=bool(row["win"]), kda=[row["k"], row["d"], row["a"]], place=row["place"] or None, kind=board.kind(row["queue"], row["mode"]), name=board.title(row["queue"], row["mode"], db.get("queue_names") or {}))
+                db.run("UPDATE OR REPLACE plays SET match_id=?, ts=?, data=? WHERE who=? AND match_id=?", row["match_id"], row["ts"], json.dumps(tale, ensure_ascii=False), db.get("owner"), p["match_id"])
+                db.run("UPDATE clips SET match_id=? WHERE match_id=?", row["match_id"], p["match_id"])
+
     def harvest(self):
         """Casa cada gravação com a partida dela e corta os clipes. Chamado sempre que o histórico é lido."""
         if self.cutting or not engine():
             return
+        self.settle()
         todo = self.reels()
         names = {str(r["started"]) for r in (*todo, *([self.now] if self.now else []))}
         for f in self.home.glob("*-*.*") if self.home.is_dir() else []:          # sobra de queda de luz: arquivo que ninguém sabe de que partida é
@@ -529,25 +584,45 @@ class Film:
                 for r in todo:
                     if self.now and self.now["started"] == r["started"]:          # o app reabriu no meio dela, e a câmera voltou
                         continue
-                    if not self.ours(r):                 # você trocou de conta antes de os clipes saírem: ela espera a dona voltar
-                        if not r["parts"] or time.time() - r["started"] > AWAY:
-                            self.drop(r)
-                        continue
-                    row = self.svc.db.one("SELECT match_id, champ, ts FROM mine WHERE champ=? AND ABS(ts/1000-?)<300 ORDER BY ABS(ts/1000-?) LIMIT 1", self.svc.st.by_id.get(r["champ"]), r["started"], r["started"])
-                    if row and r["parts"]:
-                        n = self.cut(r, row, self.svc.report(row["match_id"]))
-                        self.made = {"match": row["match_id"], "champ": self.svc.st.champ_name(row["champ"]), "clips": n, "at": int(time.time())}
-                        self.drop(r)
-                    elif not r["parts"] or time.time() - r["started"] > OLD:
-                        self.drop(r)
+                    try:
+                        self.tend(r)
+                    except Exception:
+                        traceback.print_exc()
+                        self.why = "Não consegui cortar os clipes da última partida. O detalhe está em fita.log."
+                        r["fails"], r["failed"] = r.get("fails", 0) + 1, time.time()
+                        self.save(r) if r["fails"] < 3 else self.drop(r)          # tenta de novo mais tarde, mas não para sempre
                 self.trim()
             except Exception:
                 traceback.print_exc()
-                self.why = "Não consegui cortar os clipes da última partida. O detalhe está em fita.log."
             finally:
                 self.cutting = False
                 self.svc.db.close()
         threading.Thread(target=run, daemon=True).start()
+
+    def tend(self, r):
+        """Uma gravação pronta: corta os clipes dela se já dá, espera se ainda não dá, e apaga quando não serve mais."""
+        svc, age = self.svc, time.time() - r["started"]
+        if not self.ours(r):                             # você trocou de conta antes de os clipes saírem: ela espera a dona voltar
+            if not r["parts"] or age > AWAY:
+                self.drop(r)
+            return
+        if not r["parts"]:
+            return self.drop(r)
+        row = svc.db.one("SELECT match_id, champ, ts FROM mine WHERE champ=? AND ABS(ts/1000-?)<300 ORDER BY ABS(ts/1000-?) LIMIT 1", svc.st.by_id.get(r["champ"]), r["started"], r["started"])
+        if row:
+            n = self.cut(r, row, svc.report(row["match_id"]))
+        else:
+            got = self.loose(r, age > OLD)
+            if not got:
+                if age > OLD:
+                    self.drop(r)
+                return
+            row, high, tale = got
+            if high:                                     # guarda antes de cortar: a tela já sabe da jogada quando o vídeo aparece
+                svc.db.run("INSERT OR REPLACE INTO plays(who,match_id,ts,data) VALUES(?,?,?,?)", svc.db.get("owner"), row["match_id"], row["ts"], json.dumps(tale, ensure_ascii=False))
+            n = self.cut(r, row, {"high": high}, tale["name"])
+        self.made = {"match": row["match_id"], "champ": svc.st.champ_name(row["champ"]), "clips": n, "at": int(time.time())}
+        self.drop(r)
 
     @staticmethod
     def wanted(rep):
@@ -582,7 +657,7 @@ class Film:
                 return p["file"], max(0, x), min(y, end)
         return None
 
-    def cut(self, reel, row, rep):
+    def cut(self, reel, row, rep, mode=""):
         made, day = 0, time.strftime("%d-%m-%Y", time.localtime(row["ts"] / 1000))
         champ, tapes = self.svc.st.champ_name(row["champ"]), sound.tapes(reel.get("sound") or [])
         self.heard = None
@@ -610,7 +685,7 @@ class Film:
             if not pieces:
                 continue
             at = int(w["cuts"][-1][0])
-            dest = self.free(folder, neat(f"{champ} {w['title']} {day} {at // 60:02d}m{at % 60:02d}"))
+            dest = self.free(folder, neat(f"{champ} {w['title']}{' ' + mode if mode else ''} {day} {at // 60:02d}m{at % 60:02d}"))
             if len(pieces) > 1:
                 names = self.home / "lista.txt"
                 names.write_text("".join(f"file '{p.name}'\n" for p in pieces), "utf-8")

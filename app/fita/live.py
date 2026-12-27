@@ -7,6 +7,7 @@ import json
 import os
 import ssl
 import time
+import traceback
 import urllib.error
 import urllib.request
 
@@ -32,6 +33,22 @@ def champ_key(player):
     """rawChampionName vem como 'game_character_displayname_Ahri', igual em qualquer idioma."""
     raw = player.get("rawChampionName") or ""
     return (raw.rsplit("_", 1)[-1] or player.get("championName", "")).lower()
+
+
+def clean(g):
+    """O pacote no formato que o app espera. Na Arena entram na lista os campeões que só fazem figuração, e deles o jogo manda {"error": "Unable to find player"} no lugar dos itens e do placar:
+    não são jogadores, então saem. De quem fica, o que não veio direito vira vazio."""
+    broken = lambda v: isinstance(v, dict) and "error" in v
+    players = []
+    for p in g.get("allPlayers") or []:
+        if broken(p.get("scores")) and broken(p.get("items")):
+            continue
+        fix = {k: empty for k, kind, empty in (("items", list, []), ("scores", dict, {}), ("summonerSpells", dict, {})) if not isinstance(p.get(k), kind) or broken(p[k])}
+        players.append(dict(p, **fix) if fix else p)
+    t, ev = (g.get("gameData") or {}).get("gameTime") or 0, g.get("events")
+    ev = ev.get("Events") if isinstance(ev, dict) else None
+    ap = g.get("activePlayer")
+    return dict(g, allPlayers=players, activePlayer=ap if isinstance(ap, dict) else {}, events={"Events": [e for e in ev or [] if e.get("EventTime", 0) <= t + 5]})           # nos primeiros segundos, a lista ainda pode ser a da partida anterior
 
 
 def sample(g):
@@ -64,6 +81,7 @@ def calls(g, me):
 class Recorder:
     def __init__(self, db, on_end, idle=8, step=2, on_read=None):
         self.db, self.on_end, self.idle, self.step, self.on_read = db, on_end, idle, step, on_read
+        self.odd = set()                                 # os erros de leitura que já foram para o fita.log: um aviso de cada basta
         self.session, self.last, self.other, self.people = None, None, "", 0      # other: o modo da partida que a gente acompanha sem gravar. people: quantas pessoas estão nela
 
     def view(self):
@@ -88,10 +106,14 @@ class Recorder:
                 continue
             try:
                 self.feed(g)
-            except (KeyError, TypeError) as e:
-                print(f"! leitura ao vivo estranha, pulei: {e!r}")
+            except Exception as e:                    # uma leitura estranha não pode derrubar quem acompanha a partida
+                if repr(e) not in self.odd:
+                    self.odd.add(repr(e))
+                    print(f"! leitura ao vivo estranha, pulei: {e!r}")
+                    traceback.print_exc()
 
     def feed(self, g):
+        g = clean(g)
         x = sample(g)
         if not x:
             return

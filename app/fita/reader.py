@@ -422,7 +422,6 @@ class Reader:
                 plays[ln] += 1
         total = sum(plays.values())
         if len(sunk) >= 2:
-            worst = Counter(ln for _, ln, _ in sunk).most_common(1)[0][0]
             self.add(j, "insistiu", Due(dies=[k["t"] for k, *_ in sunk]), "Insistiu na rota que já tinha virado", f"{self.subj(j)} morreu {times(len(sunk))} tentando ajudar rota que já estava bem atrás em ouro ({few([clock(k['t']) + ' ' + ('na rota inferior' if ln == 'BOTTOM' else 'no ' + LANE_PT[ln]) for k, ln, _ in sunk])}). Rota que perde 600 de ouro perde também a luta de dois contra dois.",
                      self.advice("insistiu", j), [k["t"] for k, *_ in sunk])
         if total >= 6 and max(plays.values()) / total >= .8:

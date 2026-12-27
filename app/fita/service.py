@@ -70,6 +70,7 @@ class Service:
         self.lock, self.reading = threading.Lock(), threading.Lock()
         self.client_open = False
         self.diary = Diary(self)
+        self.odd = set()                                 # os erros de leitura ao vivo que já foram para o fita.log
         self.done = None                                 # a última partida que chegou ao histórico com o app aberto: {id, at, champ, win}
 
     def elo(self):
@@ -244,12 +245,15 @@ class Service:
         """Cada leitura da partida ao vivo também alimenta os painéis."""
         if self.draft.now and self.draft.now.get("role"):
             self.hud.hint = self.draft.now["role"]
-        self.hud.feed(g, x)
-        self.rest.feed(g, x)
-        self.eye.feed(g, x)
-        self.game.feed(g, x)
-        self.scout.feed(g, x)
-        self.film.feed(g, x)
+        for part in (self.hud, self.rest, self.eye, self.game, self.scout, self.film):
+            try:
+                part.feed(g, x)
+            except Exception as e:                       # um painel com problema não derruba os outros, nem a gravação
+                key = type(part).__name__, repr(e)
+                if key not in self.odd:
+                    self.odd.add(key)
+                    print(f"! {key[0]}: não entendi esta leitura da partida")
+                    traceback.print_exc()
 
     # --- o que se conta de uma partida ------------------------------------------------
     def deep(self, mid):
@@ -269,13 +273,19 @@ class Service:
         return {"phases": phases, "phase_names": macro.PHASE, "marks": marks, "focus": sevens.check(me["data"], f) if f.get("key") and me["ts"] / 1000 > f["since"] else None}
 
     def highlights(self, last=0):
-        """As melhores jogadas das partidas guardadas (ou só das `last` mais novas), cada uma com o pedaço do mapa que a anima."""
-        out = []
-        for r in self.db.all("SELECT match_id,ts FROM mine ORDER BY ts DESC LIMIT ?", last or -1):
-            rep = self.report(r["match_id"])
-            for n, h in enumerate(rep.get("high") or []):
-                out.append(dict(h, id=f"{r['match_id']}:{n}", match=r["match_id"], ts=r["ts"], champ=rep["champ"], opp=rep["opp"], role=rep["role"], win=rep["win"], kda=rep["kda"], patch=rep["patch"],
-                                stage=stage.cut(rep["map"], h["cuts"])))
+        """As melhores jogadas das partidas guardadas (ou só das `last` mais novas), de todos os modos. As das que o coach analisou vêm com o pedaço do mapa que as anima."""
+        out, deep = [], {r["match_id"]: r for r in self.db.all("SELECT match_id,ts,queue FROM mine")}
+        rows = [(r["ts"], r, None) for r in deep.values()] + [(p["ts"], p, p["data"]) for p in self.db.all("SELECT match_id,ts,data FROM plays WHERE who=?", self.db.get("owner")) if p["match_id"] not in deep]
+        for ts, r, data in sorted(rows, key=lambda x: -x[0])[:last or None]:
+            mid = r["match_id"]
+            if data:
+                d = json.loads(data)
+                more = dict(ts=ts, match=mid, champ=d["champ"], opp=None, role=None, win=d["win"], kda=d["kda"], patch="", place=d.get("place"), mode=d["kind"], mode_name=d["name"], deep=False)
+                out += [dict(h, id=f"{mid}:{n}", **more) for n, h in enumerate(d["high"])]
+                continue
+            rep, k = self.report(mid), board.kind(r["queue"], "CLASSIC")
+            more = dict(ts=ts, match=mid, champ=rep["champ"], opp=rep["opp"], role=rep["role"], win=rep["win"], kda=rep["kda"], patch=rep["patch"], place=None, mode=k, mode_name=board.title(r["queue"], "CLASSIC"), deep=True)
+            out += [dict(h, id=f"{mid}:{n}", stage=stage.cut(rep["map"], h["cuts"]), **more) for n, h in enumerate(rep.get("high") or [])]
         return sorted(out, key=lambda h: (-h["score"], -h["ts"]))
 
     def recap(self, mid):
@@ -469,6 +479,8 @@ class Service:
                 elo = self.jobs["elo"]
                 if self.elo() and self.db.get("meta_at") and self.stale_elo() and not elo.running and not (elo.error and now - (elo.ended or 0) < 900):
                     self.start("elo")
+                if not sync.running and self.film.ripe():
+                    self.film.harvest()
             except Exception:
                 traceback.print_exc()
 

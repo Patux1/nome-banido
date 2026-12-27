@@ -6,7 +6,6 @@ palpite pelo kit e pelos itens que ele costuma fazer. Conferido em 88 times de p
 """
 from collections import defaultdict
 
-from . import kits
 from .extract import ROLES
 from .lab import PAIRS, sig
 

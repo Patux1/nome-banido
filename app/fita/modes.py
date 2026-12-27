@@ -39,6 +39,8 @@ TABLE = {k: Mode(k, *v) for k, v in {
     "JADE": ("Clássico", "antigo", OLD),
     "STRAWBERRY": ("Enxame", "fora", 33),
     "TFT": ("TFT", "fora", 22)}.items()}
+# as prateleiras: em que filtro da tela Partidas cada partida entra. É também por elas que você escolhe o que o app filma
+KINDS = {"solo": "Solo/duo", "flex": "Flex", "normal": "Normal", "clash": "Clash", "aram": "ARAM", "caos": "ARAM: Desordem", "arena": "Arena", "urf": "URF", "classico": "Clássico", "treino": "Modo de Treino", "bots": "Contra bots", "outros": "Outros modos"}
 MAPS = {RIFT: ("solto", None), BRIDGE: ("aram", "ponte"), RINGS: ("arena", None), OLD: ("antigo", None), 22: ("fora", None), 33: ("fora", None)}
 
 

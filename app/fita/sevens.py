@@ -9,7 +9,7 @@ from collections import Counter
 from types import SimpleNamespace
 
 from . import macro
-from .extract import ROLES, cs_of, duration_s, events, frame_at, pf
+from .extract import cs_of, duration_s, events, frame_at, pf
 from .ledger import Ledger
 
 SPANS = {"1": (0, 7), "2": (7, 14), "3": (14, 21), "4": (21, 28), "5": (28, 99)}
