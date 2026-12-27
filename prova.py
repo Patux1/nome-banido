@@ -1,5 +1,5 @@
-"""Roda o resumo da luta, a sob medida do ARAM e os combos com os dados de verdade. Só campeão e item: nada de jogador."""
-import json, os, sys, time, random, tempfile, traceback
+"""Confere o ARAM dos campeões todos com os dados de verdade: quem fica sem build e que item não devia estar lá. Só campeão e item."""
+import json, os, sys, time, tempfile, traceback, gzip
 os.environ["FITA_DATA"] = tempfile.mkdtemp(); sys.path.insert(0, "app")
 from pathlib import Path
 from fita import config, demo, modes
@@ -7,30 +7,21 @@ from fita.config import Config
 from fita.db import DB
 from fita.service import Service
 os.makedirs("saida", exist_ok=True)
-import gzip
 c = Config(); c.values = dict(c.values, weights=dict(config.DEFAULTS["weights"]))
 s = Service(c, DB(Path(os.environ["FITA_DATA"]) / "x.db"), demo.FakeClient())
-t = time.time(); s.st.refresh(); print("dados do jogo", round(time.time() - t, 1), "s", s.st.version, len(s.st.champs), len(s.st.items)); out = {}
-n = s.st.champ_name; I = s.st.item_name; r = random.Random(5)
-by = {v["id"]: k for k, v in s.st.champs.items()}
-teams = [("Soraka", "Draven Olaf Lissandra Shen", "Rengar Nocturne Fizz MissFortune Pyke"), ("Lulu", "Jinx Darius Viktor Vi", "Zed Caitlyn Malphite Brand Nautilus"), ("Nami", "Lucian Garen Ahri LeeSin", "Ziggs Xerath Amumu Karthus Ezreal"),
-         ("Seraphine", "Ashe Sett Orianna Zac", "Yasuo Irelia Diana Draven Leona"), ("Sona", "Vayne Malphite Lux Udyr", "DrMundo Sion Zac Soraka KogMaw"), ("Janna", "KogMaw Ornn Azir Volibear", "Katarina Akali Talon Khazix Samira"),
-         ("Braum", "Jinx Lux Yasuo Diana", "Zed Caitlyn Malphite Brand Nautilus"), ("Maokai", "Jinx Lux Yasuo Diana", "Ziggs Xerath Amumu Karthus Ezreal"), ("MissFortune", "Leona Ahri Garen Vi", "DrMundo Sion Zac Soraka KogMaw"),
-         ("Zed", "Leona Ahri Jinx Vi", "Malphite Leona Amumu Ornn Lulu"), ("Teemo", "Leona Ahri Jinx Vi", "Malphite Leona Amumu Ornn Vayne"), ("Udyr", "Lux Ahri Jinx Sona", "Vayne KogMaw Lulu Sion DrMundo")]
-def one(me, mates, foes, key, place):
-    me, mates, foes = by[me], [by[x] for x in mates.split() if x in by], [by[x] for x in foes.split() if x in by]
-    got, t0 = [], time.time()
-    s.fight.sheet(me, mates, foes, modes.of(key, place), lambda info, build, spare=(): got.append((round(time.time() - t0, 1), info, build, spare)))
-    info, build = got[-1][1], got[-1][2]; b = info["brief"]; m = info.get("made") or {}
-    print("\n==", key, n(me), "com", [n(x) for x in mates], "contra", [n(x) for x in foes], "| tempos", [g[0] for g in got])
-    print("  ", b["title"], "|", b["say"], "\n   VOCÊ:", b["do"], "\n   COMPRE:", b["late"], "| mix", b["mix"], "\n   RESPEITE:", [(n(w["champ"]), w["text"]) for w in b["watch"]])
-    print("   SOB MEDIDA:", m.get("sub"), [(I(i), (m.get("why") or {}).get(i)) for i in m.get("full") or []], "bota", m.get("boots") and I(m["boots"]))
-    print("   popular:", [I(i) for i in (info["aram"] or {}).get("builds", [{}])[0].get("items", [])] if info["aram"] else None, "| respostas", [([n(x) for x in q["champs"]], I(q["item"]), q["why"]) for q in got[-1][3]], "| precisa", info.get("needs"))
-    out[f"{key} {n(me)}"] = {"brief": b, "made": m, "tempos": [g[0] for g in got]}
-for me, mates, foes in teams:
-    try: one(me, mates, foes, "KIWI", 12)
-    except Exception: traceback.print_exc()
-for me, mates, foes in teams[:1]:
-    try: one(me, mates, foes, "URF", 11)
-    except Exception: traceback.print_exc()
-open("saida/modos.json.gz", "wb").write(gzip.compress(json.dumps(out, ensure_ascii=False).encode()))
+s.st.refresh(); print("dados do jogo", s.st.version, len(s.st.champs)); t = time.time(); I = s.st.item_name
+raw, empty, odd = {}, [], []
+for cid in sorted(s.st.champs):
+    try:
+        g = s.aram.raw(cid); raw[cid] = g
+        b = s.aram.build(cid)
+        if not b["builds"] or b["builds"][0]["from"] != "aram": empty.append((s.st.champ_name(cid), b["n"], [(x.get("ids"), x.get("play")) for x in ([g.get("core_items")] if isinstance(g.get("core_items"), dict) else g.get("core_items") or [])][:3], len(b["builds"]), sorted(g)[:20]))
+        for x in b["builds"]:
+            if x["from"] == "aram":
+                bad = [I(i) for i in x["items"] if i not in s.st.legendary]
+                if bad or len(x["items"]) != 3: odd.append((s.st.champ_name(cid), [I(i) for i in x["items"]], bad, x["n"]))
+    except Exception: print("ERRO", cid); traceback.print_exc()
+print("tempo", round(time.time() - t), "s, campeões", len(raw))
+print("SEM BUILD DO ARAM", len(empty)); [print("  ", e) for e in empty[:60]]
+print("ESTRANHOS", len(odd)); [print("  ", e) for e in odd[:80]]
+open("saida/aram.json.gz", "wb").write(gzip.compress(json.dumps(raw, ensure_ascii=False).encode()))
