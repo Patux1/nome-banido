@@ -1,23 +1,20 @@
 import json, os, re, urllib.request, gzip, time
-from collections import Counter
 os.makedirs('saida', exist_ok=True)
 def get(u):
     for n in range(3):
         try:
-            with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "NomeBanido", "Accept-Encoding": "gzip"}), timeout=90) as r:
+            with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "NomeBanido", "Accept-Encoding": "gzip"}), timeout=120) as r:
                 b = r.read(); b = gzip.decompress(b) if r.headers.get("Content-Encoding") == "gzip" else b
                 return json.loads(b)
         except Exception as e:
-            print('!', u.split('/latest/')[-1], repr(e)[:100]); time.sleep(2)
-            if '404' in repr(e): return None
-L = "https://raw.communitydragon.org/json/latest/"; G = "https://raw.communitydragon.org/latest/"
-def walk(p, deep=2):
-    l = get(L + p) or []
-    print(p, [(x["name"], x.get("size")) for x in l][:80])
-    return l
-for p in ("game/", "game/maps/", "game/data/maps/", "game/maps/modespecificdata/", "game/data/maps/modespecificdata/", "game/maps/shipping/", "game/maps/shipping/common/", "game/data/maps/shipping/common/"):
-    walk(p)
-for p in ("game/maps/modespecificdata/cherry.bin.json", "game/data/maps/modespecificdata/cherry.bin.json", "game/maps/modespecificdata/kiwi.bin.json", "game/maps/modespecificdata/augments.bin.json"):
-    x = get(G + p)
-    if x:
-        json.dump(x, open('saida/' + p.split('/')[-1], 'w')); print(p, len(x), Counter(v.get("__type") for v in x.values() if isinstance(v, dict)).most_common(12))
+            print('!', u[-70:], repr(e)[:100]); time.sleep(2)
+G = "https://raw.communitydragon.org/latest/game/"
+for lang in ("pt_br", "en_us"):
+    for p in (f"{lang}/data/menu/{lang}/lol.stringtable.json", f"data/menu/{lang}/lol.stringtable.json", f"{lang}/data/menu/main_{lang}.stringtable.json"):
+        x = get(G + p)
+        if x:
+            e = x.get("entries") or x
+            keep = {k: v for k, v in e.items() if re.search(r"cherry|augment|item_4[34]\d{4}|item_2[26]\d{4}|anvil|guest|goh|arena|statshard|bravery|kiwi", k, re.I)}
+            print(p, len(e), len(keep)); json.dump(keep, open(f"saida/textos_{lang}.json", "w"), ensure_ascii=False); break
+x = get(G + "maps/modespecificdata/statanvils.bin.json")
+if x: json.dump(x, open("saida/statanvils.json", "w"))
