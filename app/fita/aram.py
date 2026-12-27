@@ -69,15 +69,25 @@ class Aram:
         out = [self.st.shop(i, "12") for i in ids]
         return out if None not in out and len(set(out)) == len(out) else None
 
+    def rows(self, g, k):
+        """As linhas de uma tabela do OP.GG, com os itens como se compram: Fimbulwinter vira Aproximação Invernal."""
+        rows = [x for x in ([g[k]] if isinstance(g.get(k), dict) else g.get(k) or []) if x.get("play") and x.get("ids")]
+        if k == "core_items":                         # o caminho da Nami vem com a Lágrima da Deusa, e o do Zed com a Adaga Serrilhada. Item é o que está pronto
+            return [dict(x, ids=ids) for x in rows for ids in [[i for i in dict.fromkeys(self.st.shop(i, "12") for i in x["ids"]) if i and self.st.final(i)]] if len(ids) >= 2]
+        if k.endswith("_items") and k != "starter_items" or k == "boots":
+            return [dict(x, ids=ids) for x in rows for ids in [self.buy(x["ids"])] if ids]
+        return rows
+
+    def guide(self, champ):
+        """Os itens que se fazem com o campeão no ARAM, no formato que a lista de respostas lê."""
+        g = self.raw(champ)
+        return g and {"core_items": self.rows(g, "core_items"), "last_items": [x for k in ("fourth_items", "fifth_items", "last_items") for x in self.rows(g, k)]}
+
     def build(self, champ):
         g, p = self.raw(champ), self.power(champ)
         if not g:
             return {"champ": champ, "n": 0, "builds": []}
-        def many(k):
-            rows = [x for x in ([g[k]] if isinstance(g.get(k), dict) else g.get(k) or []) if x.get("play") and x.get("ids")]
-            if k.endswith("_items") and k != "starter_items" or k == "boots":            # como se compra: Fimbulwinter vira Aproximação Invernal
-                rows = [dict(x, ids=ids) for x in rows for ids in [self.buy(x["ids"])] if ids]
-            return rows
+        many = lambda k: self.rows(g, k)
         wr = p["wr"] or .5
         late = {}
         for k in ("fourth_items", "fifth_items"):

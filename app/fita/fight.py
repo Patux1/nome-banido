@@ -140,18 +140,20 @@ class Fight:
     # --- a build -----------------------------------------------------------------------------------------
     def made(self, champ, mates, theirs, mode, aram=None):
         """A opção sob medida contra o time deles, no formato das outras. No ARAM ela começa pelos três itens que mais se jogam com o campeão lá, e a conta escolhe o resto."""
-        svc = self.svc
-        fits = lambda i: svc.aram.on_map(i) if mode.kind == "aram" else svc.st.items.get(i, {}).get("maps", {}).get(str(mode.shop), True)
-        core = [i for i in (aram["builds"][0]["items"] if aram and aram.get("builds") else []) if fits(i)]
+        svc, st = self.svc, self.svc.st
+        first = next((b["items"] for b in (aram or {}).get("builds") or [] if b["from"] == "aram"), [])           # um caminho que veio do Rift não é base de nada aqui
+        core, here = [i for i in first if st.sold(i, mode.shop)], lambda i: st.local(i, mode.shop) or i
+        real = [st.base(i) for i in core]                                          # a conta é feita com a versão do Rift do item, que é a que tem estatística
         svc.foes.warm(theirs)
-        svc.gg.many([lambda c=c: svc.foes.usual(c) for c in mates if c in svc.st.champs])
-        how = svc.tailor.faces(champ)(core) if len(core) == 3 else None           # o jeito é o do ARAM: Malphite lá é mago, e no topo do Rift é tanque
-        o = svc.tailor.build(champ, self.home(champ), None, theirs, have=core, how=how, ours=[(None, c) for c in mates if c in svc.st.champs])
+        svc.gg.many([lambda c=c: svc.foes.usual(c) for c in mates if c in st.champs])
+        how = svc.tailor.faces(champ)(real) if len(real) == 3 else None           # o jeito é o do ARAM: Malphite lá é mago, e no topo do Rift é tanque
+        ask = {"how": how, "ours": [(None, c) for c in mates if c in st.champs], "shop": mode.shop}
+        o = svc.tailor.build(champ, self.home(champ), None, theirs, have=real, **ask)
         if not o:
             return None
-        full = [*core, *(i for i in o["full"] if fits(i) and i not in core)] if core else [i for i in o["full"] if fits(i)]           # a base, na ordem em que as pessoas fazem
-        base = "é a base do que mais se joga com ele no ARAM"
-        return dict(o, full=full, items=full[:3], why={i: base if i in core else w for i, w in o["why"].items()}, core=core)
+        full = [*core, *(here(i) for i in o["full"] if i not in real)]              # a base, na ordem em que as pessoas fazem
+        said = "é a base do que mais se joga com ele no ARAM"
+        return dict(o, full=full, items=full[:3], why={here(i): said if i in real else w for i, w in o["why"].items()}, core=core, ask=ask)
 
     def sheet(self, champ, mates, theirs, mode, tell):
         """Tudo de uma partida sem rota. Vai chamando `tell` conforme cada pedaço fica pronto, porque o resumo não precisa esperar a conta da build."""
@@ -169,11 +171,13 @@ class Fight:
             return
         role = self.home(champ)
         d = svc.builds.data(champ, role, None)
-        info["answers"] = svc.engine.lab.answers(champ, role, d and d["guide"])
+        here = lambda i: svc.st.local(i, mode.shop) or i
+        info["answers"] = {k: [here(i) for i in l] for k, l in svc.engine.lab.answers(champ, role, mode.kind == "aram" and svc.aram.guide(champ) or d and d["guide"], mode.shop).items()}
         made = self.made(champ, mates, foes, mode, aram)
         info["made"] = made and {k: made.get(k) for k in ("title", "sub", "full", "items", "why", "boots", "core")}
         tell(info, self.follow(made, aram, old))
-        spare = svc.tailor.spare(champ, role, None, foes, (made or {}).get("full") or ())
+        spare = svc.tailor.spare(champ, role, None, foes, [svc.st.base(i) for i in (made or {}).get("full") or ()], **(made or {}).get("ask") or {"shop": mode.shop})
+        spare = [dict(x, item=here(x["item"])) for x in spare]
         tell(dict(info, spare=spare), self.follow(made, aram, old), spare)
 
     def follow(self, made, aram, old=False):

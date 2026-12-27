@@ -985,7 +985,7 @@ CARDS = {"prismatic": [(1134, "Saque sua Espada"), (1335, "Laceração Dourada")
 def fake_cards(url, timeout=0):
     """A tabela das cartas, no formato de quem publica."""
     if url.endswith("latest.json"):
-        return {"seq": 1, "patch": "demo", "path": "demo", "snapshot_at": "2026-12-23", "matches": 64_000_000}
+        return {"seq": 1, "patch": "16.24", "path": "demo", "snapshot_at": "2026-12-23", "matches": 64_000_000}
     if url.endswith("/heroes.json"):
         return {str(c): {"win_rate": .5, "games": 1_000_000} for c in CHAMPS}
     if url.endswith("/augments.json"):

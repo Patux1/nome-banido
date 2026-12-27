@@ -301,7 +301,7 @@ class Lab:
         return {"rows": rows, "text": text}
 
     # --- itens conforme a partida ------------------------------------------------------------
-    def answers(self, champ, role, g=None):
+    def answers(self, champ, role, g=None, shop=None):
         """Dos itens que esse campeão costuma fazer, quais respondem a cada problema. Sem item próprio, o mais próximo do perfil dele."""
         lane = self.lane(role)
         if g is None and champ in lane:
@@ -311,11 +311,11 @@ class Lab:
         for k in ("last_items", "core_items"):
             for x in (g or {}).get(k) or []:
                 for i in x["ids"]:
-                    count[i] += x["play"]
+                    count[self.st.base(i)] += x["play"]
         for depth in (g or {}).get("single_items") or []:
             for x in depth["items"]:
                 count[x["ids"][0]] += x["play"]
-        mine = [i for i, n in count.most_common() if i in self.st.legendary]
+        mine = [i for i, n in count.most_common() if i in self.st.legendary and self.st.sold(i, shop)]
         taste = Counter()                                    # o perfil de item dele, em etiquetas (vida, dano, crítico...)
         for i in mine:
             for t in self.st.items[i].get("tags", []):
@@ -326,7 +326,7 @@ class Lab:
             return sum(taste[t] for t in tags) / size / math.sqrt(len(tags) or 1)
         def best(test, least=.5):
             own = [i for i in mine if test(i)][:2]
-            rest = sorted((i for i in self.st.legendary if test(i) and i not in own and like(i) >= least), key=lambda i: -like(i))
+            rest = sorted((i for i in self.st.legendary if test(i) and i not in own and like(i) >= least and self.st.sold(i, shop)), key=lambda i: -like(i))
             return (own + rest)[:2]
         anti = lambda kind: lambda i: self.st.items[i].get("anti") == kind
         out = {"cura": best(anti("cura"), .3), "escudo": best(anti("escudo"), .6), "fisico": best(lambda i: self.st.has_tag(i, "Armor")),

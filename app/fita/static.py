@@ -206,14 +206,33 @@ class Static:
         it = self.items.get(i)
         return i < 10000 and self._buyable(it) and it.get("maps", {}).get("11", True)
 
+    def local(self, i, where):
+        """O número do item na loja daquele mapa, ou None se lá ele não existe. Anjo Guardião não existe no ARAM, e a Húbris de lá é outra, com o número do mapa na frente (126697)."""
+        for x in (i, int(where) * 10000 + i):
+            it = self.items.get(x)
+            if (x < 10000 or x // 10000 == int(where)) and self._buyable(it) and it.get("maps", {}).get(str(where), True):
+                return x
+        return None
+
+    def sold(self, i, where=None):
+        """Vende na loja deste mapa? Sem dizer o mapa, não há o que barrar."""
+        return where is None or self.local(i, where) is not None
+
+    def base(self, i):
+        """A versão do Rift de um item que tem uma só do ARAM. É ela que tem estatística e entra nas contas."""
+        return i % 10000 if i // 10000 == 12 and i % 10000 in self.items else i
+
+    def final(self, i):
+        """Item pronto, em qualquer loja? Os do Rift, os que só o ARAM tem, e nada de Lágrima da Deusa ou Adaga Serrilhada, que o OP.GG conta como item em alguns caminhos."""
+        it = self.items.get(i) or {}
+        return self.base(i) in self.legendary or it.get("gold", {}).get("total", 0) >= 2000 and "Boots" not in it.get("tags", []) and not any(self._buyable(self.items.get(int(x))) for x in it.get("into") or [])
+
     def shop(self, i, where="11"):
         """O item como se compra na loja: Muramana vira Manamune, bota de nível 3 vira a de nível 2. None se não existir nesse mapa."""
         it = self.items.get(i)
         if it and it.get("specialRecipe"):
             i = int(it["specialRecipe"])
-        i = self.boots.get(i, i)
-        it = self.items.get(i)
-        return i if i < 10000 and self._buyable(it) and it.get("maps", {}).get(where, True) else None
+        return self.local(self.boots.get(i, i), where)
 
     def page_ok(self, page):
         """Página que o cliente aceita: uma runa de cada linha na árvore principal e duas de linhas diferentes na outra."""
