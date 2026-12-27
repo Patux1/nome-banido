@@ -17,7 +17,7 @@ import math
 from collections import Counter
 from types import SimpleNamespace
 
-from .aram import SUPPORT, face
+from .aram import face, helps
 from .builds import rate
 from .foes import GOLD, LEVEL, grown, join
 
@@ -275,7 +275,7 @@ class Tailor:
         if not st.items.get(i, {}).get("st") or s("mana") and not me.mana or i in MELEE_ONLY | RANGED_ONLY:
             return False
         guard = s("ar") >= 25 or s("mr") >= 25
-        if i in SUPPORT or s("hsp"):
+        if helps(st, i):
             return False
         harm = s("ad") or s("ap") or s("as") or any(st.has_tag(i, t) for t in ("Damage", "SpellDamage", "AttackSpeed"))
         return {"tanque": (s("hp") or guard) and not harm and "Spellblade" not in st.family(i),

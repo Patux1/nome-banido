@@ -13,9 +13,10 @@ s = Service(c, DB(Path(os.environ["FITA_DATA"]) / "x.db"), demo.FakeClient())
 t = time.time(); s.st.refresh(); print("dados do jogo", round(time.time() - t, 1), "s", s.st.version, len(s.st.champs), len(s.st.items)); out = {}
 n = s.st.champ_name; I = s.st.item_name; r = random.Random(5)
 by = {v["id"]: k for k, v in s.st.champs.items()}
-teams = [("Graves", "Leona Jinx Lux Sett", "Ziggs Xerath Amumu Soraka Ezreal"), ("Ahri", "Garen Ashe Braum Vi", "Malphite Leona Amumu Yasuo Lulu"), ("Leona", "Jinx Brand Teemo Sona", "Zed Talon Khazix Jhin Senna"),
-         ("Malphite", "Veigar Caitlyn Nami Ekko", "Vayne KogMaw Lulu Sion DrMundo"), ("Jinx", "Thresh Orianna Darius Zac", "Vladimir Sylas Swain Warwick Yuumi"), ("Yasuo", "Malphite Diana Karma Varus", "Syndra Viktor Azir Velkoz Hwei"),
-         ("Soraka", "Draven Olaf Lissandra Shen", "Rengar Nocturne Fizz MissFortune Pyke"), ("Mel", "Ambessa Aurora Smolder Briar", "Zaahen Yunara Locke Naafiri Hwei")]
+teams = [("Soraka", "Draven Olaf Lissandra Shen", "Rengar Nocturne Fizz MissFortune Pyke"), ("Lulu", "Jinx Darius Viktor Vi", "Zed Caitlyn Malphite Brand Nautilus"), ("Nami", "Lucian Garen Ahri LeeSin", "Ziggs Xerath Amumu Karthus Ezreal"),
+         ("Seraphine", "Ashe Sett Orianna Zac", "Yasuo Irelia Diana Draven Leona"), ("Sona", "Vayne Malphite Lux Udyr", "DrMundo Sion Zac Soraka KogMaw"), ("Janna", "KogMaw Ornn Azir Volibear", "Katarina Akali Talon Khazix Samira"),
+         ("Braum", "Jinx Lux Yasuo Diana", "Zed Caitlyn Malphite Brand Nautilus"), ("Maokai", "Jinx Lux Yasuo Diana", "Ziggs Xerath Amumu Karthus Ezreal"), ("MissFortune", "Leona Ahri Garen Vi", "DrMundo Sion Zac Soraka KogMaw"),
+         ("Zed", "Leona Ahri Jinx Vi", "Malphite Leona Amumu Ornn Lulu"), ("Teemo", "Leona Ahri Jinx Vi", "Malphite Leona Amumu Ornn Vayne"), ("Udyr", "Lux Ahri Jinx Sona", "Vayne KogMaw Lulu Sion DrMundo")]
 def one(me, mates, foes, key, place):
     me, mates, foes = by[me], [by[x] for x in mates.split() if x in by], [by[x] for x in foes.split() if x in by]
     got, t0 = [], time.time()
@@ -29,10 +30,7 @@ def one(me, mates, foes, key, place):
 for me, mates, foes in teams:
     try: one(me, mates, foes, "KIWI", 12)
     except Exception: traceback.print_exc()
-for me, mates, foes in teams[:3]:
+for me, mates, foes in teams[:1]:
     try: one(me, mates, foes, "URF", 11)
-    except Exception: traceback.print_exc()
-for who, role in (("Ahri", "MIDDLE"), ("LeeSin", "JUNGLE"), ("Riven", "TOP"), ("Malphite", "TOP"), ("Locke", "TOP")):
-    try: print("\nCOMBOS", who, [(" ".join(x["steps"]) if x["steps"] else "", x["name"]) for x in s.drill.combos(by[who], role)])
     except Exception: traceback.print_exc()
 open("saida/modos.json.gz", "wb").write(gzip.compress(json.dumps(out, ensure_ascii=False).encode()))

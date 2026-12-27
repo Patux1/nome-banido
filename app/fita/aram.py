@@ -14,8 +14,13 @@ FACES = {
     "critico": ("Roleta de crítico", "bate forte de longe"), "contato": ("Metralhadora", "efeitos a cada ataque e muita velocidade"),
     "letal": ("Sumiu com um combo", "letalidade para eliminar um alvo"), "apoio": ("Enfermaria", "cura e escudos para o time inteiro")}
 
-# Turíbulo, Aquafluxo, Pedra Lunar, Helia, Auronúcleo, Redenção, Mikael, Shurelya, Solari, Zeke, Juramento e Mandato
-SUPPORT = {3504, 6616, 6617, 6620, 6621, 3107, 3222, 2065, 3190, 3050, 3109, 4005}
+# Turíbulo, Aquafluxo, Pedra Lunar, Helia, Auronúcleo, Redenção, Mikael, Shurelya, Solari, Zeke, Juramento, Mandato, Bandocanos, Tiara Sussurrante e Diadema de Canções
+SUPPORT = {3504, 6616, 6617, 6620, 6621, 3107, 3222, 2065, 3190, 3050, 3109, 4005, 2524, 2526, 2530}
+
+
+def helps(st, i):
+    """Item de quem cuida do time. Os de cura e escudo entram pelo atributo, então os que chegarem com a temporada nova já contam."""
+    return i in SUPPORT or bool(st.stat(i, "hsp"))
 
 
 def face(st, items):
@@ -24,7 +29,7 @@ def face(st, items):
     n = len(items) or 1
     ap, ad = tags["SpellDamage"], tags["Damage"]
     bulk = sum(bool({"Health", "Armor", "SpellBlock"} & set(st.items.get(i, {}).get("tags", []))) for i in items)
-    if len(set(items) & SUPPORT) >= n / 2:
+    if sum(helps(st, i) for i in set(items)) >= n / 2:
         return "apoio"
     if ap >= n * .6:
         return "magoduro" if bulk >= n * .6 else "mago"
