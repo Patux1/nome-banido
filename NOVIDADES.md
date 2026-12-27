@@ -2,6 +2,20 @@
 
 O que está aqui aparece no aviso de versão nova, dentro do app. Uma linha por item, na linguagem de quem joga.
 
+## 1.1.19
+
+- Varredura no app inteiro, com os números reais de todos os campeões em cada rota. O que ela achou está aqui embaixo.
+- Sob medida: Vi, Camille, Shen, Illaoi, Fiora, Gnar, Wukong, Xin Zhao, Trundle, Kled e Briar eram lidos como campeões de ataque rápido, e a Kalista, como maga. Agora a build parte do que cada um é.
+- Sob medida: do quarto item em diante, a build segue o que as pessoas compram com aquele campeão. Quem abre com dano e fecha de tanque, como Darius, Shen e Volibear, termina com item de tanque.
+- Painel de habilidades: a ordem do fim da partida estava errada para Yuumi, Jayce e Udyr, que levam habilidade até o nível 6.
+- Painel do próximo item: se você fez outro item da mesma família, ele segue adiante, em vez de pedir um que o jogo não deixa comprar.
+- Correção: no ARAM, contra alguns times, as respostas prontas não apareciam.
+- Arena: a build não completa mais um trio de dano físico com item de mago, nem o contrário.
+- Tier list, tabela e banimentos: a taxa de escolha aparece com a casa decimal certa, e os bans sugeridos usam esse número.
+- Correção: se a internet caísse com a versão nova já baixada, o aviso sumia e ela era baixada de novo.
+- Se os painéis do jogo caírem, eles voltam sozinhos mesmo com o app aberto há dias. Antes, na quarta queda eles não voltavam mais.
+- Jogo Dinâmico: os dois campeões do saguão ficam lado a lado na tela.
+
 ## 1.1.18
 
 - O app agora filma todos os modos e corta os highlights de cada um: ARAM, Desordem, Arena, URF, Jogo Dinâmico, Clássico, treino, personalizadas e contra bots.

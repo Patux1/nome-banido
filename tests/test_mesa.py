@@ -59,6 +59,15 @@ class SobMedida(unittest.TestCase):
         self.assertTrue(any("físico" in w for w in o["why"].values()))
         self.assertIn("físico", o["sub"])
 
+    def test_build_inteira_do_painel_sem_dois_da_mesma_familia(self):
+        """Faltou item para fechar os seis: a segunda opção de cada posição entra, mas não a que repete família."""
+        dom, kill, ie = 3036, 3033, 3031
+        self.assertTrue(self.s.st.clash(dom, [kill]))
+        o = {"id": "popular", "title": "x", "items": [6672, ie, 3046], "full": [6672, ie, 3046, dom], "boots": 3006, "later": [[{"id": dom}, {"id": kill}], [{"id": kill}, {"id": 3072}]]}
+        b = self.s.builds.follow(o)
+        self.assertEqual(b["full"], [6672, ie, 3046, dom, 3072])
+        self.assertEqual([x["id"] for x in b["fourth"]], [dom, kill, 3072])                                    # como opção do próximo item, as duas continuam na lista
+
     def test_tanque_nao_compra_armadura_contra_time_so_magico(self):
         o = self.made("Ornn", "TOP", "ap")
         self.assertEqual(self.only(o, "ar", "mr"), [])

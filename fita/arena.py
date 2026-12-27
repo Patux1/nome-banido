@@ -16,6 +16,7 @@ import json
 from math import log2
 from pathlib import Path
 
+from .foes import GOLD
 from .grades import WIDE, letters
 
 SHEET = Path(__file__).resolve().parent / "arena.json"
@@ -184,9 +185,19 @@ class Arena:
         return self.st.family(i) | self.st.family(int(str(i)[-4:]))
 
     def style(self, i):
-        """Para que serve um item: dano mágico, dano físico ou só aguentar."""
+        """Para que serve um item: dano mágico, dano físico ou só aguentar. Velocidade de ataque é de quem bate no físico, a não ser que venha com poder de habilidade, como no Dente de Na'Shor."""
         s = self.st.items[i].get("st") or {}
-        return {k for k, l in (("ap", ("ap",)), ("ad", ("ad", "crit", "as", "let", "arpen"))) if any(s.get(x) for x in l)} or {"tanque"}
+        return {k for k, l in (("ap", ("ap",)), ("ad", ("ad", "crit", "let", "arpen"))) if any(s.get(x) for x in l)} or {"ad" if s.get("as") else "tanque"}
+
+    def goes(self, items):
+        """Que tipos de item combinam com estes. Um trio só aceita os dois tipos de dano quando ele mesmo se divide: o de Mata-Cráquens, Guinsoo e Terminus não termina com Chama Sombria."""
+        worth = {"ap": 0., "ad": 0.}
+        for i in items:
+            s = self.st.items[i].get("st") or {}
+            worth["ap"] += s.get("ap", 0) * GOLD["ap"]
+            worth["ad"] += sum(s.get(k, 0) * GOLD[k] for k in ("ad", "crit", "let", "arpen")) + (0 if s.get("ap") else s.get("as", 0) * GOLD["as"])
+        whole = sum(worth.values())
+        return {k for k, v in worth.items() if whole and v >= .35 * whole} | {"tanque" for i in items if self.style(i) == {"tanque"}}
 
     def fill(self, core, ranked):
         """O trio completado até cinco com o que ele mais faz, sem dois da mesma família e sem misturar jeitos de jogar: quem começa de mago não termina de tanque."""
@@ -195,14 +206,14 @@ class Arena:
             if not self.family(i) & taken:
                 out.append(i)
                 taken |= self.family(i)
-        kind = set().union(*map(self.style, out)) if out else None
+        kind = self.goes(out) if out else None
         for i in ranked:
             if len(out) >= SLOTS:
                 break
             if i not in out and not self.family(i) & taken and (kind is None or self.style(i) & kind):
                 out.append(i)
                 taken |= self.family(i)
-                kind = kind or self.style(i)
+                kind = kind or self.goes(out)
         return out, [i for i in ranked if i not in out and self.style(i) & (kind or {"tanque"})][:6]
 
     def build(self, champ):

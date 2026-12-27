@@ -51,6 +51,17 @@ class Cold(Exception):
     """Era para usar só o que já está guardado, e isto não está."""
 
 
+def exact(lane):
+    """As taxas de escolha de uma rota vêm arredondadas para 1%, mas os jogos de cada campeão não. O total de partidas é um número só, o que cabe em todas as taxas ao mesmo
+    tempo: com ele, 7% vira 7,4%. Se não houver um que caiba, ficam as que vieram."""
+    low = max((c["play"] / (c["pick"] + .005) for c in lane if c["pick"]), default=0)
+    high = min((c["play"] / (c["pick"] - .005) for c in lane if c["pick"] >= .015), default=0)
+    if 0 < low <= high * 1.002:
+        for c in lane:
+            c["pick"] = round(c["play"] / ((low + high) / 2), 4)
+    return lane
+
+
 def slug(name):
     """'Kai'Sa' -> KAISA, 'Dr. Mundo' -> DR_MUNDO, 'Nunu & Willump' -> NUNU_WILLUMP."""
     return re.sub(r"[^A-Z0-9]+", "_", re.sub(r"['’]", "", name).upper()).strip("_")
@@ -468,9 +479,9 @@ class Opgg:
         d = self.call("lol_list_lane_meta_champions", {"position": "all", "lang": "en_US", "desired_output_fields": fields})
         if self._lanes[0] is d:
             return self._lanes[1]
-        out = {role: [{"champ": ids[c["champion"]], "name": c["champion"], "play": c["play"], "win": c["win"], "pick": c["pick_rate"],
-                        "ban": c["ban_rate"], "tier": c["tier"], "rank": c["rank"], "prev": c.get("rank_prev_patch")}
-                       for c in d["data"]["positions"].get(p) or [] if c["champion"] in ids and c["play"] and not c.get("is_rip")]
+        out = {role: exact([{"champ": ids[c["champion"]], "name": c["champion"], "play": c["play"], "win": c["win"], "pick": c["pick_rate"],
+                              "ban": c["ban_rate"], "tier": c["tier"], "rank": c["rank"], "prev": c.get("rank_prev_patch")}
+                             for c in d["data"]["positions"].get(p) or [] if c["champion"] in ids and c["play"] and not c.get("is_rip")])
                for role, p in LANE.items()}
         self._lanes = (d, out)
         return out

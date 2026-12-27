@@ -15,6 +15,7 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -972,6 +973,22 @@ class PaineisNovos(unittest.TestCase):
         self.h.build = None
         self.assertIsNone(self.h.skill(self.ap(1)))
 
+    def test_habilidade_que_vai_ate_o_seis(self):
+        """Yuumi leva o Q até o 6. Jayce e Udyr levam as básicas, e não têm ultimate de três pontos. Ordens reais do OP.GG."""
+        go = lambda *a, **k: self.h.skill(self.ap(*a, **k))
+        self.h.build = dict(self.h.build, order=list("QEQEQRQEQERQEWW"))
+        self.assertEqual(go(12, Q=5, E=4, R=2)["key"], "Q")
+        self.assertEqual(go(13, Q=6, E=4, R=2)["key"], "E")
+        self.assertEqual(go(16, Q=6, E=5, W=2, R=2)["key"], "R")
+        self.h.build = dict(self.h.build, order=list("QWEQQWQWQWQWWEE"))
+        self.assertEqual(go(11, Q=5, W=4, E=1)["key"], "Q")
+        self.assertEqual(go(13, Q=6, W=5, E=1)["key"], "W")
+        self.assertEqual([go(n, Q=6, W=6, E=n - 13)["key"] for n in (16, 17, 18)], ["E"] * 3)
+        self.assertIsNone(go(18, Q=6, W=6, E=6))
+        self.h.build = dict(self.h.build, order=list("RWERRWRWRWRWWEE"))                 # Udyr de Fênix: a R dele é uma habilidade como as outras
+        self.assertEqual(go(11, R=5, W=4, E=1)["key"], "R")
+        self.assertEqual(go(16, R=6, W=6, E=3)["key"], "E")
+
     def test_ultimate_que_ja_vem_com_ponto(self):
         self.st.champs[43] = dict(self.st.champs[43], id="Karma")
         x = self.h.skill(self.ap(2, R=1, Q=1), 43)
@@ -986,6 +1003,18 @@ class PaineisNovos(unittest.TestCase):
         self.assertEqual([i["id"] for i in self.h.next_item(have(6655, 3157, 3089), 0)["list"]], [3135, 3102])
         self.st.items[3042] = {"name": "Muramana", "specialRecipe": 6655}
         self.assertEqual(self.h.next_item(have(3042), 0)["list"][0]["id"], 3157)       # item que evoluiu conta como o original
+
+    def test_proximo_item_sem_dois_da_mesma_familia(self):
+        """Você saiu da build e fez o Criptoflora: o Cajado do Vazio, que é da mesma família, não pode aparecer como o próximo."""
+        have = lambda *ids: [{"itemID": i, "count": 1} for i in ids]
+        self.assertTrue(self.st.clash(3135, [3137]))
+        with mock.patch.object(self.st, "legendary", {*self.st.legendary, 3137}):
+            self.assertEqual([i["id"] for i in self.h.next_item(have(6655, 3157, 3089, 3137), 0)["list"]], [3102])
+            self.h.build = {"cores": [{"items": [3135, 3157, 3089]}], "fourth": []}
+            x = self.h.next_item(have(3137), 0)
+            self.assertEqual((x["list"][0]["id"], x["done"], x["of"]), (3157, 1, 3))         # vale por ele, e a build anda
+        self.h.build = {"cores": [{"items": [3135, 3157, 3089]}], "fourth": []}
+        self.assertEqual(self.h.next_item(have(4630), 0)["list"][0]["id"], 3135)                 # a peça não conta: é dela que o item sai
 
     def objs(self, t, **kw):
         g = demo.live_packet(t)
@@ -1230,6 +1259,28 @@ class Janela(unittest.TestCase):
         self.assertFalse(window.Window("x").open())
 
 
+class PaineisDePe(unittest.TestCase):
+    """O processo dos painéis cai de vez em quando, e o app fica dias aberto."""
+    def lives(self, spans):
+        """Quantas vezes ele foi aberto, se cada um durou o que está em `spans`, em segundos."""
+        import app
+        o, opened, now, left = app.Overlay(), [], [1000.], list(spans)
+        o.ok = True
+
+        def wait(_):
+            now[0] += left.pop(0) if left else 0
+            return not left
+        with mock.patch.object(app.subprocess, "Popen", lambda *a, **k: opened.append(1) or mock.Mock(poll=lambda: 1)), mock.patch.object(app.time, "monotonic", lambda: now[0]):
+            o.start("http://127.0.0.1:1")
+            o.watch(mock.Mock(wait=wait))
+        return len(opened)
+
+    def test_reabre_mas_nao_insiste(self):
+        self.assertEqual(self.lives([5] * 12), 4)                       # cai toda vez que abre: três tentativas e chega
+        self.assertEqual(self.lives([3600] * 12), 12)                   # uma queda por hora não é defeito: volta sempre
+        self.assertEqual(self.lives([5, 5, 3600, 5, 5, 5, 5, 5]), 6)    # e quem ficou de pé ganha as três de volta
+
+
 class Executavel(unittest.TestCase):
     """No executável não existe pythonw nem script solto: o app chama a si mesmo."""
     def test_paineis_e_atalho_usam_o_exe(self):
@@ -1354,6 +1405,16 @@ class OpGG(unittest.TestCase):
             g.matchup("MIDDLE", "Ahri", "Yone")
         mode[0] = "vazio"
         self.assertIsNone(g.matchup("MIDDLE", "Ahri", "Garen"))
+
+    def test_taxa_de_escolha_exata(self):
+        """O OP.GG arredonda a taxa de escolha para 1%. Os jogos de cada campeão não, e deles sai a casa que falta."""
+        games, plays = 3_130_600, (231_943, 217_484, 159_080, 151_000, 112_096, 108_973, 95_400, 61_000, 47_300, 16_535, 16_058)
+        lane = opgg.exact([{"champ": n, "play": x, "pick": round(x / games, 2)} for n, x in enumerate(plays)])
+        self.assertTrue(all(abs(c["pick"] - c["play"] / games) < .001 for c in lane), lane)
+        self.assertGreater(len({c["pick"] for c in lane}), 9)
+        odd = [{"champ": 1, "play": 300_000, "pick": .05}, {"champ": 2, "play": 100_000, "pick": .09}]           # não tem total que sirva para os dois: fica o que veio
+        self.assertEqual([c["pick"] for c in opgg.exact([dict(c) for c in odd])], [.05, .09])
+        self.assertEqual(opgg.exact([]), [])
 
 
 class Dados(unittest.TestCase):
@@ -1728,6 +1789,29 @@ class Escolha(unittest.TestCase):
                 self.assertTrue(all(st.ranked(i) for i in ids), o["id"])
             for l in self.s.engine.lab.answers(champ, role).values():
                 self.assertTrue(all(st.ranked(i) for i in l))
+
+    def test_jeito_de_jogar(self):
+        """O que decide o jeito é o item, e não a etiqueta: a Faca de Statikk não faz da Kalista uma maga, nem o Cutelo Negro faz do Vi um atirador de ataque rápido."""
+        st, jeito = self.s.st, lambda *i: aram.face(self.s.st, i)
+        for items, want in (((3087, 3124, 3302), "contato"), ((3153, 3124, 3091), "contato"), ((3115, 3124, 3089), "mago"), ((3146, 3089, 4645), "mago"), ((3078, 3071, 3053), "lutador"),
+                            ((3078, 3074, 3181), "lutador"), ((3748, 2510, 3075), "lutador"), ((3142, 6697, 6694), "letal"), ((3075, 3143, 3065), "tanque"), ((6676, 3031, 3036), "critico")):
+            self.assertEqual(jeito(*items), want, [st.item_name(i) for i in items])
+        with mock.patch.dict(st.champs, {81: {"id": "Ezreal", "range": 550}, 254: {"id": "Vi", "range": 125}}):
+            self.assertEqual([aram.style(st, c, (3078, 3004, 6694)) for c in (81, 254)], ["contato", "lutador"])                       # quem bate de longe não vira lutador por causa da Trindade
+
+    def test_fim_da_build_segue_o_campeao(self):
+        """Shyvana abre de lutadora e as pessoas fecham de tanque: Jak'Sho, Sterak, Randuin. Do quarto item em diante a conta acompanha. Ahri fecha como começou."""
+        w = self.s.tailor.table(102, "JUNGLE", 517, [517, 64, 157, 51, 16])
+        self.assertEqual((w.how, w.me.lean[1:4]), ("lutador", [(w.me.off, w.me.body)] * 3))
+        self.assertLess(w.me.lean[5][0], .5)
+        self.assertGreater(w.me.lean[5][1], .85)
+        self.assertIn(6665, w.pool)
+        a = self.s.tailor.table(103, "MIDDLE", 238, [238, 516, 113, 117, 266])
+        self.assertAlmostEqual(a.me.lean[6][0], a.me.off, delta=.05)
+        self.assertAlmostEqual(a.me.lean[6][1], a.me.body, delta=.05)
+        few = SimpleNamespace(best_shape=w.d["sum"].best_shape)                                                # sem jogo suficiente, vale o que se espera do jeito
+        t = {"deep": {}, "slots": {n: {} for n in range(1, 7)}}
+        self.assertEqual(self.s.tailor.lean(102, t, self.s.tailor.me(102, "JUNGLE", "lutador"), few, True).lean, [(.72, .72)] * 7)
 
     def test_opcoes_com_taxa(self):
         o = {x["id"]: x for x in self.every()}

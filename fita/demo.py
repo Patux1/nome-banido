@@ -985,7 +985,8 @@ def fake_players(tool, args):
     prof, core = v[12], r.choice(CORES[v[12]])
     P, rows = r.choice([PAGE[prof], *OTHER[prof]]), []
     for n in range(20):
-        path = [*core, *r.sample([i for i in LATE[prof] if i not in core], 2)][:r.randint(2, 4)]
+        rest = [i for i in LATE[prof] if i not in core]
+        path = [*core, *r.sample(rest, min(2, len(rest)))][:r.randint(2, 4)]
         rows.append(f'GameHistory("2026-12-{20 - n // 2:02d}T12:00:00+09:00","SOLORANKED",[Participant({champ if r.random() < .7 else 103},"{ {"MIDDLE": "MID", "BOTTOM": "ADC", "UTILITY": "SUPPORT"}.get(v[2], v[2])}",'
                     f'{[*path, BOOTS[prof]]},Rune({P[0]},{P[1]},{P[5]}),[4,{11 if v[2] == "JUNGLE" else 14}],Stats({r.randint(2, 12)},{r.randint(1, 8)},{r.randint(2, 14)},"{r.choice(("WIN", "WIN", "LOSE"))}"))])')
     return ("class LolListSummonerMatches: data\nclass Data: game_history\nclass GameHistory: created_at,game_type,participants\nclass Participant: champion_id,position,items,rune,spells,stats\n"
@@ -1047,7 +1048,8 @@ def fake_wiki(champ, role):
             quati, ("Lontra", "Time Fictício", "World Championship", "Ninguém Conhece", "", "Brazil", ""), quati)):
         P = next(p for p in r.sample([PAGE[prof], *OTHER[prof]], len(OTHER[prof]) + 1) + [PAGE[prof]] if all(x in back for x in (*p[1:5], *p[6:8])))
         core = r.choice(CORES[prof])
-        items = [*core, *r.sample([i for i in LATE[prof] if i not in core], 3), BOOTS[prof]]
+        rest = [i for i in LATE[prof] if i not in core]
+        items = [*core, *r.sample(rest, min(3, len(rest))), BOOTS[prof]]
         row = [next(CHAMPS[c][1] for c in CHAMPS if CHAMPS[c][2] == x) for x in ROLES]
         mine, foe = list(row), list(row)
         mine[ROLES.index(role)], foe[ROLES.index(role)] = v[1], CHAMPS[r.choice(foes)][1]

@@ -75,6 +75,7 @@ input:hover,select:hover,textarea:hover{border-color:#45535C}
 .stats{display:flex;flex-wrap:wrap;gap:6px 46px;border-block:1px solid var(--line);padding:11px 0 12px;margin:0 0 22px}
 .stats div{display:flex;flex-direction:row-reverse;gap:9px;align-items:baseline}.stats dt{color:var(--dim);font-size:14.5px}.stats dd{margin:0;font-size:22px;line-height:1.2}
 .cols{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:18px;align-items:start}
+.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:18px}
 .stack{display:grid;gap:18px}
 .headline{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:12px}
 .headline a:not(.btn){font-size:14.5px;color:var(--gold);text-underline-offset:3px;text-decoration-color:var(--gold-line)}

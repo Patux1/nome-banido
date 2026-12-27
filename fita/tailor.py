@@ -17,7 +17,7 @@ import math
 from collections import Counter
 from types import SimpleNamespace
 
-from .aram import face, helps
+from .aram import helps, style
 from .builds import rate
 from .foes import GOLD, LEVEL, grown, join
 
@@ -37,6 +37,9 @@ RARE = (0, .12, .08, .05)                          # abaixo dessa parcela, quase
 # Pontos por logaritmo de força. O que o item rende contra um time comum o OP.GG já mede, e melhor que esta conta: comparada com as taxas de
 # vitória de verdade (tests/real.py), ela só acerta de leve quem é melhor no geral. O forte dela é a DIFERENÇA entre esse time e um time comum.
 POINTS = 22
+# O campeão manda no fim da build: Shen abre com Hidra e Aurora e termina de tanque, e Volibear também. Que parte do ouro dos últimos itens as pessoas gastam em aguentar ->
+# (peso do dano, peso de ficar de pé) dali em diante. TURN é o quanto isso vale contra o que se espera do jeito de jogar
+LEAN, TURN = ((0., 1., .3), (.15, 1., .32), (.45, .72, .72), (.75, .45, .9), (.95, .2, 1.)), .7
 PLAIN, PLAIN_ALL = {"tanque": 16, "guarda": 12, "lutador": 9, "magoduro": 9, "apoio": 12}, 6
 EXTRA = .10                                        # quanto rende cada mil de ouro que o item gasta em efeito em vez de atributo
 MELEE_ONLY, RANGED_ONLY = {3748, 3074, 6631, 6698, 3073}, {3085}
@@ -152,6 +155,37 @@ class Tailor:
             me.alone = not me.front
             turn = .14 if me.alone else -.08 if len(me.front) >= 2 and me.how in ("lutador", "magoduro") else 0
             me.body, me.off = me.body * (1 + turn), me.off * (1 - turn / 2)
+        return me
+
+    def wall(self, i):
+        """Que parte do ouro de um item vai em aguentar, de 0 a 1."""
+        st = self.st.items.get(i, {}).get("st") or {}
+        hit, hold = (sum(st.get(k, 0) * GOLD[k] for k in l) for l in (("ap", "ad", "as", "crit", "let", "arpen", "mpen", "mpenp"), ("hp", "ar", "mr", "ten")))
+        return hold / (hit + hold) if hit + hold else .5
+
+    def lean(self, champ, t, me, s, main):
+        """Escreve em `me.lean` o peso do dano e o de ficar de pé em cada altura da partida. Até o terceiro item vale o jeito de jogar. Depois, o que as pessoas compram com ESTE campeão
+        quando começam desse jeito. `main`: é o jeito mais comum dele aqui, e aí a lista por posição também serve."""
+        kind, n, wall = self.faces(champ), 0, 0.
+        me.lean = [(me.off, me.body)] * 7
+        if me.how == "apoio":                                                 # item de cura não é nem dano nem corpo
+            return me
+        for key, r in t["deep"].items():
+            order = s.best_shape(key)
+            if kind(order[:3]) == me.how:
+                n += r["n"] * len(order[3:])
+                wall += r["n"] * sum(map(self.wall, order[3:]))
+        if n < 120 and main:
+            for k in (4, 5, 6):
+                for i, r in t["slots"][k].items():
+                    n += r["n"]
+                    wall += r["n"] * self.wall(i)
+        if n < 60:
+            return me
+        x = clip(wall / n, 0, LEAN[-1][0])
+        (a, o1, b1), (b, o2, b2) = next((p, q) for p, q in zip(LEAN, LEAN[1:]) if x <= q[0])
+        k = (x - a) / (b - a)
+        me.lean[4:] = [(me.off + TURN * (o1 + k * (o2 - o1) - me.off), me.body + TURN * (b1 + k * (b2 - b1) - me.body))] * 3
         return me
 
     def gap(self, i):
@@ -325,7 +359,7 @@ class Tailor:
         seen = {i for n in t["slots"] for i, r in t["slots"][n].items() if r["n"] >= 10 and r["share"] >= .004} | {i for i, r in t["last"].items() if r["n"] >= 20 and i in self.st.legendary}
         like = {i for i in self.st.legendary if i not in seen and self.suits(me, i)}
         out = {i for i in seen | like if self.st.ranked(i) and self.st.sold(i, shop)}
-        if me.body < .5:                                                       # carry não compra item sem dano nenhum
+        if max(b for _, b in me.lean) < .5:                                    # carry não compra item sem dano nenhum
             out = {i for i in out if any(self.st.stat(i, k) for k in ("ad", "ap", "as", "crit"))} or out
         fine = {i for i in out if not self.useless(i, th, me)}
         return fine if len(fine) >= 6 else out
@@ -341,7 +375,7 @@ class Tailor:
     def faces(self, champ):
         """Uma função que diz que jeito de jogar é um conjunto de itens neste campeão. Leona faz item de suporte, mas vive de ficar de pé."""
         cls = (self.st.champs.get(champ, {}).get("tags") or [""])[0]
-        return lambda k: "guarda" if (f := face(self.st, k)) == "apoio" and cls in ("Tank", "Fighter") else f
+        return lambda k: "guarda" if (f := style(self.st, champ, k)) == "apoio" and cls in ("Tank", "Fighter") else f
 
     def styles(self, t, champ):
         """Os jeitos de itemizar que esse campeão usa de verdade: [(jeito, fração)], do mais comum para o menos."""
@@ -367,7 +401,7 @@ class Tailor:
         t = b.tables(d)
         ways, mates = self.styles(t, champ), [self.foes.read(c, r, 3) for r, c in (self.mates(champ).items() if ours is None else ours.items() if isinstance(ours, dict) else ours) if c in self.st.champs]
         how, turn = (how, None) if how in FACE else self.way(champ, role, t, ways, mates)
-        me, lanes = self.company(self.me(champ, role, how), mates), self.foes.lanes(theirs)
+        me, lanes = self.lean(champ, t, self.company(self.me(champ, role, how), mates), d["sum"], bool(ways) and how == ways[0][0]), self.foes.lanes(theirs)
         teams = [None, *(self.foes.team(theirs, n, enemy, live, lanes, role) for n in range(1, 7))]
         if len(given) > len(theirs):                                           # Todos por Um: cinco iguais pesam como cinco
             teams = [None, *([f for c in given for f in x if f.champ == c] for x in teams[1:])]
@@ -435,7 +469,8 @@ class Tailor:
         if key not in w.memo:
             o, b = self.power(w.me, items, stage, w.crowd[stage] if plain else w.teams[stage], w.boots if stage >= 2 else None)
             # contra quem apaga, até carry precisa de corpo
-            w.memo[key] = w.me.off * o + (w.me.body + (.12 * w.th["combo"] if w.me.body < .5 else 0)) * b
+            hit, stand = w.me.lean[stage]
+            w.memo[key] = hit * o + (stand + (.12 * w.th["combo"] if stand < .5 else 0)) * b
         return w.memo[key]
 
     def strength(self, w, items, stage):
@@ -586,7 +621,8 @@ class Tailor:
                     _, p, why = max(good)
                     gain = (now - was + .3 * min(3, p)) * share
                     also.append((gain, c, why, i))
-                    best[c] = max(best.get(c, (-9,)), (now + 2 * (now - was) + .4 * min(3, p), i, gain, why))
+                    x = now + 2 * (now - was) + .4 * min(3, p), i, gain, why
+                    best[c] = max(best.get(c, x), x)
             for c, (_, i, gain, why) in best.items():
                 found.setdefault(i, []).append((gain, c, why))
             rank = sorted(((max(l), i, l) for i, l in found.items()), key=lambda x: -x[0][0])
@@ -632,6 +668,7 @@ class Tailor:
     def parts(self, w, keep, i, stage, lane=False):
         """De onde vem o valor do item aqui, inimigo por inimigo: [(pontos, motivo, quem)]. `lane`: item de começo, o rival da rota vem primeiro."""
         st, me, team = self.st, w.me, [f for f in w.teams[stage] if f.champ]
+        hit, stand = me.lean[stage]
         rival = next((f for f in team if f.rival), None) if lane else None
         name = lambda l, n=3: join([st.champ_name(f.champ) for f in l[:n]])
         late = {f.champ: f for f in w.teams[4] if f.champ}                     # o número que vai no texto é o mesmo da ficha: com quatro itens
@@ -650,9 +687,9 @@ class Tailor:
                         rest = [f for f in rows if f is not rival]
                         text = f"segura {st.champ_name(rival.champ)} na rota, que causa dano {word}" + (f", como mais {len(rest)} do time deles" if len(rest) >= 2 else "")
                         rows = [rival, *rest]
-                    out.append((6 * share * amount / 50 * me.body + 4 * (rival in rows) * min(1, me.body / .6), text, [f.champ for f in rows]))
+                    out.append((6 * share * amount / 50 * stand + 4 * (rival in rows) * min(1, stand / .6), text, [f.champ for f in rows]))
         answered = any("não passa por" in t for _, t, _ in out)
-        if (max(st.stat(i, "arpen"), st.stat(i, "mpenp")) >= 25 or st.does(i, "rasga")) and me.off >= .5:
+        if (max(st.stat(i, "arpen"), st.stat(i, "mpenp")) >= 25 or st.does(i, "rasga")) and hit >= .5:
             k = "mr" if st.stat(i, "mpenp") and (me.magic >= .5 or not st.stat(i, "arpen")) or st.does(i, "rasga") and not st.stat(i, "ad") else "ar"
             wall = sorted((f for f in team if getattr(f, k) >= (110 if k == "ar" else 80)), key=lambda f: -getattr(f, k))
             if wall:
@@ -661,7 +698,7 @@ class Tailor:
                 out = [(p + 2, f"{t} ({text} de {word})", q) if "não passa por" in t else (p, t, q) for p, t, q in out]
                 if not answered:
                     out.append((2.2 * len(wall) + .02 * (getattr(wall[0], k) - 100), f"{'ignora parte da' if max(st.stat(i, 'arpen'), st.stat(i, 'mpenp')) >= 25 else 'reduz a'} {word} deles ({text})", [f.champ for f in wall[:3]]))
-        if st.does(i, "vida") and me.off >= .5 and not any("cresce com a vida" in t for _, t, _ in out):
+        if st.does(i, "vida") and hit >= .5 and not any("cresce com a vida" in t for _, t, _ in out):
             wall = sorted((f for f in team if f.hp >= 3000), key=lambda f: -f.hp)
             if wall:
                 out.append((1.8 * len(wall), f"o dano cresce com a vida deles ({st.champ_name(wall[0].champ)} chega a {num(late[wall[0].champ].hp)})", [f.champ for f in wall[:3]]))
@@ -673,10 +710,10 @@ class Tailor:
             rows = [f for f in sorted(team, key=lambda f: -f.load) if f.crit >= 25]
             if rows:
                 out.append((1.5 * len(rows), f"reduz os acertos críticos de {name(rows)}", [f.champ for f in rows[:3]]))
-        if st.stat(i, "hp") >= 500 and me.body >= .6 and ar < 20 and mr < 20:
+        if st.stat(i, "hp") >= 500 and stand >= .6 and ar < 20 and mr < 20:
             rows = [f for f in team if f.true >= .2]
             if rows:
-                out.append((1.2 * len(rows), f"dano verdadeiro ignora armadura, e vida é o que segura {name(rows)}", [f.champ for f in rows]))
+                out.append((1.2 * len(rows), f"a vida segura o dano verdadeiro de {name(rows)}, que ignora armadura", [f.champ for f in rows]))
         if me.alone and (ar >= 20 or mr >= 20 or st.stat(i, "hp") >= 450):
             out.append((1.3, "ninguém do seu time aguenta na frente além de você", []))
         if len(me.mates) >= 3 and me.same >= .88 and max(st.stat(i, "arpen"), st.stat(i, "mpenp")) >= 25:
@@ -726,8 +763,8 @@ class Tailor:
             return plus
         o1, b1 = self.power(w.me, [*keep, i], stage, w.teams[stage], w.boots)
         o0, b0 = self.power(w.me, keep, stage, w.teams[stage], w.boots)
-        up = lambda x: f"{100 * (math.exp(x) - 1):.0f}%"
-        return f"aumenta em cerca de {up(o1 - o0)} o seu dano contra eles" if w.me.off * (o1 - o0) >= w.me.body * (b1 - b0) else f"faz você durar cerca de {up(b1 - b0)} a mais contra eles"
+        up, (hit, stand) = lambda x: f"{100 * (math.exp(x) - 1):.0f}%", w.me.lean[stage]
+        return f"aumenta em cerca de {up(o1 - o0)} o seu dano contra eles" if hit * (o1 - o0) >= stand * (b1 - b0) else f"faz você durar cerca de {up(b1 - b0)} a mais contra eles"
 
     def sheet(self, w, pick, enemy):
         """Campeão por campeão: o que cada um traz e quais dos seus itens respondem."""

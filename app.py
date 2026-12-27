@@ -34,10 +34,18 @@ WEB = Path(__file__).resolve().parent / "web"
 FREE_IN_DEMO = {"prefs", "elo", "coach_level", "hud_picks", "hud_builds", "hud_glass", "hud_size", "film", "film_quality", "film_sound", "film_space", "film_off", "film_told", "farm_goal", "auto_build", "auto_pick", "send_spells", "scout", "open_review", "pool", "weights", "min_pick", "focus", "map_blink", "rest", *config.PANELS_WHEN}
 
 
+def to_int(v):
+    """Um número inteiro que veio num pedido. O que não dá para entender é erro de quem pediu, e não do app."""
+    try:
+        return int(v)
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError("O pedido veio com um número que não entendi.") from None
+
+
 class Overlay:
     """Cuida do processo dos painéis: abre, reabre se cair e fecha junto."""
     def __init__(self):
-        self.proc, self.seen, self.edit, self.tab, self.tries = None, 0, False, False, 0
+        self.proc, self.seen, self.edit, self.tab, self.tries, self.born = None, 0, False, False, 0, 0.
         self.ok = importlib.util.find_spec("tkinter") is not None and (sys.platform == "win32" or bool(os.environ.get("FITA_OVERLAY")))
 
     def start(self, url):
@@ -48,13 +56,17 @@ class Overlay:
             out = sys.stdout.fileno()                  # se os painéis tiverem do que reclamar, fica no mesmo arquivo de mensagens
         except (AttributeError, OSError, ValueError):
             out = subprocess.DEVNULL
-        self.proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=out, stderr=out)
+        self.proc, self.born = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=out, stderr=out), time.monotonic()
 
     def watch(self, stop):
+        """Três quedas seguidas e ele desiste. Uma queda depois de muito tempo de pé não conta: o app fica dias aberto."""
         while self.ok and not stop.wait(5):
-            if self.proc and self.proc.poll() is not None and self.tries < 3:
-                self.tries += 1
-                self.start(self.url)
+            if self.proc and self.proc.poll() is not None:
+                self.tries = 1 if time.monotonic() - self.born > 600 else self.tries + 1
+                if self.tries <= 3:
+                    self.start(self.url)
+                else:
+                    self.proc = None
 
     def stop(self):
         if self.proc and self.proc.poll() is None:
@@ -295,8 +307,8 @@ class App:
         """Simulador: qualquer draft, meio cheio ou completo, com a mesma conta da partida de verdade."""
         eng, lab = self.svc.engine, self.svc.engine.lab
         role = b.get("role") if b.get("role") in ROLES else eng.main_role()
-        side = lambda k: {r: int(c) for r, c in (b.get(k) or {}).items() if r in ROLES and c}
-        ours, theirs, banned = side("ours"), side("theirs"), {int(c) for c in b.get("bans") or []}
+        side = lambda k: {r: to_int(c) for r, c in (b.get(k) if isinstance(b.get(k), dict) else {}).items() if r in ROLES and c}
+        ours, theirs, banned = side("ours"), side("theirs"), {to_int(c) for c in b.get("bans") or []}
         mates = {r: c for r, c in ours.items() if r != role}
         taken = set(mates.values()) | set(theirs.values()) | banned              # o que você já escolheu segue na lista, para comparar
         anyone = bool(b.get("anyone"))
@@ -339,9 +351,9 @@ class App:
         if path == "/api/picks":                     # os melhores picks de uma mesa montada na mão, joguem eles com quem jogarem
             self.need_static()
             role = b["role"] if b.get("role") in ROLES else svc.engine.main_role()
-            ours, theirs = ([int(c) for c in b.get(k) or [] if c] for k in ("ours", "theirs"))
-            foe = int(b.get("foe") or 0) or None
-            table, how = (role, foe, ours, theirs, {*ours, *theirs, foe}), dict(anyone=bool(b.get("anyone", True)), limit=max(1, min(30, int(b.get("limit") or 12))))
+            ours, theirs = ([to_int(c) for c in b.get(k) or [] if c] for k in ("ours", "theirs"))
+            foe = to_int(b.get("foe") or 0) or None
+            table, how = (role, foe, ours, theirs, {*ours, *theirs, foe}), dict(anyone=bool(b.get("anyone", True)), limit=max(1, min(30, to_int(b.get("limit") or 12))))
             res, whole = svc.picks.fast(*table, **how) if b.get("fast") else (svc.picks.best(*table, **how), True)      # a tela pede a rápida primeiro, e a inteira em seguida se precisar
             return dict(res, role=role, whole=whole)
         if path == "/api/advise":                    # a opinião da IA sobre o campeão: na seleção que está aberta, ou em uma mesa montada na mão
@@ -349,8 +361,8 @@ class App:
             if b.get("here"):
                 return {"ok": svc.ai.eye(svc.draft.now or {}, (svc.draft.now or {}).get("firm") or (), ask=True)}
             role = b["role"] if b.get("role") in ROLES else svc.engine.main_role()
-            ours, theirs = ([int(c) for c in b.get(k) or [] if c] for k in ("ours", "theirs"))
-            foe = int(b.get("foe") or 0) or None
+            ours, theirs = ([to_int(c) for c in b.get(k) or [] if c] for k in ("ours", "theirs"))
+            foe = to_int(b.get("foe") or 0) or None
             table = (role, foe, ours, theirs, {*ours, *theirs, foe})
             mine, others = (svc.picks.best(*table, anyone=x, limit=8)["list"] for x in (False, True))
             return svc.ai.advise(role, foe, ours, [*([foe] if foe else []), *(c for c in theirs if c != foe)], (), mine, others)
@@ -360,7 +372,7 @@ class App:
             svc.rest.close()
             return {"ok": True}
         if path == "/api/duels":                     # a sua anotação sobre um campeão
-            return svc.diary.write(int(b.get("champ") or 0), b.get("text"))
+            return svc.diary.write(to_int(b.get("champ") or 0), b.get("text"))
         if path == "/api/front":                     # a análise acabou de abrir: a janela aparece, sem tirar o teclado de ninguém
             return {"ok": bool(self.window and svc.free() and self.window.front())}
         if path == "/api/focus":
@@ -368,7 +380,7 @@ class App:
                 self.cfg.update({"focus": {}})
                 return {"focus": None}
             if str(b["key"])[:1] in sevens.SPANS:                    # um número da aba Fase a fase
-                base, goal = sevens.aim(svc.sevens(b.get("role") or None, int(b.get("queue") or 0) or None), b["key"])
+                base, goal = sevens.aim(svc.sevens(b.get("role") or None, to_int(b.get("queue") or 0) or None), b["key"])
                 self.cfg.update({"focus": {"key": b["key"], "since": int(time.time()), "base": round(base, 2), "goal": goal}})
                 return {"focus": self.cfg["focus"]}
             now = svc.coach(b.get("role") or None, b.get("champ") or None)
@@ -380,40 +392,40 @@ class App:
             return {"focus": self.cfg["focus"]}
         if path == "/api/send":
             self.need_static()
-            role = b.get("role") if b.get("role") in (*ROLES, "ARAM", "ARENA") else svc.engine.spot(int(b["champ"]))
-            svc.draft.send(int(b["champ"]), role, int(b["enemy"]) if b.get("enemy") else None, str(b["id"]) if b.get("id") else None, b.get("parts"),
-                           [int(c) for c in b["foes"]] if b.get("foes") else None, by_hand=True)
+            role = b.get("role") if b.get("role") in (*ROLES, "ARAM", "ARENA") else svc.engine.spot(to_int(b["champ"]))
+            svc.draft.send(to_int(b["champ"]), role, to_int(b["enemy"]) if b.get("enemy") else None, str(b["id"]) if b.get("id") else None, b.get("parts"),
+                           [to_int(c) for c in b["foes"]] if b.get("foes") else None, by_hand=True)
             return svc.draft.view()["sent"]
         if path == "/api/follow":                    # no meio da partida: o painel de próximo item passa a seguir outra build
-            champ = int(b["champ"])
+            champ = to_int(b["champ"])
             role = b["role"] if b.get("role") in ROLES else svc.engine.spot(champ)
-            o = svc.builds.pick(champ, role, int(b["enemy"]) if b.get("enemy") else None, str(b.get("id")))
+            o = svc.builds.pick(champ, role, to_int(b["enemy"]) if b.get("enemy") else None, str(b.get("id")))
             if not o:
                 raise ValueError("Essa build não está mais na lista. Atualize a tela e escolha de novo.")
             svc.draft.used, svc.hud.build = {"champ": champ, "option": o}, svc.builds.follow(o)
             return {"ok": True}
         if path == "/api/pick":                      # o seu clique em Escolher ou Confirmar
             self.need_static()
-            return svc.draft.take(int(b["champ"]), bool(b.get("lock")))
+            return svc.draft.take(to_int(b["champ"]), bool(b.get("lock")))
         if path == "/api/spells":                    # troca o D pelo F, ou põe os dois pedidos
-            ids = [int(x) for x in b.get("ids") or []]
+            ids = [to_int(x) for x in b.get("ids") or []]
             return svc.draft.wear(ids) if len(ids) == 2 else svc.draft.swap()
         if path == "/api/pros":                      # a janela consultou a Leaguepedia e trouxe as linhas
             self.need_static()
             if b.get("error"):
                 svc.pros.slow_down()
                 return {"ok": True}
-            champ = int(b["champ"])
+            champ = to_int(b["champ"])
             role = b["role"] if b.get("role") in ROLES else svc.engine.spot(champ)
             out = svc.pros.take(champ, role, b.get("rows") or [])
             svc.draft.relist(champ, role)
             return out
         if path == "/api/ai":
             self.need_static()
-            role = b["role"] if b.get("role") in ROLES else svc.engine.spot(int(b["champ"]))
+            role = b["role"] if b.get("role") in ROLES else svc.engine.spot(to_int(b["champ"]))
             now = svc.draft.now if svc.draft.phase == "ChampSelect" else svc.game.info if svc.hud.view() else None
             ours = (now or {}).get("mates") or (now or {}).get("ours") if (now or {}).get("role") == role else None
-            return svc.ai.build(int(b["champ"]), role, int(b["enemy"]) if b.get("enemy") else None, [int(c) for c in b.get("foes") or []], ours)
+            return svc.ai.build(to_int(b["champ"]), role, to_int(b["enemy"]) if b.get("enemy") else None, [to_int(c) for c in b.get("foes") or []], ours)
         if path == "/api/lanes":                     # troca dois do mesmo time de rota, ou desfaz as trocas
             if b.get("reset"):
                 svc.seats.auto()
@@ -617,6 +629,8 @@ def handler(app, lan):
                 body = json.loads(raw or b"{}")
             except ValueError:
                 return self.reply(400, {"error": "JSON inválido."})
+            if not isinstance(body, dict):
+                return self.reply(400, {"error": "O pedido precisa ser um objeto."})
             self.guard(lambda: app.post(urlsplit(self.path).path, body))
     return H
 

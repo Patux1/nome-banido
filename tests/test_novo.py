@@ -88,6 +88,21 @@ class Loja(unittest.TestCase):
         self.assertEqual(self.asked[n:], ["/versao.json"])
         self.assertEqual((self.left, self.u.next), (0, None))
 
+    def test_internet_cai_e_a_baixada_fica(self):
+        """Já baixou a nova, e a procura seguinte falhou: o aviso não pode sumir, nem o botão baixar tudo de novo."""
+        self.publish(after())
+        self.assertTrue(self.u.check())
+        for bad in (b"<html>fora do ar", None):
+            with mock.patch.object(self.u, "fetch", side_effect=OSError("sem rede")) if bad is None else mock.patch.dict(self.files, {"versao.json": bad}):
+                self.assertTrue(self.u.check())
+            w = self.u.view()
+            self.assertEqual((w["state"], w["version"], w["error"], self.beside()), ("pronta", after(), None, ["app", "app.nova"]))
+        self.publish(after(2))                                                  # mas se a seguinte vier estragada, a que estava pronta já foi trocada por ela
+        self.files["app.zip"] = b"cortado"
+        self.assertFalse(self.u.check())
+        self.assertEqual((self.u.view()["state"], self.u.ready, self.u.new), ("em dia", None, None))
+        self.assertIn("diferente", self.u.error)
+
     def run_it(self, u, until, sec=6):
         stop = threading.Event()
         u.awake.set()

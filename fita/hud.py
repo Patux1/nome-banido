@@ -94,12 +94,14 @@ class Hud:
         if self.st.champs.get(champ, {}).get("id") in FREE_R:
             lv["R"] = max(0, lv["R"] - 1)                  # o ponto que veio de graça não conta na ordem
         have, need = sum(lv.values()), {k: 0 for k in "QWER"}
-        full = [*order, "R", *order[-2:], "W", "E", "Q"][:24]                     # a lista do OP.GG para no 15
+        six = len(order) >= 11 and ("R" not in order or order.count("R") > 3)      # Jayce e Udyr não têm ultimate de três pontos: as outras vão até o 6. A Yuumi leva só o Q
+        cap = lambda k: 6 if six else 3 if k == "R" else max(5, order.count(k))
+        full = [*order, *([] if six else ["R"]), *order[-2:], "W", "E", "Q"][:24]                     # a lista do OP.GG para no 15
         for k in full:
             if k not in need:
                 return None
             need[k] += 1
-            if need[k] > lv[k] and lv[k] < (max(3, order.count("R") + 1) if k == "R" else 5):
+            if need[k] > lv[k] and lv[k] < cap(k):
                 return {"key": k, "free": have < min(18, ap.get("level", 0)), "order": (self.build.get("skills") or [{}])[0].get("id") or []}
         return None
 
@@ -126,8 +128,10 @@ class Hud:
             i = self.st.items.get(i, {}).get("specialRecipe") or i           # Muramana na mochila conta como a Manamune do caminho
             bag[i] = bag.get(i, 0) + max(1, it.get("count", 1))
         path = max(paths, key=lambda p: sum(i in bag for i in p))               # segue o caminho que você já começou
-        todo = [i for i in path if i not in bag]
-        choices = todo[:1] or [f["id"] for f in b.get("fourth") or [] if f["id"] not in bag][:2]
+        own = [i for i in bag if i in self.st.legendary]                         # você fez outro da mesma família: o jogo não deixa ter dois, ou o segundo não soma
+        fits = lambda i: i not in bag and not self.st.clash(i, own)
+        todo = [i for i in path if fits(i)]
+        choices = todo[:1] or [f["id"] for f in b.get("fourth") or [] if fits(f["id"])][:2]
         out = []
         for i in choices:
             it = self.st.items.get(i)

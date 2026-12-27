@@ -163,6 +163,19 @@ class Guardado(unittest.TestCase):
             ap, tank = next(i for i in a.sold(arena.FULL) if a.style(i) == {"ap"}), next(i for i in a.sold(arena.FULL) if a.style(i) == {"tanque"})
             self.assertNotIn(tank, a.fill([ap], [tank, *a.sold(arena.FULL)])[0])
 
+    def test_nao_mistura_dano_fisico_com_magico(self):
+        """O trio de ataque rápido da Kai'Sa não termina com item de mago só porque o Guinsoo dá um pouco dos dois. Quem mistura de verdade, como o Jax, continua podendo."""
+        a, st = self.svc.arena, self.svc.st
+        new = {223124: {"ad": 30., "ap": 30., "as": 25.}, 223302: {"ad": 30., "as": 35., "arpen": 30.}, 222510: {"hp": 300., "ap": 60., "as": 20.}, 223146: {"ap": 80., "ad": 40.}, 226333: {"ad": 60., "ar": 50.}}
+        fast, mage, both = [226672, 223124, 223302], [222510, 224645, 223089], [222510, 223146, 226333]
+        with mock.patch.dict(st.items, {i: {"name": str(i), "st": x} for i, x in new.items()}), mock.patch.object(a, "family", lambda i: set()):
+            self.assertEqual([a.goes(l) for l in (fast, mage, both)], [{"ad"}, {"ap"}, {"ap", "ad"}])
+            self.assertEqual(a.style(222510), {"ap"})                                                          # a velocidade de ataque dela não faz dela um item de atirador
+            self.assertEqual(a.fill(fast, [224645, 226655, 223153, 223085])[0][3:], [223153, 223085])
+            self.assertEqual(a.fill(mage, [223153, 223031, 223102, 223157])[0][3:], [223102, 223157])
+            self.assertEqual(a.fill(both, [223153, 224645])[0][3:], [223153, 224645])
+            self.assertEqual(a.goes([223084, 223068]), {"tanque"})
+
     def test_loja(self):
         blocks = dict(self.svc.arena.blocks(222))
         self.assertEqual([n for _, n in blocks["Sua build na Arena"]], [1] * arena.SLOTS)
