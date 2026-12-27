@@ -548,7 +548,10 @@ class Builds:
         """A opção no formato que os painéis da partida acompanham."""
         after = [x for row in option.get("later") or [] for x in row[:2]]
         rest = [i for i in option.get("full") or [] if i not in option["items"]]
-        ids = dict.fromkeys([*rest, *(x["id"] for x in after)])
+        ids, full = dict.fromkeys([*rest, *(x["id"] for x in after)]), list(dict.fromkeys([*option["items"], *rest]))
+        for i in ids:                                        # faltou item para fechar os seis: entra a segunda opção de cada posição, se ela não repete família
+            if len(full) < 6 and i not in full and not self.st.clash(i, full):
+                full.append(i)
         return {"cores": [{"items": option["items"] or list(ids)[:3]}], "fourth": [{"id": i} for i in ids if i not in option["items"]], "order": option.get("order") or [],
                 "skills": [{"id": option.get("skills") or []}], "option": {"id": option["id"], "title": option["title"]},
-                "full": list(dict.fromkeys([*option["items"], *ids]))[:6], "boots": option.get("boots")}
+                "full": full[:6], "boots": option.get("boots")}

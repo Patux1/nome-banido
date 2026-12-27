@@ -202,7 +202,10 @@ class Update:
                 self.state = "pronta"
                 return True
             except (OSError, ValueError, KeyError, TypeError, zipfile.BadZipFile, UpdateError) as e:
-                self.state, self.new, self.ready = "em dia", None, None
+                if self.ready:                          # a internet caiu na hora de procurar: a que já está baixada continua valendo
+                    self.state = "pronta"
+                    return True
+                self.state, self.new = "em dia", None
                 self.error = str(e) if isinstance(e, UpdateError) else f"Não consegui procurar versão nova agora: {getattr(e, 'reason', None) or e}"
                 return False
 

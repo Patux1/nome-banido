@@ -126,8 +126,10 @@ class Hud:
             i = self.st.items.get(i, {}).get("specialRecipe") or i           # Muramana na mochila conta como a Manamune do caminho
             bag[i] = bag.get(i, 0) + max(1, it.get("count", 1))
         path = max(paths, key=lambda p: sum(i in bag for i in p))               # segue o caminho que você já começou
-        todo = [i for i in path if i not in bag]
-        choices = todo[:1] or [f["id"] for f in b.get("fourth") or [] if f["id"] not in bag][:2]
+        own = [i for i in bag if i in self.st.legendary]                         # você fez outro da mesma família: o jogo não deixa ter dois, ou o segundo não soma
+        fits = lambda i: i not in bag and not self.st.clash(i, own)
+        todo = [i for i in path if fits(i)]
+        choices = todo[:1] or [f["id"] for f in b.get("fourth") or [] if fits(f["id"])][:2]
         out = []
         for i in choices:
             it = self.st.items.get(i)
