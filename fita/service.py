@@ -70,6 +70,7 @@ class Service:
         self.lock, self.reading = threading.Lock(), threading.Lock()
         self.client_open = False
         self.diary = Diary(self)
+        self.odd = set()                                 # os erros de leitura ao vivo que já foram para o fita.log
         self.done = None                                 # a última partida que chegou ao histórico com o app aberto: {id, at, champ, win}
 
     def elo(self):
@@ -244,12 +245,15 @@ class Service:
         """Cada leitura da partida ao vivo também alimenta os painéis."""
         if self.draft.now and self.draft.now.get("role"):
             self.hud.hint = self.draft.now["role"]
-        self.hud.feed(g, x)
-        self.rest.feed(g, x)
-        self.eye.feed(g, x)
-        self.game.feed(g, x)
-        self.scout.feed(g, x)
-        self.film.feed(g, x)
+        for part in (self.hud, self.rest, self.eye, self.game, self.scout, self.film):
+            try:
+                part.feed(g, x)
+            except Exception as e:                       # um painel com problema não derruba os outros, nem a gravação
+                key = type(part).__name__, repr(e)
+                if key not in self.odd:
+                    self.odd.add(key)
+                    print(f"! {key[0]}: não entendi esta leitura da partida")
+                    traceback.print_exc()
 
     # --- o que se conta de uma partida ------------------------------------------------
     def deep(self, mid):

@@ -1,7 +1,10 @@
 """A Arena: a conta que prevê carta e item por campeão, a build, o que o olho reconhece, a seleção e os painéis."""
+import io
 import json
+import threading
 import time
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -304,6 +307,42 @@ class Partida(unittest.TestCase):
         self.s.on_read(g, live.sample(g))
         self.assertTrue(panels.view(self.s, False)["chaos"])
         self.assertTrue(self.wait(lambda: (self.s.game.info or {}).get("aram")))
+
+    def test_figurante_da_arena(self):
+        """Os campeões que só fazem figuração entram na lista de jogadores, e no lugar dos itens e do placar deles o jogo manda um erro. O formato é o de uma partida de verdade."""
+        g, gone = demo.arena_packet(600), {"error": "Unable to find player"}
+        n = len(g["allPlayers"])
+        g["allPlayers"] = [{"championName": "Thresh", "rawChampionName": "game_character_displayname_Thresh", "isBot": True, "isDead": False, "level": 11, "position": "", "summonerName": "Thresh Bot",
+                            "riotIdGameName": "Thresh Bot", "team": "CHAOS", "respawnTimer": 0.0, "items": gone, "scores": gone, "summonerSpells": gone}] * 5 + g["allPlayers"]
+        g["events"]["Events"].append({"EventID": 1, "EventName": "ChampionKill", "EventTime": 1090.3, "KillerName": "a", "VictimName": "b", "Assisters": []})          # sobra da partida anterior
+        seen = []
+        rec = live.Recorder(self.s.db, lambda: None, on_read=lambda g, x: (seen.append(g), self.s.on_read(g, x)))
+        rec.feed(g)
+        self.assertEqual((len(seen[0]["allPlayers"]), [e["EventName"] for e in seen[0]["events"]["Events"]], rec.other), (n, ["GameStart"], "CHERRY"))
+        self.assertTrue(self.wait(lambda: (self.s.game.info or {}).get("arena")))
+        self.assertTrue(panels.view(self.s, False)["playing"])
+        odd = live.clean({"gameData": {"gameTime": 5}, "allPlayers": [{"championName": "Ahri", "items": None, "scores": {"kills": 1}, "summonerSpells": gone}], "events": None, "activePlayer": None})
+        self.assertEqual((odd["allPlayers"][0], odd["events"], odd["activePlayer"]), ({"championName": "Ahri", "items": [], "scores": {"kills": 1}, "summonerSpells": {}}, {"Events": []}, {}))
+
+    def test_uma_leitura_estranha_nao_derruba_o_resto(self):
+        """Um painel que se perde não leva junto os outros nem a gravação, e quem lê a partida continua lendo."""
+        got, stop, packs = [], threading.Event(), iter([1, 2, 3])
+
+        def read(g, x):
+            got.append(x["s"]["t"])
+            if len(got) == 1:
+                raise AttributeError("'str' object has no attribute 'get'")
+            stop.set()
+        rec = live.Recorder(self.s.db, lambda: None, idle=.01, step=.01, on_read=read)
+        with mock.patch.object(live, "call", side_effect=lambda *a, **k: demo.arena_packet(600 + next(packs))), redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            rec.run(stop)
+        self.assertEqual(got, [601, 602])
+        g = demo.arena_packet(600)
+        out = io.StringIO()
+        with mock.patch.object(self.s.hud, "feed", side_effect=AttributeError("x")), mock.patch.object(self.s.film, "feed") as film, redirect_stdout(out), redirect_stderr(io.StringIO()):
+            self.s.on_read(g, live.sample(g))
+            self.s.on_read(g, live.sample(g))
+        self.assertEqual((film.call_count, out.getvalue().count("Hud")), (2, 1))              # o aviso vai para o fita.log uma vez só
 
     def test_partida_da_arena_nao_vai_para_o_coach(self):
         ended = []

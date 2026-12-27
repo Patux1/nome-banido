@@ -2,6 +2,11 @@
 
 O que está aqui aparece no aviso de versão nova, dentro do app. Uma linha por item, na linguagem de quem joga.
 
+## 1.1.17
+
+- Correção: na Arena, os campeões que só fazem figuração podiam derrubar a leitura da partida, e aí nenhum painel aparecia.
+- Se um painel se perder em uma leitura estranha do jogo, os outros e a gravação continuam.
+
 ## 1.1.16
 
 - O app agora ajuda em todos os modos: treino, URF, Todos por Um, Jogo Dinâmico, personalizadas e o que mais a Riot lançar. Antes, fora do Rift, do ARAM e da Arena, ele ficava parado.
