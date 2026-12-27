@@ -110,8 +110,8 @@ class Aram:
             me = next((c for c in lane if c["champ"] == champ), None)
             foe = me and self.eng.popular_foe(role, champ)
             for x in ((self.gg.matchup(role, me["name"], foe["name"]) or {}).get("core_items") or []) if foe else []:
-                ids = self.buy(x["ids"])
-                if ids and len(ids) >= 2 and x["play"] >= 20:
+                ids = [i for i in self.buy(x["ids"]) or [] if self.st.final(i)]
+                if len(ids) >= 2 and x["play"] >= 20:
                     rift.append({"items": ids, "n": x["play"], "from": role, "face": face(self.st, ids)})
         for x in sorted(rift, key=lambda x: -x["n"]):
             if x["face"] not in seen and len(builds) < 4:
