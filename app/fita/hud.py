@@ -94,12 +94,14 @@ class Hud:
         if self.st.champs.get(champ, {}).get("id") in FREE_R:
             lv["R"] = max(0, lv["R"] - 1)                  # o ponto que veio de graça não conta na ordem
         have, need = sum(lv.values()), {k: 0 for k in "QWER"}
-        full = [*order, "R", *order[-2:], "W", "E", "Q"][:24]                     # a lista do OP.GG para no 15
+        six = len(order) >= 11 and ("R" not in order or order.count("R") > 3)      # Jayce e Udyr não têm ultimate de três pontos: as outras vão até o 6. A Yuumi leva só o Q
+        cap = lambda k: 6 if six else 3 if k == "R" else max(5, order.count(k))
+        full = [*order, *([] if six else ["R"]), *order[-2:], "W", "E", "Q"][:24]                     # a lista do OP.GG para no 15
         for k in full:
             if k not in need:
                 return None
             need[k] += 1
-            if need[k] > lv[k] and lv[k] < (max(3, order.count("R") + 1) if k == "R" else 5):
+            if need[k] > lv[k] and lv[k] < cap(k):
                 return {"key": k, "free": have < min(18, ap.get("level", 0)), "order": (self.build.get("skills") or [{}])[0].get("id") or []}
         return None
 

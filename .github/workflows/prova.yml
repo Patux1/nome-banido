@@ -6,7 +6,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
-      - env: {T: "${{ github.token }}"}
+      - uses: actions/cache@v4
+        with: {path: dados, key: "opgg-${{ github.run_id }}", restore-keys: "opgg-"}
+      - env: {T: "${{ github.token }}", FITA_DATA: dados}
         run: |
           git init -q . && git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" && git fetch -q --depth 1 origin "$GITHUB_SHA" && git checkout -q FETCH_HEAD
           python3 prova.py

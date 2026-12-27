@@ -25,23 +25,30 @@ def helps(st, i):
 
 def face(st, items):
     """O jeito de jogar que um caminho de itens pede."""
-    tags = Counter(t for i in items for t in st.items.get(i, {}).get("tags", []))
-    n = len(items) or 1
-    ap, ad = tags["SpellDamage"], tags["Damage"]
-    bulk = sum(bool({"Health", "Armor", "SpellBlock"} & set(st.items.get(i, {}).get("tags", []))) for i in items)
+    kinds = [set(st.items.get(i, {}).get("tags", [])) for i in items]
+    count, n = Counter(t for k in kinds for t in k), len(items) or 1
+    ap = sum("SpellDamage" in k and not (st.stat(i, "ad") and 1.2 * st.stat(i, "ad") >= st.stat(i, "ap")) for i, k in zip(items, kinds))      # a Faca de Statikk e o Guinsoo dão os dois: não são de mago
+    ad, bulk = count["Damage"], sum(bool({"Health", "Armor", "SpellBlock"} & k) for k in kinds)
+    fast = sum({"OnHit", "AttackSpeed"} <= k for k in kinds)                 # o Cutelo Negro e as Hidras também têm efeito ao acertar, e são de lutador
     if sum(helps(st, i) for i in set(items)) >= n / 2:
         return "apoio"
     if ap >= n * .6:
         return "magoduro" if bulk >= n * .6 else "mago"
     if ad == 0 and ap <= n * .4 and bulk >= n * .6:
         return "tanque"
-    if tags["CriticalStrike"] >= n * .5:
+    if count["CriticalStrike"] >= n * .5:
         return "critico"
-    if tags["OnHit"] >= n * .5 or (tags["AttackSpeed"] >= n * .6 and bulk < n * .6):
+    if (fast >= n * .5 or count["AttackSpeed"] >= n * .6) and bulk < n * .6:
         return "contato"
-    if tags["ArmorPenetration"] >= n * .5 and bulk < n * .6:
+    if count["ArmorPenetration"] >= n * .5 and bulk < n * .6:
         return "letal"
     return "lutador" if bulk else "letal" if ad else "tanque"
+
+
+def style(st, champ, items):
+    """O mesmo, sabendo quem é o campeão: quem bate de longe não vira lutador porque um dos itens tem vida. O Ezreal faz Trindade e continua sendo atirador."""
+    f, info = face(st, items), st.champs.get(champ, {})
+    return "contato" if f == "lutador" and info.get("range", 0) >= 450 else f
 
 
 class Aram:
@@ -103,7 +110,7 @@ class Aram:
         elif len(common) == 3:                        # caminho exato quase sem jogo: valem os três itens que mais aparecem no fim
             builds.append({"items": [x["ids"][0] for x in common], "n": common[0]["play"], "from": "aram", "exact": False})
         for b in builds:
-            b["face"] = face(self.st, b["items"])
+            b["face"] = style(self.st, champ, b["items"])
             seen.add(b["face"])
         rift = []                                     # caminhos do Rift, de todas as rotas em que ele aparece
         for role, lane in self.gg.lanes().items():
@@ -112,7 +119,7 @@ class Aram:
             for x in ((self.gg.matchup(role, me["name"], foe["name"]) or {}).get("core_items") or []) if foe else []:
                 ids = [i for i in self.buy(x["ids"]) or [] if self.st.final(i)]
                 if len(ids) >= 2 and x["play"] >= 20:
-                    rift.append({"items": ids, "n": x["play"], "from": role, "face": face(self.st, ids)})
+                    rift.append({"items": ids, "n": x["play"], "from": role, "face": style(self.st, champ, ids)})
         for x in sorted(rift, key=lambda x: -x["n"]):
             if x["face"] not in seen and len(builds) < 4:
                 seen.add(x["face"])
