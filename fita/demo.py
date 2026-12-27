@@ -619,6 +619,7 @@ class FakeClient(Client):
         self.sets = {"accountId": 1, "timestamp": 0, "itemSets": [{"uid": "meu", "title": "meu conjunto", "blocks": []}]}
         self.stage, self.locked, self.hover, self.aram, self.to_ban, self.spells = "ChampSelect", 0, 0, False, False, [12, 4]
         self.arena, self.special = False, None               # special: (modo, mapa, nome) de uma fila de evento
+        self.fell = 0                                        # quem caiu na Bravura: o cliente só conta quando a partida carrega
         self.clock = None
 
     def request(self, method, path, body=None):
@@ -698,7 +699,9 @@ class FakeClient(Client):
             return {"queueMap": {"RANKED_SOLO_5x5": {"tier": "GOLD", "division": "II", "leaguePoints": 47, "wins": 61, "losses": 58}, "RANKED_FLEX_SR": {"tier": "NONE"}}}
         if "gameflow/v1/session" in path:
             if self.arena:
-                return {"gameData": {"queue": {"id": 1750, "gameMode": "CHERRY"}}, "map": {"id": 30}}
+                who = [("x-1", 222), ("eu", self.locked if self.locked > 0 else self.fell or -3), ("x-2", 86)] if self.stage != "ChampSelect" else []
+                return {"gameData": {"queue": {"id": 1750, "gameMode": "CHERRY"}, "playerChampionSelections": [{"puuid": p, "championId": c, "spell1Id": 4, "spell2Id": 32} for p, c in who],
+                                     "teamOne": [{"puuid": p, "championId": c} for p, c in who], "teamTwo": []}, "map": {"id": 30}}
             key, place, name = self.special or (("ARAM", 12, "ARAM") if self.aram else ("CLASSIC", 11, "Ranqueada Solo/Duo"))
             return {"map": {"id": place}, "gameData": {"queue": {"gameMode": key, "description": name}, **{k: [{"puuid": "eu" if c == LIVE[0][2] and not t else f"x-{t}-{c}", "championId": c} for c in LIVE[t]] for t, k in enumerate(("teamOne", "teamTwo"))}}}
         if "ranked-stats/x-" in path:
@@ -995,7 +998,7 @@ def fake_players(tool, args):
 
 # cartas de verdade do ARAM: Desordem, com números inventados: {cor: [(número, nome)]}
 CARDS = {"prismatic": [(1134, "Saque sua Espada"), (1335, "Laceração Dourada"), (1389, "Mão do Barão"), (1361, "Queda de Icathia"), (1225, "Ataque Duplo"), (1325, "Canhão de Vidro"), (1194, "Magia Feérica"), (2107, "Possuído"), (1004, "Voltando ao Básico"),
-                       (1048, "Manopla Adornada"), (1030, "Eureca"), (1195, "Mata-Gigantes"), (3079, "Dança da Morte"), (1018, "Coragem do Colosso"), (1062, "Omnialma")],
+                       (1048, "Manopla Adornada"), (1030, "Eureca"), (1195, "Mata-Gigantes"), (3079, "Dança da Morte"), (1323, "Crueldade"), (1018, "Coragem do Colosso"), (1062, "Omnialma")],
          "gold": [(1301, "Intervenção Divina"), (2119, "Superextensão"), (2102, "Panela de Pressão"), (1077, "Sifão da Alma"), (1038, "Do Início ao Fim"), (1353, "Motor de Tanque"), (1152, "Endureça seu Coração"), (1150, "Pão com Geleia"),
                   (1151, "Pão com Queijo"), (1328, "Ritmo Crítico"), (1047, "Crítico e Crucial"), (1373, "Engenho do Encolhimento"), (2100, "Busca por Aceleração"), (1036, "Incendiário")],
          "silver": [(1028, "Erosão"), (1060, "Alma do Oceano"), (1046, "Alma Infernal"), (1057, "Alma da Montanha"), (1187, "Explosão de Luz"), (1105, "Guarda Territorial"), (1315, "Seguro e Veloz"), (1205, "ADAPte-se"), (1073, "Corrida das Sombras"),

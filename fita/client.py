@@ -273,18 +273,30 @@ class Client:
         rows = [(x.get("championId") or 0, str(x.get("positionPreference") or "").upper()) for x in (lobby.get("localMember") or {}).get("playerSlots") or [] if isinstance(x, dict)]
         return [(c, r if r in ROLES else None) for c, r in rows if c > 0]
 
+    def drawn(self):
+        """O campeão que está com você na partida que carrega. Quem confirma a Bravura na Arena só descobre aí: na seleção inteira o cliente mostra um número que não é de ninguém. 0 enquanto ele não disser."""
+        try:
+            g, me = (self.get("/lol-gameflow/v1/session") or {}).get("gameData") or {}, self.me()
+        except ClientClosed:
+            raise
+        except ClientError:
+            return 0
+        rows = [p for k in ("playerChampionSelections", "teamOne", "teamTwo") for p in g.get(k) or [] if isinstance(p, dict)]
+        mine = lambda p: p.get("puuid") == me["puuid"] or bool(me["id"]) and p.get("summonerId") == me["id"]
+        return next((int(p["championId"]) for p in rows if (p.get("championId") or 0) > 0 and mine(p)), 0)
+
     def send_items(self, title, champ, blocks, backup, where=11):
         self.send_sets([(title, champ, blocks)], backup, where)
 
     def send_sets(self, rows, backup, where=11):
-        """Põe na lista os conjuntos do app, [(título, campeão, blocos)], sem tocar nos seus. `backup` recebe a lista original."""
+        """Põe na lista os conjuntos do app, [(título, campeão, blocos)], sem tocar nos seus. Campeão negativo é a Bravura: o conjunto vale para quem cair. `backup` recebe a lista original."""
         path = f"/lol-item-sets/v1/item-sets/{self.me()['id']}/sets"
         data = self.get(path) or {}
         backup(data)
         mine = [s for s in data.get("itemSets") or [] if not str(s.get("title", "")).startswith(OURS)]
         data["itemSets"] = mine + [{
             "uid": str(uuid.uuid4()), "title": title[:70], "mode": "any", "map": "any", "type": "custom", "sortrank": 0, "startedFrom": "blank",
-            "associatedChampions": [champ], "associatedMaps": [where], "preferredItemSlots": [],
+            "associatedChampions": [champ] if champ > 0 else [], "associatedMaps": [where], "preferredItemSlots": [],
             "blocks": [{"type": t, "hideIfSummonerSpell": "", "showIfSummonerSpell": "", "items": [{"id": str(i), "count": n} for i, n in items]}
                        for t, items in blocks if items]} for title, champ, blocks in rows]
         self.request("PUT", path, data)

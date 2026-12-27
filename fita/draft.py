@@ -8,6 +8,7 @@ import threading
 import time
 import traceback
 
+from .arena import BRAVE
 from .cards import ROOTS
 from .client import BRAND, ClientClosed, ClientError
 from .config import DATA
@@ -40,10 +41,13 @@ def read(s):
     b = s.get("bans") or {}
     bans |= set(b.get("myTeamBans") or []) | set(b.get("theirTeamBans") or [])
     mine = [a for a in acts if a.get("type") == "pick" and a.get("actorCellId") == me["cellId"]]
-    locked = me["championId"] if me["championId"] and mine and all(a.get("completed") for a in mine) else 0
+    real = lambda c: c if (c or 0) > 0 else 0                          # número negativo não é campeão: é a Bravura da Arena, ou vaga vazia
+    sure = bool(mine) and all(a.get("completed") for a in mine)
+    locked = real(me["championId"]) if sure else 0
     others = [p for p in s["myTeam"] if p is not me]
     spot = lambda p: POSITION.get(str(p.get("assignedPosition") or "").lower())
-    wish = lambda p: p["championId"] or p.get("championPickIntent") or 0
+    shows = lambda p: p["championId"] or p.get("championPickIntent") or 0
+    wish = lambda p: real(shows(p))
     ban = [a for a in acts if a.get("type") == "ban" and a.get("actorCellId") == me["cellId"] and not a.get("completed")]
     pick = my_pick(s)
     picking = any(a.get("type") == "pick" and (a.get("completed") or a.get("isInProgress")) for a in acts)      # começou a escolha, acabou o ban
@@ -54,11 +58,11 @@ def read(s):
         "mates": {spot(p): wish(p) for p in others if spot(p) and wish(p)}, "to_ban": bool(ban) and not picking,
         "bench": [b["championId"] for b in s.get("benchChampions") or [] if b.get("championId", 0) > 0],
         "role": POSITION.get(str(me.get("assignedPosition") or "").lower()), "locked": locked,
-        "hover": me["championId"] or me.get("championPickIntent") or 0,
-        "allies": [p["championId"] or p.get("championPickIntent") or 0 for p in others if p["championId"] or p.get("championPickIntent")],
+        "hover": wish(me), "brave": shows(me) == BRAVE and (2 if sure else 1),               # 1: mostrou a Bravura. 2: confirmou
+        "allies": [wish(p) for p in others if wish(p)],
         "firm": sorted(p["championId"] for p in others if p["championId"] > 0 and p["cellId"] in done),
-        "taken": sorted((bans | {p["championId"] for p in others} | {p["championId"] for p in s["theirTeam"]}) - {0, -1}),
-        "bans": sorted(bans - {0, -1}), "enemies": [p["championId"] for p in s["theirTeam"] if p["championId"] > 0],
+        "taken": sorted(c for c in bans | {p["championId"] for p in others} | {p["championId"] for p in s["theirTeam"]} if real(c)),
+        "bans": sorted(c for c in bans if real(c)), "enemies": [p["championId"] for p in s["theirTeam"] if p["championId"] > 0],
         "theirs": {p["championId"]: spot(p) for p in s["theirTeam"] if shown and p["championId"] > 0 and spot(p)},
         "turn": {"now": bool(pick.get("isInProgress"))} if pick else None, "ends": deadline(s.get("timer") or {}),
         "phase": phase, "aram": bool(s.get("benchEnabled")), "game": s.get("gameId") or 0, "one": len(s["myTeam"]) == len(s["theirTeam"]) == 1,      # um contra um: quem está do outro lado é o seu rival
@@ -136,7 +140,7 @@ class Draft:
                 o = {"id": "aram", "title": "Mais popular", "group": "aram", "page": p.get("page"), "shards": p.get("shards"), "spells": b["spells"], "full": [i for x in b["builds"] for i in x["items"]], "boots": None}
                 blocks, title = svc.aram.blocks(b), f"{BRAND}: {name} no ARAM"
             elif arena:                                  # lá não há runa nem troca de feitiço: só a loja
-                blocks, title = svc.arena.blocks(champ), f"{BRAND}: {name} na Arena"
+                blocks, title = svc.arena.blocks(champ), f"{BRAND}: Bravura" if champ == BRAVE else f"{BRAND}: {name} na Arena"
                 if not blocks:
                     raise ClientError(svc.cards.error or f"Ainda não há build de {name} para a Arena.")
                 o = {"id": "arena", "title": "Arena", "group": "arena", "page": None, "shards": None, "spells": [], "full": [i for _, l in blocks for i, _ in l], "boots": None}
@@ -308,7 +312,8 @@ class Draft:
             self.svc.ai.watch(d["locked"], now["role"], now["foe"], d["enemies"], now.get("mates"))
 
     def arena(self, session):
-        """A seleção da Arena: não há rota nem rival, só o campeão que você mostra ou confirma. A loja vai quando ele está confirmado."""
+        """A seleção da Arena: não há rota nem rival, só o campeão que você mostra ou confirma. A loja vai quando ele está confirmado. Com a Bravura confirmada vai
+        uma lista por tipo de campeão, e a build de verdade entra no lugar dela quando a partida carrega e conta quem caiu (`drawn`)."""
         d = read(session)
         if not d:
             return
@@ -316,9 +321,23 @@ class Draft:
             self.sent, self.choice, self.inside = None, None, {}
         champ, self._key = d["locked"] or d["hover"], (d["game"],)
         self.svc.cards.refresh()                         # a tabela é grande: baixa já, enquanto a partida não abre
-        self.now = {"arena": True, "champ": champ, "enemies": [], "firm": d["firm"], "sheet": self.svc.arena.view(champ) if champ else None, **{k: d[k] for k in ("phase", "locked", "hover", "turn", "ends", "spells")}}
+        self.now = {"arena": True, "champ": champ, "brave": d["brave"], "enemies": [], "firm": d["firm"], "sheet": self.svc.arena.view(champ) if champ else None, **{k: d[k] for k in ("phase", "locked", "hover", "turn", "ends", "spells")}}
         if d["locked"] and self.now["sheet"]["build"]:
             self.auto(d["locked"], "ARENA", None)
+        elif d["brave"] == 2 and self.svc.arena.table.get("legend"):
+            self.auto(BRAVE, "ARENA", None)
+
+    def drawn(self):
+        """A partida da Arena está carregando: confere quem ficou com você e manda a build dele. É a única hora em que dá para saber quem caiu na Bravura.
+        Devolve True quando a partida já abriu: daí em diante o campeão não muda mais."""
+        svc, seen = self.svc, self.svc.hud.mine()
+        champ = seen or svc.client.drawn()
+        if champ in svc.st.champs:
+            if champ != (self.now or {}).get("champ") or not (self.now.get("sheet") or {}).get("build"):          # sem build, a tabela ainda está baixando
+                self.now = dict(self.now or {}, arena=True, champ=champ, locked=champ, sheet=svc.arena.view(champ))
+            if self.now["sheet"]["build"]:
+                self.auto(champ, "ARENA", None)
+        return bool(seen)
 
     def loose(self, session):
         """Modo sem rota fixa, como o URF. Ninguém publica estatística dele, então vale a build do Rift, na rota em que o campeão mais joga. Vai quando ele está confirmado."""
@@ -515,6 +534,9 @@ class Draft:
                 with self.svc.gg.rush("ja"):
                     self.update(s)
             return .8
+        if self.phase in ("GameStart", "InProgress", "Reconnect") and self.asked < 200 and self.kind == "arena":
+            self.asked = 200 if self.drawn() else self.asked + 1
+            return .4 if self.asked < 60 else 1.5            # o jogo lê a loja enquanto abre: cada segundo conta
         if self.phase in ("GameStart", "InProgress", "Reconnect") and self.asked < 12 and self.kind in ("rift", "aram", "solto"):
             self.asked += 1
             if self.confirm() if self.kind == "rift" else self.meet():
@@ -614,9 +636,10 @@ class Draft:
     def view(self):
         sent = self.sent and dict({k: v for k, v in self.sent.items() if k not in ("key", "mark")}, inside=self.inside)
         now = self.now if self.phase == "ChampSelect" else None
+        waits = self.now if self.phase in ("GameStart", "InProgress", "Reconnect") and (self.now or {}).get("arena") else None          # a Arena carregando: dá tempo de ler a build
         if now and now.get("foe"):
             now = dict(now, duel=self.svc.diary.against(now["foe"]))            # lido na hora: você pode ter acabado de anotar
-        return {"phase": self.phase, "draft": now, "sent": sent, "pair": self.pair}
+        return {"phase": self.phase, "draft": now, "waits": waits, "sent": sent, "pair": self.pair}
 
 
 assert set(POSITION.values()) == set(ROLES)

@@ -94,15 +94,17 @@ class Seals:
             x += step * k
         return out, round(x), round(t["base"] * k)
 
-    def picture(self, tier, look="losango", height=1080, wide=None, place=None, of=None, item=False):
-        """(largura, altura, pontos RGBA já multiplicados, meio x, meio y). O meio é o lugar da beirada de cima da carta, em que o emblema fica centrado. Item é o primeiro, carta é a primeira."""
+    def picture(self, tier, look="losango", height=1080, wide=None, place=None, of=None, item=False, lift=0):
+        """(largura, altura, pontos RGBA já multiplicados, meio x, meio y). O meio é o lugar da beirada de cima da carta, em que o emblema fica centrado, ou `lift` acima dela.
+        Item é o primeiro, carta é a primeira."""
         scale = max(.75, round(height / 1080, 3))
-        key = tier, look, scale, wide, place, of, item
+        key = tier, look, scale, wide, place, of, item, lift
         if key in self.done:
             return self.done[key]
         rows, mx, my = self.mark(tier, look, scale)
         w = max(len(rows[0]) + 2, round(wide or 316 * scale))
-        h, cx, cy = len(rows), w // 2, round(my)
+        up = round(lift * scale)
+        h, cx, cy = len(rows) + up, w // 2, round(my) + up
         buf = [[(0., 0., 0., 0.)] * w for _ in range(h)]
 
         def over(x, y, p):
@@ -128,7 +130,7 @@ class Seals:
                             if a > 1:
                                 for sx, sy in ((-1, 0), (1, 0), (0, -1), (0, 1), (1, 1)) if shade else ((0, 0),):
                                     over(x0 + dx + x + sx, y0 + y + sy, (0., 0., 0., a * .55) if shade else (241 * a / 255, 236 * a / 255, 223 * a / 255, a))
-        x0, y0 = cx - round(mx), cy - round(my)
+        x0, y0 = cx - round(mx), 0
         for y, row in enumerate(rows):
             for x, p in enumerate(row):
                 over(x0 + x, y0 + y, p)

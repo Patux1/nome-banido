@@ -11,7 +11,7 @@ from unittest import mock
 
 import test_fita as old      # antes de qualquer coisa do app: é ele que aponta os dados para uma pasta temporária
 
-from fita import arena, cards, config, demo, eye, live, panels
+from fita import arena, cards, config, demo, draft, eye, live, panels, seal
 from fita.config import Config
 from fita.db import DB
 from fita.service import Service
@@ -44,6 +44,12 @@ def shop(get=demo.fake_cards):
     svc.cards.get = get
     svc.cards.pull()
     return svc
+
+
+# as cartas que o próprio jogo tem ligadas na Arena, lidas dos arquivos dele na versão 16.24
+POOL = """1-7 9-30 32-39 41-54 56-58 60-70 72-82 84-90 92-94 96-98 102-105 107-110 112-113 115-116 118 120 123 125 129 133-136 138 141 149-152 154 156 165 171-172 174-175 177 180-181 192-195 198 200
+204-208 211 214-229 231-234 236-241 243 251 301-305 308-314 316-319 321-324 327 330 333 335-336 338 340-351 354-359 361-362 364-381 383-384 387-394 396-397 404-405 1001 1005 1034 1320 1322 1324-1325
+1328 1332-1333 1344 1358 1373 1379 1386 1401 1405 1413 1416 1418 1420 2008-2010 2016 2018 2024 2026 2032 2043 2087 2099 2107 2132 2134"""
 
 
 def at(text, x, y, h=H):
@@ -87,8 +93,16 @@ class Folha(unittest.TestCase):
         known = {k for _, t in self.s["tags"].values() for k in arena.tags(t)}
         for i, (name, twin, _, text) in self.s["cards"].items():
             self.assertLessEqual(set(arena.tags(text)), known | {"st", "mi"}, name)                         # etiqueta que nenhuma carta do Desordem tem não ensina nada
-        self.assertGreater(len(self.s["cards"]), 200)
         self.assertTrue(all(len(x) == 3 for x in self.s["prismatic"].values()))
+
+    def test_toda_carta_que_o_jogo_oferece_esta_na_folha(self):
+        """Do Lixo ao Luxo faltava, e na tela dele aparecia um ponto de interrogação."""
+        pool = {i for a, _, b in (x.partition("-") for x in POOL.split()) for i in range(int(a), int(b or a) + 1)}
+        rated, event, quiet = {int(i) for i in self.s["cards"]}, {int(i) for i in self.s["event"]}, set(self.s["quiet"])
+        self.assertEqual((len(pool), sorted(pool ^ (rated | event | quiet))), (279, []))
+        self.assertFalse(rated & event or rated & quiet or event & quiet)
+        for name, twin, rate, text in self.s["event"].values():
+            self.assertTrue(name and not twin and text and -2 <= rate <= 2, name)
 
     def test_sem_taxa_de_vitoria(self):
         self.assertNotIn("%", json.dumps(self.s))
@@ -116,6 +130,16 @@ class Cartas(unittest.TestCase):
         got = a.fits(found)
         self.assertGreater(got["1"][i][0], .05)
         self.assertLess(got["2"][i][0], .02)                                           # quase sem jogo, quem manda é a previsão
+
+    def test_item_de_convidado_de_honra_so_se_compara_com_os_outros(self):
+        svc = shop()
+        t, sheet = svc.arena, json.loads(arena.SHEET.read_text("utf-8"))
+        svc.cards._arena = dict(svc.cards.arena, **{i: [r[0], r[0], "", ""] for i, r in sheet["event"].items()})             # o jogo não dá cor para eles
+        self.assertEqual({svc.cards.arena_colors()[i] for i in t.event}, {"evento"})
+        found = {"1": {i: (.03 * x.get("as", 0) - .03 * x.get("sv", 0), 0., 50_000, 0.) for i, x in t.known.items()}}
+        got = [(str(i), l) for i, l, _ in arena.letters(t.fits(found)["1"], svc.cards.arena_colors(), 1.) if str(i) in t.event]
+        self.assertEqual(({i for i, _ in got}, got[0][0]), (t.event, "348"))                    # quem vive de ataque básico quer a Navalha Sangrenta
+        self.assertGreater("DCBAS".index(got[0][1][0]), "DCBAS".index(got[-1][1][0]))
 
     def test_campeao_sem_dados_fica_sem_letra(self):
         a, found = self.found(lambda c, t: 0.)
@@ -176,6 +200,35 @@ class Guardado(unittest.TestCase):
             self.assertEqual(a.fill(both, [223153, 224645])[0][3:], [223153, 224645])
             self.assertEqual(a.goes([223084, 223068]), {"tanque"})
 
+    def test_prismatico_e_o_que_esta_na_lista_do_jogo(self):
+        """A Armadura Sangrenta do Suserano é prismática com preço de lendário, e o app mandava comprar. A Espátula Dourada nem sai de bigorna."""
+        a, st = self.svc.arena, self.svc.st
+        new = lambda n, price=2500, **k: dict({"name": n, "en": n, "gold": {"total": price, "purchasable": True}, "maps": {"30": True}, "tags": [], "st": {"ad": 40.}}, **k)
+        more = {447111: new("Armadura Sangrenta do Suserano"), arena.SPATULA: new("Espátula Dourada"), 223003: new("Cajado do Arcanjo"), 223119: new("Aproximação Invernal"),
+                223040: new("Abraço de Seraph", gold={"total": 2500, "purchasable": False}, specialRecipe=223003), 223121: new("Fimbulwinter", gold={"total": 2500, "purchasable": False}, specialRecipe=3119)}
+        with mock.patch.dict(st.items, more):
+            full, dear = a.sold(arena.FULL), a.sold(arena.DEAR)
+            self.assertEqual((447111 in dear, 447111 in full, arena.SPATULA in (*full, *dear), 223003 in full, 223040 in full), (True, False, False, True, False))
+            self.assertEqual(a.grown(), {223040: 223003, 223121: 223119})
+            a._table = {"cards": {"1": []}, "prisma": {}, "legend": {"1": [[223031, "S"], [223003, "A"]]}}
+            try:
+                self.assertEqual((a.places(1)[-223003], a.places(1)[-223040], -223121 in a.places(1)), (("A", 2, 2), ("A", 2, 2), False))              # cresceu, e vale o mesmo
+            finally:
+                a._table = None
+            self.assertLess({223040, 223121, 447111}, {i for i, _, _ in a.names()})
+
+    def test_loja_da_bravura(self):
+        """Enquanto ninguém sabe quem caiu, vai o que cada tipo de campeão mais usa."""
+        a, st = self.svc.arena, self.svc.st
+        got = a.blocks(arena.BRAVE)
+        self.assertGreaterEqual(len(got), 4)
+        self.assertTrue(all(t.startswith("Se cair um ") and len(l) == arena.SLOTS + 1 and len({i for i, _ in l}) == len(l) for t, l in got), got)
+        real = [a.build(c)["boots"][:1] + a.build(c)["items"] for c in a.table["legend"]]
+        self.assertTrue(all([i for i, _ in l] in real for _, l in got))                          # cada uma é a build de um campeão de verdade, e não uma mistura
+        mage = [i for i, _ in dict(got)["Se cair um mago"]]
+        self.assertGreater(sum("ap" in (st.items[i].get("st") or {}) for i in mage), 2)
+        self.assertTrue(all(st.items[i]["maps"] == {"30": True} for _, l in got for i, _ in l))
+
     def test_loja(self):
         blocks = dict(self.svc.arena.blocks(222))
         self.assertEqual([n for _, n in blocks["Sua build na Arena"]], [1] * arena.SLOTS)
@@ -221,6 +274,41 @@ class Olho(unittest.TestCase):
         self.assertTrue(all(x["of"] == len(demo.PRISMATIC) and x["tier"] for x in got))
         self.assertLess(got[0]["place"], got[2]["place"])                              # na Jinx, o de crítico vem antes do de prender
         c.clear()
+
+    def test_item_com_nome_de_carta_de_outro_modo(self):
+        """Crueldade é prismático na Arena e carta no Desordem. O app olhava a carta, que não tem tier na Arena, e punha um ponto de interrogação em cima do item."""
+        c, a = self.svc.cards, self.svc.arena
+        self.assertEqual((c.find("Crueldade"), c.find("Crueldade", True)), ((1323, 1.), (-447109, 1.)))
+        for name, i, there in ("Promessa Empírea", 447105, 1331), ("Dança da Morte", 226333, 3079):
+            with mock.patch.dict(self.svc.st.items, {i: {"name": name, "en": name}}), mock.patch.object(a, "names", lambda i=i, name=name: [(i, name, name)]), \
+                    mock.patch.object(c, "_named", dict(c.named, **{str(there): [name, name, "", "prisma"]})), mock.patch.object(c, "book", {}):
+                self.assertEqual((c.find(name)[0], c.find(name, True)[0]), (there, -i))
+
+    def test_sem_tier_nao_tem_selo(self):
+        """Trocar uma carta ou pegar ouro não depende do campeão, e carta nova demais ainda não tem conta. Nenhuma das duas ganha um selo de interrogação."""
+        c = self.svc.cards
+        odd = {"364": ["Substituir Aprimoramento", "Replace Augment", "", ""], "999": ["Carta Que Acabou de Sair", "Brand New", "", "ouro"]}
+        with mock.patch.object(c, "_arena", dict(c.arena, **odd)), mock.patch.object(c, "book", {}):
+            self.assertEqual((c.find("Substituir Aprimoramento", True), c.find("Superextensão"), c.find("Superextensão", True)), ((364, 1.), (2119, 1.), None))            # e a que só o Desordem tem nem entra na conta
+            c.look([at("Espada do Divino", MID[0], 440), at("Carta Que Acabou de Sair", MID[1], 440), at("Crueldade", MID[2], 440)], [0, 0, W, H], 222, True)
+            self.assertEqual([x["name"] for x in c.now()], ["Espada do Divino", "Crueldade"])
+        c.clear()
+
+    def test_o_selo_no_lugar_certo(self):
+        """Medido na gravação de uma partida de verdade em 1920 por 1080: títulos em 432, cartas com o meio em 605, 959 e 1314, o alto em 181 e 321 de largura."""
+        c, x = self.svc.cards, (605, 959, 1314)
+        for zoom in (1, 4 / 3):
+            c.look([at(n, k * zoom, 432 * zoom, H * zoom) for n, k in zip(("Espada do Divino", "Força do Vendaval", "Crueldade"), x)], [0, 0, W * zoom, H * zoom], 222, True)
+            for got, k in zip(c.now(), x):
+                self.assertTrue(abs(got["x"] - k * zoom) <= 2 * zoom and abs(got["y"] - 181 * zoom) <= 2 * zoom and abs(got["w"] - 321 * zoom) <= 3 * zoom, got)
+                self.assertEqual(got["lift"], 20)                                                  # sobe para não tampar as estrelas do nível
+            c.clear()
+        two = [at("Espada do", x[0], 407), at("Divino", x[0], 432), at("Força do", x[1], 407), at("Vendaval", x[1], 432), at("Crueldade", x[2], 432)]      # nome em duas linhas cresce para cima
+        self.assertEqual([k["y"] for k in c.read(two, W, H, True)], [432] * 3)
+        self.assertEqual([k["x"] for k in c.read([at("Crueldade", x[2], 432)], W, H, True)], [1314])
+        s = seal.Seals()
+        (w, h, _, mx, my), (w2, h2, _, mx2, my2) = s.picture("S", "losango", 1080, 321, 1, 48, True), s.picture("S", "losango", 1080, 321, 1, 48, True, 20)
+        self.assertEqual((w2, h2, mx2, my2), (w, h + 20, mx, my + 20))
 
     def test_no_desordem_item_nao_e_carta(self):
         c = self.svc.cards
@@ -293,6 +381,79 @@ class Partida(unittest.TestCase):
                 self.s.draft.step()
             time.sleep(.2)
             self.assertEqual((len(sent), len(self.s.client.pages)), (1, pages))               # uma vez basta, e as runas ficam em paz
+
+    def test_bravura(self):
+        """O cliente só conta quem caiu quando a partida carrega. Antes disso vai uma lista por tipo de campeão, e a build de verdade entra no lugar dela."""
+        c, d = self.s.client, self.s.draft
+        ours = lambda: [x for x in c.sets["itemSets"] if x["title"].startswith("Nome Banido")]
+        c.hover = arena.BRAVE
+        d.step()
+        now = d.view()["draft"]
+        self.assertEqual((now["champ"], now["brave"], now["sheet"], ours()), (0, 1, None, []))        # só mostrou
+        c.locked = arena.BRAVE
+        d.step()
+        self.assertTrue(self.wait(ours))
+        self.assertEqual([(x["title"], x["associatedChampions"], x["associatedMaps"]) for x in ours()], [("Nome Banido: Bravura", [], [30])])
+        self.assertTrue(self.wait(lambda: d.view()["sent"]))
+        self.assertEqual((d.view()["draft"]["brave"], d.view()["draft"]["champ"], d.view()["sent"]["champ"]), (2, 0, arena.BRAVE))
+        c.stage = "GameStart"
+        self.assertLess(d.step(), .5)                                                                  # ainda não contou: olha de novo já
+        v = d.view()
+        self.assertEqual((v["draft"], v["waits"]["champ"], v["waits"]["brave"]), (None, 0, 2))
+        c.stage, c.fell = "InProgress", 103
+        d.step()
+        self.assertTrue(self.wait(lambda: ours()[0]["associatedChampions"] == [103]))
+        self.assertEqual(([x["title"] for x in ours()], ours()[0]["associatedMaps"]), (["Nome Banido: Ahri na Arena"], [30]))                       # uma só, no lugar da outra
+        self.assertTrue(any(x["title"] == "meu conjunto" for x in c.sets["itemSets"]))
+        v = d.view()
+        self.assertEqual((v["waits"]["champ"], len(v["waits"]["sheet"]["build"]["items"]), v["sent"]["champ"]), (103, arena.SLOTS, 103))
+        with mock.patch.object(c, "send_items") as again:
+            for _ in range(4):
+                d.step()
+            time.sleep(.2)
+            self.assertFalse(again.called)
+            c.fell = 222                                                                               # o cliente tinha contado errado, e se corrigiu
+            d.step()
+            self.assertTrue(self.wait(lambda: again.called))
+            self.assertEqual(again.call_args.args[1], 222)
+        c.stage = "Lobby"
+        d.step()
+        self.assertIsNone(d.view()["waits"])
+
+    def test_bravura_que_so_o_jogo_conta(self):
+        """Se o cliente não disser quem caiu, vale o que a partida mostra quando abre."""
+        c, d = self.s.client, self.s.draft
+        c.locked = arena.BRAVE
+        d.step()
+        c.stage = "InProgress"
+        d.step()
+        self.assertEqual(d.view()["waits"]["champ"], 0)
+        self.read(20)
+        d.step()
+        me = self.s.hud.mine()
+        self.assertTrue(me > 0)
+        self.assertTrue(self.wait(lambda: (d.view()["sent"] or {}).get("champ") == me))
+
+    def test_quem_e_voce_no_carregamento(self):
+        c = self.s.client
+        ask = lambda **g: mock.patch.object(c, "get", lambda p: {"gameData": g} if "gameflow" in p else demo.FakeClient.get(c, p))
+        for rows, want in ((dict(playerChampionSelections=[{"puuid": "x", "championId": 5}, {"puuid": "eu", "championId": 51}]), 51), (dict(playerChampionSelections=[{"puuid": "eu", "championId": -3}], teamTwo=[{"summonerId": 77, "championId": 22}]), 22),
+                           (dict(teamOne=[{"championId": 9}]), 0), (dict(playerChampionSelections=None, teamOne=[None, {"puuid": "eu", "championId": 0}]), 0), ({}, 0)):
+            with ask(**rows):
+                self.assertEqual(c.drawn(), want, rows)
+        with mock.patch.object(c, "get", side_effect=draft.ClientError("não")):
+            self.assertEqual(c.drawn(), 0)
+
+    def test_bravura_do_colega_nao_vira_campeao(self):
+        s = self.s.client.session()
+        s["myTeam"][0]["championId"], s["myTeam"][2]["championPickIntent"] = -3, -3
+        r = draft.read(s)
+        self.assertEqual((r["allies"], r["firm"], r["taken"], r["brave"]), ([], [], [], False))
+        s["myTeam"][1].update(championId=-3, championPickIntent=103)                                   # tinha mostrado a Ahri, e na hora foi de Bravura
+        r = draft.read(s)
+        self.assertEqual((r["hover"], r["locked"], r["brave"]), (0, 0, 1))
+        s["myTeam"][1].update(championId=0)
+        self.assertEqual((draft.read(s)["hover"], draft.read(s)["brave"]), (103, False))
 
     def test_conjunto_so_aparece_no_mapa_da_arena(self):
         self.s.client.locked = 222

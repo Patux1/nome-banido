@@ -2,6 +2,16 @@
 
 O que está aqui aparece no aviso de versão nova, dentro do app. Uma linha por item, na linguagem de quem joga.
 
+## 1.1.20
+
+- Arena: acabou o "?" em cima de carta e de item. Crueldade, Promessa Empírea e Dança da Morte têm o mesmo nome de cartas do ARAM, e o app olhava a errada. E faltavam cartas na lista, como Do Lixo ao Luxo. Agora ela é a do próprio jogo, carta por carta.
+- Arena com Bravura: a build não chegava na loja, porque o LoL só conta quem caiu quando a partida carrega. O app agora espera por isso e manda na hora. Até lá, fica na loja uma lista por tipo de campeão.
+- Enquanto a Arena carrega, Ao vivo mostra o seu campeão, a build, os prismáticos e as cartas.
+- Arena: o selo subiu para o lugar certo. Antes ele tampava as estrelas do nível da carta.
+- Arena: os itens que os convidados de honra dão, como a Navalha Sangrenta, e os que evoluem, como o Abraço de Seraph, também ganharam tier.
+- Arena: a Armadura Sangrenta do Suserano só sai na bigorna prismática, e o app mandava comprar com 6 campeões.
+- Coach da IA: quando o Gemini não responde a tempo, o app tenta outro modelo dele em vez de desistir.
+
 ## 1.1.19
 
 - Varredura no app inteiro, com os números reais de todos os campeões em cada rota. O que ela achou está aqui embaixo.

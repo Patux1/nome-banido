@@ -476,7 +476,7 @@ class Tag:
             gdi32.DeleteDC(dc)
 
     def mark(self, c, look="losango"):
-        """`c` é a carta: {id, tier, place, of, x, y, w, h}, com o meio da beirada de cima, a largura dela e a altura do jogo. Número negativo é item. None esconde."""
+        """`c` é a carta: {id, tier, place, of, x, y, w, h, lift}, com o meio da beirada de cima, a largura dela e a altura do jogo. Número negativo é item. None esconde."""
         if not c:
             if self.shown:
                 self.win.withdraw()
@@ -484,7 +484,7 @@ class Tag:
             return
         if not self.win:
             self.pane()
-        what = c.get("tier"), look, c["h"], c.get("w"), c.get("place"), c.get("of"), (c.get("id") or 0) < 0
+        what = c.get("tier"), look, c["h"], c.get("w"), c.get("place"), c.get("of"), (c.get("id") or 0) < 0, c.get("lift") or 0
         w, h, px, mx, my = self.app.seals.picture(*what)
         pos, key = (round(c["x"]) - mx, round(c["y"]) - my), what
         if pos != self.pos or (w, h) != self.size:

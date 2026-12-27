@@ -1990,6 +1990,30 @@ class Conversa(unittest.TestCase):
                 ai.chat(cfg, "sistema", "monte a build", data=True)
         self.assertEqual(str(e.exception), "O Gemini demorou demais para responder. Peça de novo daqui a pouco.")
 
+    def test_analise_que_nao_chega_passa_para_outro_modelo(self):
+        """O registro de verdade mostrou a análise da IA caindo por demora em quase toda partida, sempre no mesmo modelo. Agora o seguinte entra, pensando menos."""
+        slow, seen = set(self.ORDER[:1]), []
+
+        def fn(h, body):
+            if h.command == "GET":
+                return (*self.LIST, {})
+            model = h.path.split("/")[-1].split(":")[0]
+            seen.append((model, (json.loads(body)["generationConfig"].get("thinkingConfig") or {}).get("thinkingLevel")))
+            if model in slow:
+                time.sleep(.7)
+            return (*self.OI, {})
+        s, port = serve(fn)
+        self.addCleanup(s.shutdown)
+        cfg = {"claude_key": "", "gemini_key": "k", "claude_model": "x"}
+        with mock.patch.multiple(ai, GEMINI=f"http://127.0.0.1:{port}/v1beta/models", PAUSE=0, _models={}, _busy={}, _plain=set(), SOON=.1, LONG=.3):
+            self.assertEqual(ai.chat(cfg, "sistema", "conte a partida"), ("oi", self.ORDER[1]))
+            self.assertEqual(seen, [(self.ORDER[0], None), (self.ORDER[1], "low")])
+            slow.update(self.ORDER)                                                     # todos parados: desiste no terceiro, e explica
+            seen.clear()
+            with self.assertRaises(ai.AiError) as e:
+                ai.chat(cfg, "sistema", "conte a partida")
+            self.assertEqual((len(seen), str(e.exception)), (3, "O Gemini demorou demais para responder. Peça de novo daqui a pouco."))
+
     def test_gemini_escolhe_o_flash_mais_novo(self):
         models = {"models": [{"name": f"models/{n}", "supportedGenerationMethods": ["generateContent"]} for n in ("gemini-2.5-flash", "gemini-3.8-flash", "gemini-3.10-flash-lite", "gemini-4-pro", "gemini-3.9-flash-preview")]}
         out, got = self.ask({"gemini_key": "k2"}, (200, json.dumps(models).encode()), (200, json.dumps({"candidates": [{"content": {"parts": [{"text": "pensando", "thought": True}, {"text": "oi"}]}}]}).encode()))

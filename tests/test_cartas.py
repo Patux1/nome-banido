@@ -359,8 +359,7 @@ class Leitura(unittest.TestCase):
         self.assertEqual([x["name"] for x in c.now()], ["Eureca", "Mão do Barão"])
         c.at -= 5
         self.assertIsNone(c.now())                                                           # o olho parou: nada fica preso na tela
-        c.look([*one, mid], box, 999_999)
-        self.assertEqual([x["tier"] for x in c.now()], [None, None])                         # campeão sem tabela: o selo mostra que não sabe
+        self.assertEqual((c.look([*one, mid], box, 999_999), c.now()), (2, []))              # campeão sem tabela: as cartas foram vistas, mas nenhuma ganha selo sem letra
 
 
 class Olho(unittest.TestCase):

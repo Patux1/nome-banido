@@ -183,7 +183,7 @@ Elas aparecem na seleção, no **Ao vivo** e no painel **Sua build**. Saem só d
 
 Uma página de runas e um conjunto de itens com nome começando em **Nome Banido**, e os feitiços só quando você pede. As suas páginas e os seus conjuntos não são tocados, e a lista original de conjuntos fica guardada em `itens-antes-do-fita.json`, junto dos seus dados. No ARAM ele espera a troca de campeões assentar por 4 segundos.
 
-Na Arena vai só o conjunto de itens, que aparece apenas na loja de lá: o modo não usa runas. O que vai em cada modo está em [Cada modo de jogo](#cada-modo-de-jogo).
+Na Arena vai só o conjunto de itens, que aparece apenas na loja de lá: o modo não usa runas. Com a **Bravura**, o LoL só conta quem caiu quando a partida carrega. Até lá fica na loja uma lista por tipo de campeão, e a build do sorteado entra no lugar assim que ele aparece. O que vai em cada modo está em [Cada modo de jogo](#cada-modo-de-jogo).
 
 Ele nunca escolhe, bane nem aceita partida por conta própria.
 
@@ -253,8 +253,9 @@ No **ARAM: Desordem Raiz** aparece o tier das cartas que ele tem em comum com o 
 
 ### Arena
 
-O mesmo selo aparece em cima das cartas e, quando uma bigorna abre, em cima dos itens **prismáticos** e **lendários**: "3ª de 47" para carta, "3º de 48" para item. Em **Ao vivo**, e em **Campeões**, na aba **Arena**, ficam a build na ordem de compra, os prismáticos do melhor para o pior e a lista inteira de cartas daquele campeão. Quando você confirma o campeão, a build vai para a loja.
+O mesmo selo aparece em cima das cartas e, quando uma bigorna abre, em cima dos itens **prismáticos** e **lendários**: "3ª de 75" para carta, "3º de 49" para item. Em **Ao vivo**, e em **Campeões**, na aba **Arena**, ficam a build na ordem de compra, os prismáticos do melhor para o pior e a lista inteira de cartas daquele campeão. Quando você confirma o campeão, a build vai para a loja. Enquanto a partida carrega, Ao vivo mostra tudo isso do campeão que ficou com você.
 
+- **As listas são as do próprio jogo.** As 250 cartas e os 49 prismáticos que a Arena oferece na versão 16.24 saíram dos arquivos do LoL. Os sete itens antigos que os convidados de honra dão, como a Navalha Sangrenta, são comparados só entre eles. Escolha que não depende do campeão, como trocar uma carta ou pegar ouro, fica sem selo.
 - **É uma estimativa, e a tela diz isso.** Ninguém publica o tier da Arena por campeão de um jeito que outro app possa usar. A conta é daqui, campeão por campeão, e nenhuma escolha sua entra nela.
 - **Carta que também existe no ARAM: Desordem** vale o que ela rende naquele campeão lá, na mesma conta de cima.
 - **Carta que só a Arena tem** é prevista. Cada uma tem etiquetas do que ela premia, postas à mão: ataque básico, vida, prender inimigo, curar aliado. As cartas do Desordem ensinam quanto cada etiqueta vale para cada campeão, e a conta aplica isso na carta nova.
@@ -466,7 +467,7 @@ Para isso ela recebe o dossiê inteiro: placar, objetivos com a posição de cad
 
 Para a build, ele recebe os dois times, o que as pessoas mudam contra o seu rival, a leitura de cada inimigo, as suas partidas com o campeão, o texto dos itens e das runas e a conta da sob medida, e pode discordar dela. A escolha sai de uma lista fechada de runas e itens usados de verdade, e o app confere a resposta antes de mostrar.
 
-- **Gemini:** a chave sai em [aistudio.google.com/apikey](https://aistudio.google.com/apikey) e tem cota gratuita. No plano gratuito, o Google pode usar o que recebe para melhorar os produtos dele. O modelo mais novo vive lotado: quando ele recusa, o app passa sozinho para os outros do Gemini, e a tela diz qual respondeu.
+- **Gemini:** a chave sai em [aistudio.google.com/apikey](https://aistudio.google.com/apikey) e tem cota gratuita. No plano gratuito, o Google pode usar o que recebe para melhorar os produtos dele. O modelo mais novo vive lotado: quando ele recusa, ou não responde a tempo, o app passa sozinho para os outros do Gemini, e a tela diz qual respondeu.
 - **Claude:** chave da API, cobrada por uso, à parte da assinatura do app. Com as duas chaves, quem responde é o Claude. Como ele é pago, só entra sozinho se você marcar essa opção em Ajustes.
 
 Daqui saem só campeões, itens e números. **Copiar o dossiê** serve para colar a partida em qualquer conversa, sem chave.

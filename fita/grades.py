@@ -97,7 +97,7 @@ def measure(found):
 def letters(marks, colors, stretch=STRETCH):
     """As letras de um campeão, da melhor carta para a pior dentro de cada cor: [[carta, letra, é a cara dele]]. Com `stretch` 1, a régua é toda a do campeão."""
     out = []
-    for color in ("prisma", "ouro", "prata"):
+    for color in ("prisma", "ouro", "prata", "evento"):
         l = sorted(((x, int(i), own) for i, (x, own) in marks.items() if colors.get(i) == color), reverse=True)
         if len(l) < 6:                                              # pouca carta para comparar: melhor não dizer nada
             continue

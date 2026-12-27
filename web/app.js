@@ -243,6 +243,7 @@ async function sendBuild(btn, champ, role, enemy) {
 const sentText = r => {
   if (r.errors.length) return r.errors.join(" ");
   const what = [r.runas && "runas ativas", r.itens && "itens na loja", r.feiticos && "feitiços trocados"].filter(Boolean);
+  if (r.champ < 0) return "Já deixei na loja uma lista por tipo de campeão. Quando a partida carregar e o LoL contar quem caiu, a build dele entra no lugar.";
   if (r.role === "ARENA") return `Build de ${cname(r.champ)} para a Arena enviada: ${list3(what) || "nada para enviar"}.`;
   return `Build "${r.option?.title || "Mais popular"}" de ${cname(r.champ)}${r.role === "ARAM" ? " no ARAM" : r.enemy ? " contra " + cname(r.enemy) : ""} enviada: ${list3(what) || "nada para enviar"}.`;
 };
@@ -315,7 +316,10 @@ async function tickNow() {
 const focusLine = f => !f ? "" : `<p class="training"><b>Seu treino</b><span>${esc(f.title)}. <span class="dim">${esc(f.line)}</span></span></p>`;
 const SCENES = { ban: "Banimento", picks: "Escolha", travado: "Confirmado", jogo: "Partida", aram: "Seleção de ARAM", aramjogo: "Partida de ARAM", arena: "Seleção da Arena", arenajogo: "Partida da Arena", urf: "Seleção de URF", treinojogo: "Modo de Treino" };
 const spellBar = d => d.spells?.every(Boolean) ? `<div class="panel spellbar"><h3>Seus feitiços</h3>${keysBox(d.spells)}</div>` : "";
-const idle = n => `<h1>${{ Matchmaking: "Procurando partida", ReadyCheck: "Partida encontrada", Lobby: "No saguão", GameStart: "Carregando a partida", InProgress: "Partida em andamento", EndOfGame: "Partida encerrada", WaitingForStats: "Partida encerrada", PreEndOfGame: "Partida encerrada" }[n.phase] || "Nada acontecendo agora"}</h1>
+// a Arena carregando: é quando a Bravura revela o campeão, e dá tempo de ler a build antes da primeira rodada
+const braveBox = n => `<div class="empty" style="margin:18px 0"><p>${n.sent?.champ < 0 ? esc(sentText(n.sent)) : `O LoL só conta quem caiu quando a partida carrega. ${S.config.auto_build ? "Assim que ele contar, a build desse campeão vai para a loja sozinha." : "A build aparece aqui assim que ele contar, e o botão manda ela para a loja."}`}</p></div>`;
+const arenaWait = (n, w = n.waits) => `<h1>${w.champ ? `${w.brave ? "Caiu para você: " : ""}${esc(cname(w.champ))}` : "Carregando a Arena"}</h1><p class="dim" style="margin-top:6px">${w.champ ? "Dá para ler a build enquanto a partida carrega." : "Esperando o LoL contar qual é o seu campeão."}</p>${w.champ ? `${sentBox(w, w.champ, "ARENA", null, n)}${arenaSheet(w.sheet)}` : w.brave ? braveBox(n) : ""}`;
+const idle = n => n.waits ? arenaWait(n) : `<h1>${{ Matchmaking: "Procurando partida", ReadyCheck: "Partida encontrada", Lobby: "No saguão", GameStart: "Carregando a partida", InProgress: "Partida em andamento", EndOfGame: "Partida encerrada", WaitingForStats: "Partida encerrada", PreEndOfGame: "Partida encerrada" }[n.phase] || "Nada acontecendo agora"}</h1>
   <div class="empty"><p>${n.phase === "InProgress" ? "Esperando o jogo liberar os dados da partida." : n.phase ? "Quando a seleção de campeões abrir, banimentos e picks aparecem aqui sozinhos." : "Abra o cliente do LoL. Na seleção de campeões, banimentos e picks aparecem aqui sozinhos."}</p>
   ${n.sent && !n.sent.errors.length ? `<p>${esc(sentText(n.sent))}</p>` : ""}<a class="btn" href="#draft">Treinar no simulador</a></div>${pairBox(n.pair)}`;
 const sentBox = (d, champ, role, foe, n) => {
@@ -329,7 +333,7 @@ function inDraft(n) {
   const d = n.draft, faces = (l, t) => `<div><p class="dim">${t}</p><div class="row" style="gap:5px;margin-top:5px">${l.map(c => champ(c, 30)).join("") || '<span class="dim">ninguém ainda</span>'}</div></div>`;
   if (d.other) return outBox(d);
   if (d.loose) return looseDraft(d);
-  if (d.arena) return `<h1>Seleção da Arena</h1><p class="dim" style="margin-top:6px">${d.champ ? "O que comprar, quais prismáticos rendem e o tier de cada carta." : "Mostre ou confirme um campeão, e a build da Arena aparece aqui."}</p>${d.champ ? `${sentBox(d, d.champ, "ARENA", null, n)}${arenaSheet(d.sheet)}` : ""}`;
+  if (d.arena) return `<h1>Seleção da Arena</h1><p class="dim" style="margin-top:6px">${d.champ ? "O que comprar, quais prismáticos rendem e o tier de cada carta." : d.brave ? "Você vai de Bravura." : "Mostre ou confirme um campeão, e a build da Arena aparece aqui."}</p>${d.brave ? braveBox(n) : ""}${d.champ ? `${sentBox(d, d.champ, "ARENA", null, n)}${arenaSheet(d.sheet)}` : ""}`;
   if (d.aram) return `<h1>Seleção de ARAM</h1><p class="dim" style="margin-top:6px">O seu campeão e os do banco, do mais forte para o mais fraco neste modo.</p>
     <ul class="bench">${(d.bench_power || []).map(b => `<li class="panel ${b.mine ? "mine" : ""}">${champ(b.champ, 54)}<b>${esc(cname(b.champ))}</b><span class="num ${b.wr >= .51 ? "up" : b.wr && b.wr < .49 ? "down" : ""}">${b.wr ? pct(b.wr) : "sem dado"}</span><small>${b.mine ? "com você" : "no banco"}</small></li>`).join("")}</ul>
     ${d.hover ? sentBox(d, d.hover, "ARAM", null, n) : ""}${spellBar(d)}<p style="margin-top:16px"><a class="btn" href="#escolher/aram" data-aram="${d.hover}">Ver as builds de ${esc(cname(d.hover))}</a></p>`;

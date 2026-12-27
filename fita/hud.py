@@ -284,7 +284,7 @@ class Hud:
         self.seen = look(theirs)
         self.bag = [i.get("itemID") for i in me.get("items") or []]
         self.data = {
-            "t": t, "rift": rift, "mode": m.key, "kind": m.kind, "name": m.name, "drill": m.drill, "wide": m.shop in (modes.RIFT, modes.OLD), "level": ap.get("level") or me.get("level") or 1, "farm": self.farm(role, t, x["s"]["cs"]) if rift else None,
+            "t": t, "champ": self.key(me), "rift": rift, "mode": m.key, "kind": m.kind, "name": m.name, "drill": m.drill, "wide": m.shop in (modes.RIFT, modes.OLD), "level": ap.get("level") or me.get("level") or 1, "farm": self.farm(role, t, x["s"]["cs"]) if rift else None,
             "arena": arena, "gold": None if arena or not theirs else {"team": total(ours) - total(theirs), "ours": total(ours), "theirs": total(theirs), "lane": worth[id(me)] - worth[id(rival)] if rival else None, "foe": self.key(rival) if rival else None},
             "duel": self.duel(me, rival, worth) if rival else None, "tilt": None if arena or m.drill else self.mood(me, rift),           # na Arena, cada rodada perdida é uma morte. No treino, morrer é de graça
             "rows": rows, "skill": self.skill(ap, self.key(me)), "item": self.next_item(me.get("items") or [], x["s"].get("g", 0)), "kit": self.kit(me.get("items") or []),
@@ -297,3 +297,7 @@ class Hud:
         if not self.data or time.time() - self.at >= 8:
             return None
         return dict(self.data, t=round(self.data["t"] + time.time() - self.at, 1))
+
+    def mine(self):
+        """O seu campeão na partida que está aberta. 0 sem partida."""
+        return (self.view() or {}).get("champ") or 0

@@ -65,8 +65,10 @@ class AiError(RuntimeError):
 
 BUSY = {500, 502, 503, 504, 529}                       # servidor deles lotado: costuma passar em segundos
 SKIP = BUSY | {404, 429}                               # no Gemini a fila e a cota são de cada modelo, então vale tentar o próximo
+SLOW = "demorou"                                       # não respondeu a tempo
 PAUSE = 2.5
-SOON, LONG = 60, 200                                  # segundos de espera: a build tem pressa, a análise de uma partida inteira é texto longo e demora mesmo
+SOON, LONG, ALONE = 60, 130, 200                      # segundos de espera por modelo: a build tem pressa, e a análise de uma partida inteira é texto longo e demora mesmo. No Claude não há outro na fila
+LIGHT = {"thinkingConfig": {"thinkingLevel": "low"}}  # pensar menos antes de escrever
 
 
 def provider(cfg):
@@ -101,7 +103,10 @@ def _post(url, body, head, who, wait=60):
         raise out from None
     except (urllib.error.URLError, OSError, ValueError) as e:
         why = getattr(e, "reason", e)
-        raise AiError(f"O {who} demorou demais para responder. Peça de novo daqui a pouco." if isinstance(why, (TimeoutError, socket.timeout)) else f"Sem conexão com o {who}: {why}") from None
+        late = isinstance(why, (TimeoutError, socket.timeout))
+        out = AiError(f"O {who} demorou demais para responder. Peça de novo daqui a pouco." if late else f"Sem conexão com o {who}: {why}")
+        out.code = SLOW if late else None
+        raise out from None
 
 
 _models, _busy, _plain = {}, {}, set()                 # chave -> modelos do Gemini, para não perguntar toda vez; modelo -> quando ele engasgou; quem não aceita os extras
@@ -137,8 +142,9 @@ def _ask(key, model, body, extra, wait):
 
 
 def _gemini(key, body, extra=None, wait=SOON):
-    """Google lotado é rotina: passa para o próximo modelo, e se todos engasgarem dá uma pausa e tenta a lista mais uma vez."""
-    start = time.time()
+    """Google lotado é rotina: passa para o próximo modelo, e se todos engasgarem dá uma pausa e tenta a lista mais uma vez.
+    A análise de uma partida às vezes não chega nunca: aí o próximo modelo entra pensando menos, até três deles."""
+    start, long = time.time(), wait > SOON
     for n in range(2):
         time.sleep(PAUSE * n)
         codes = set()
@@ -148,11 +154,13 @@ def _gemini(key, body, extra=None, wait=SOON):
                 _busy.pop(model, None)
                 return out, model
             except AiError as e:
-                if e.code not in SKIP or time.time() - start > 45:
+                if not (e.code in SKIP or long and e.code == SLOW) or time.time() - start > (2.5 * wait if long else 45):
                     raise
+                if e.code == SLOW:
+                    extra = LIGHT
                 _busy[model], last = time.time(), e
                 codes.add(e.code)
-        if not codes & BUSY:                           # foi só cota: esperar uns segundos não muda nada
+        if not codes & BUSY:                           # foi só cota ou demora: esperar uns segundos não muda nada
             raise last
     raise AiError("O Gemini está lotado agora, em todos os modelos que tentei. Espere um minuto e peça de novo.")
 
@@ -172,12 +180,12 @@ def chat(cfg, system, text, tokens=6000, data=False):
     who = provider(cfg)
     if who == "Claude":
         model = cfg["claude_model"]
-        d = _claude(cfg, {"model": model, "max_tokens": tokens, "system": system, "messages": [{"role": "user", "content": text}]}, SOON if data else LONG)
+        d = _claude(cfg, {"model": model, "max_tokens": tokens, "system": system, "messages": [{"role": "user", "content": text}]}, SOON if data else ALONE)
         out = "\n".join(b["text"] for b in d.get("content", []) if b.get("type") == "text")
     elif who == "Gemini":
         d, model = _gemini(cfg["gemini_key"], {"system_instruction": {"parts": [{"text": system}]}, "contents": [{"role": "user", "parts": [{"text": text}]}],
                                                "generationConfig": {"maxOutputTokens": tokens + 4000}},
-                           {"responseMimeType": "application/json", "thinkingConfig": {"thinkingLevel": "low"}} if data else None, SOON if data else LONG)
+                           {"responseMimeType": "application/json", **LIGHT} if data else None, SOON if data else LONG)
         parts = (((d.get("candidates") or [{}])[0].get("content") or {}).get("parts")) or []
         out = "\n".join(p["text"] for p in parts if p.get("text") and not p.get("thought"))
     else:

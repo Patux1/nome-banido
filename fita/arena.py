@@ -21,11 +21,15 @@ from .grades import WIDE, letters
 
 SHEET = Path(__file__).resolve().parent / "arena.json"
 MODE, MAP = "CHERRY", "30"                                          # como o jogo chama a Arena, e o mapa dela
-VERSION = 1                                                         # mudou a conta: refaz o que está guardado
+VERSION = 2                                                         # mudou a conta: refaz o que está guardado
 TIE, RATE, SURE = 8., .6, 4000                                      # o freio da previsão, o peso da força geral e os jogos em que o resultado da carta vale tanto quanto a previsão
 UNIT = {"ad": 50, "ap": 80, "as": 40, "crit": 25, "ah": 20, "hp": 400, "ar": 50, "mr": 50, "vamp": 13, "let": 18, "arpen": 30, "mpenp": 35, "mpen": 15, "mana": 600, "hsp": 15, "ten": 25}       # quanto de cada atributo um item costuma dar
 FULL, DEAR, SHOES = 2500, 2750, 500                                 # o preço do lendário, do prismático e da bota
 SLOTS = 5                                                           # além da bota
+BRAVE = -3                                                          # o que o cliente do LoL mostra no lugar do campeão de quem escolheu a Bravura
+KINDS = (("Mage", None, "um mago"), ("Marksman", "ad", "um atirador"), ("Assassin", "ad", "um assassino de dano físico"), ("Assassin", "ap", "um assassino de dano mágico"),
+         ("Fighter", "ad", "um lutador"), ("Tank", None, "um tanque"), ("Support", None, "um suporte"))          # (tipo do campeão, dano da build, como se diz)
+SPATULA = 224403                                                    # a Espátula Dourada tem preço de lendário, mas não se compra nem sai de bigorna
 
 
 def solve(rows, right):
@@ -73,7 +77,8 @@ class Arena:
     def __init__(self, svc):
         self.svc, self.st, self.db, self._table = svc, svc.st, svc.db, None
         sheet = json.loads(SHEET.read_text("utf-8"))
-        self.cards = {i: (twin, rate, tags(text)) for i, (_, twin, rate, text) in sheet["cards"].items()}          # {carta: (a mesma no Desordem, força geral, etiquetas)}
+        self.cards = {i: (twin, rate, tags(text)) for i, (_, twin, rate, text) in (*sheet["cards"].items(), *sheet["event"].items())}          # {carta: (a mesma no Desordem, força geral, etiquetas)}
+        self.event = set(sheet["event"])                            # itens antigos que os convidados de honra dão: aparecem como carta, e só entre eles
         self.known = {i: tags(text) for i, (_, text) in sheet["tags"].items()}
         for i, (twin, rate, t) in list(self.cards.items()):
             if twin:
@@ -118,9 +123,18 @@ class Arena:
 
     # --- os itens ----------------------------------------------------------------------------------------------
     def sold(self, price):
-        """Os itens da Arena que custam isso, sem as botas."""
-        return [i for i, it in self.st.items.items() if (it.get("maps") or {}).get(MAP) and (it.get("gold") or {}).get("total") == price and it["gold"].get("purchasable", True)
-                and it.get("name") and "Boots" not in it.get("tags", []) and (price != DEAR or i in self.prisma)]
+        """Os lendários (FULL) ou os prismáticos (DEAR) da Arena, sem as botas. Prismático é o que está na lista do jogo, custe o que custar: um deles tem preço de lendário."""
+        return [i for i, it in self.st.items.items() if (it.get("maps") or {}).get(MAP) and it.get("name") and "Boots" not in it.get("tags", []) and i != SPATULA
+                and (i in self.prisma if price == DEAR else i not in self.prisma and (it.get("gold") or {}).get("total") == price and it["gold"].get("purchasable", True))]
+
+    def grown(self):
+        """{item: o que ele era antes de crescer}. A bigorna oferece os dois, como o Cajado do Arcanjo e o Abraço de Seraph, e o que vale para um vale para o outro."""
+        out = {}
+        for i, it in self.st.items.items():
+            was = it.get("specialRecipe") or 0
+            if was and i > 10000 and (it.get("maps") or {}).get(MAP):
+                out[i] = was if was > 10000 else int(f"22{was:04}")
+        return out
 
     def shoes(self):
         return [i for i, it in self.st.items.items() if (it.get("maps") or {}).get(MAP) and "Boots" in it.get("tags", []) and i > 10000 and (it.get("gold") or {}).get("total") == SHOES]
@@ -178,7 +192,7 @@ class Arena:
     # --- o que o app mostra ----------------------------------------------------------------------------------------
     def names(self):
         """[(item, nome no idioma do jogo, nome em inglês)] do que sai nas bigornas: é por aqui que o olho reconhece um item na tela."""
-        return [(i, self.st.items[i].get("name"), self.st.items[i].get("en")) for i in (*self.sold(FULL), *self.sold(DEAR))]
+        return [(i, self.st.items[i].get("name"), self.st.items[i].get("en")) for i in (*self.sold(FULL), *self.sold(DEAR), *self.grown())]
 
     def family(self, i):
         """Os grupos em que o jogo só deixa ter um. O item da Arena não diz, mas o do Rift diz."""
@@ -238,6 +252,7 @@ class Arena:
             by[name + "_item"] = [(-i, t) for i, t in (self.table.get(name) or {}).get(c) or []]
         for l in by.values():
             out.update({i: (t, n, len(l)) for n, (i, t) in enumerate(l, 1)})
+        out.update({-i: out[-was] for i, was in self.grown().items() if -was in out})
         return out
 
     def view(self, champ):
@@ -248,8 +263,23 @@ class Arena:
                 "prisma": [{"id": i, "tier": x} for i, x in (t.get("prisma") or {}).get(c) or []],
                 "groups": [{"color": k, "list": [r for r in rows if r["color"] == k]} for k in ("prisma", "ouro", "prata")] if rows else []}
 
+    def mixed(self):
+        """A loja de quem confirmou a Bravura, enquanto ninguém sabe o campeão: para cada tipo, a build de verdade que mais se parece com as dos outros campeões dele."""
+        all_, out = [((self.st.champs.get(int(c), {}).get("tags") or [None])[0], self.build(c)) for c in self.table.get("legend") or {}], []
+        for kind, hurt, title in KINDS:
+            some = [b["boots"][:1] + b["items"] for k, b in all_ if k == kind and b["items"] and (not hurt or hurt in self.goes(b["items"]))]
+            n = {}
+            for l in some:
+                for i in l:
+                    n[i] = n.get(i, 0) + 1
+            if some:
+                out.append((f"Se cair {title}", [(i, 1) for i in max(some, key=lambda l: sum(n[i] for i in l) / len(l))]))
+        return out
+
     def blocks(self, champ):
         """A build no formato da loja do cliente."""
+        if champ == BRAVE:
+            return self.mixed()
         b, st = self.build(champ), self.st
         out = [("Botas", b["boots"]), ("Sua build na Arena", b["items"]), *(("Outro jeito", l) for l in b["other"]), ("Prismáticos, do melhor para o pior", [i for i, _ in ((self.table.get("prisma") or {}).get(str(champ)) or [])[:10]]), ("Para trocar", b["late"])]
         return [(t, [(i, 1) for i in l if i in st.items]) for t, l in out if l]
