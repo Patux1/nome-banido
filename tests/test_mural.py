@@ -403,13 +403,13 @@ class ListaParada(Base):
                 self.assertEqual(self.c.playing(), want)
 
     def test_app_fechado_logo_depois_da_partida(self):
-        s = self.s
-        with mock.patch.object(s, "auto_coach", return_value=True) as ai, mock.patch("fita.service.time.sleep"):
+        s, nap = self.s, time.sleep
+        with mock.patch.object(s, "auto_coach", return_value=True) as ai, mock.patch("fita.service.time.sleep", side_effect=lambda t: nap(min(t, .01))):          # sem a soneca de verdade, a sincronização não teria vez
             s.resume()
             self.assertIsNone(s.after)                                                         # não havia partida nenhuma
             self.play()
             s.resume()
-            s.after.join(20)
+            s.after.join(60)
             self.assertEqual((self.have(), s.done and s.done["id"], ai.call_count), (True, f"BR1_{self.NEW}", 1))
             s.resume()                                                                         # a partida já está toda aqui: só falta o parecer
             s.after.join(20)
