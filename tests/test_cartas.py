@@ -67,7 +67,7 @@ def world(lift, games=lambda c, i: 50_000, champs=8, cards_=20, base=lambda c: .
 def one(champ, *parts, color="ouro"):
     """[[carta, letra, é a cara dele]] de um campeão."""
     colors = {i: color for _, pairs, _ in parts for l in pairs.values() for i in l}
-    return grades.letters(grades.measure(parts, colors)[str(champ)], colors)
+    return grades.letters(grades.measure(grades.study(parts, colors))[str(champ)], colors)
 
 
 class Letras(unittest.TestCase):
@@ -416,11 +416,11 @@ class Olho(unittest.TestCase):
         e.url = "http://127.0.0.1:1"
         return e
 
-    def test_so_abre_no_aram_do_caos(self):
+    def test_so_abre_onde_ha_carta_para_escolher(self):
         with mock.patch.object(eye, "WIN", True), mock.patch.object(eye.subprocess, "Popen") as go, mock.patch.object(eye.threading, "Thread"):
             go.return_value.poll.return_value = None
             e, x = self.eye(), {"me": {}, "s": {"t": 400}}
-            for mode in ("CLASSIC", "ARAM", "SWIFTPLAY", "CHERRY"):
+            for mode in ("CLASSIC", "ARAM", "SWIFTPLAY", "URF"):
                 e.feed({"gameData": {"gameMode": mode}}, x)
             self.assertFalse(go.called)
             for _ in range(3):

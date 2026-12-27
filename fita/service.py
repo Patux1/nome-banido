@@ -7,6 +7,7 @@ import traceback
 from . import board, coach, extract, ladder, macro, sevens, stage
 from .ai import Ai
 from .aram import Aram
+from .arena import Arena
 from .builds import Builds
 from .cards import Cards
 from .client import Client, ClientClosed
@@ -57,7 +58,7 @@ class Service:
         self.seats = Seats(self)
         self.draft = Draft(self)
         self.hud = Hud(self.st, cfg, self.farm_curve, self.seats.spots)
-        self.aram = Aram(self.engine)
+        self.aram, self.arena = Aram(self.engine), Arena(self)
         self.builds, self.foes, self.tailor, self.pros, self.ai = Builds(self), Foes(self), Tailor(self), Pros(self), Ai(self)
         self.picks, self.teams, self.matchup = Picks(self), Teams(self), Matchup(self)
         self.hud.mix = self.teams.mix

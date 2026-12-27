@@ -1,6 +1,6 @@
-"""O olho: lê na tela o título das três cartas do ARAM: Desordem.
+"""O olho: lê na tela o título das cartas do ARAM: Desordem e da Arena, e o dos itens das bigornas da Arena.
 
-O jogo não conta para programa nenhum quais cartas ofereceu, então o jeito é o de quem está jogando: olhar. De tempos em tempos, só nesse modo e só com o jogo
+O jogo não conta para programa nenhum quais cartas ofereceu, então o jeito é o de quem está jogando: olhar. De tempos em tempos, só nesses modos e só com o jogo
 na frente, ele fotografa a faixa da tela onde ficam os títulos e passa para o leitor de texto que já vem no Windows, o mesmo da Ferramenta de Captura.
 Nada encosta no jogo nem na memória dele, nada sai do PC, e a foto é jogada fora na hora.
 
@@ -17,6 +17,8 @@ import time
 import urllib.request
 from pathlib import Path
 
+from .arena import MODE as ARENA
+from .cards import CHAOS
 from .sound import call, drop, finish, iid
 from .window import EXE, NO_CONSOLE
 
@@ -256,9 +258,10 @@ def main(url):
 
 # --- do lado do app ------------------------------------------------------------------------------------------
 class Eye:
-    """Abre o olho quando uma partida de ARAM: Desordem está de pé, e fecha quando ela acaba."""
+    """Abre o olho quando uma partida de ARAM: Desordem ou de Arena está de pé, e fecha quando ela acaba."""
     def __init__(self, svc):
         self.svc, self.url, self.proc, self.last, self.born, self.why, self.champ, self.hot, self.lock = svc, None, None, 0., [], None, None, False, threading.Lock()
+        self.arena, self.gold, self.stir = False, None, 0.                         # na Arena: o seu ouro na última leitura e quando ele deu um pulo
 
     def command(self):
         """O lançador do Windows só conhece os ajudantes que já existiam quando ele foi montado, então o olho entra pela porta do som."""
@@ -266,9 +269,14 @@ class Eye:
 
     def feed(self, g, x):
         """Cada leitura ao vivo. É o jogo que diz o modo."""
-        if (g.get("gameData") or {}).get("gameMode") != "KIWI" or self.svc.cfg["hud_cards"] == "nao":
+        mode = (g.get("gameData") or {}).get("gameMode")
+        if mode not in (*CHAOS, ARENA) or self.svc.cfg["hud_cards"] == "nao":
             return
-        self.last, self.champ, self.hot = time.time(), self.svc.hud.key(x["me"]), bool(x["me"].get("isDead")) or x["s"]["t"] < 150
+        now, gold, self.arena = time.time(), float((g.get("activePlayer") or {}).get("currentGold") or 0), mode == ARENA
+        if self.gold is None or abs(gold - self.gold) >= 300:                       # começou uma rodada, ou você comprou uma bigorna: é quando as escolhas aparecem
+            self.stir = now
+        self.gold = gold
+        self.last, self.champ, self.hot = now, self.svc.hud.key(x["me"]), now - self.stir < 45 if self.arena else bool(x["me"].get("isDead")) or x["s"]["t"] < 150
         self.svc.cards.refresh()
         with self.lock:
             if not WIN or not self.url or self.why or self.proc and self.proc.poll() is None:
@@ -289,6 +297,7 @@ class Eye:
         while proc.poll() is None and time.time() - self.last < 10 and self.svc.cfg["hud_cards"] != "nao":
             time.sleep(1)
         finish(proc)
+        self.gold = None
         self.svc.cards.clear()
 
     def hear(self, b):
@@ -297,4 +306,4 @@ class Eye:
             self.why = str(b["error"])[:200]
             return {"found": 0}
         lines = [[str(t)[:120], float(x0), float(x1), float(y)] for t, x0, x1, y in (b.get("lines") or [])[:60]]
-        return {"found": self.svc.cards.look(lines, [int(x) for x in b["box"]][:4], self.champ) if self.champ else 0, "hot": self.hot}
+        return {"found": self.svc.cards.look(lines, [int(x) for x in b["box"]][:4], self.champ, self.arena) if self.champ else 0, "hot": self.hot}

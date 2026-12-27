@@ -119,17 +119,19 @@ class Lista(Base):
 
 
 class Cartas(Base):
-    def test_cartas_do_caos_com_tier_e_da_arena_sem(self):
+    def test_cartas_do_caos_e_da_arena_com_o_tier_do_modo(self):
         self.s.cards.pull()
         l = [i for l in demo.CARDS.values() for i, _ in l][:3]
         self.keep(whole(2400, "KIWI", 1, playerAugment1=l[0], playerAugment2=l[1], playerAugment3=l[2], playerAugment4=99999))
         got = board.view(self.s)["rows"][0]["cards"]
         self.assertEqual(([c["id"] for c in got], all(c["name"] and c["tier"] in tuple("SABCD") for c in got)), (l, True))         # a que ninguém conhece fica de fora
-        names = self.db.get("cartas_nomes")
-        self.db.set("cartas_nomes", dict(names, arena={"45": ["Ferro Frio", "Cold Iron", "x.png", "ouro"]}))
-        self.keep(whole(1700, "CHERRY", 2, playerAugment1=45, playerAugment2=46))
+        names, tiers = self.db.get("cartas_nomes"), {i: t for i, (t, _, _) in self.s.arena.places(103).items()}
+        self.db.set("cartas_nomes", dict(names, arena=dict(names["arena"], **{"998": ["Carta nova", "New one", "x.png", "ouro"]})))
+        self.s.cards._arena = None                                          # o app só relê os nomes quando baixa a tabela
+        mine = next(i for i in tiers if 0 < i < 900)
+        self.keep(whole(1700, "CHERRY", 2, playerAugment1=mine, playerAugment2=998, playerAugment3=999))
         got = board.view(self.s, "arena")["rows"][0]["cards"]
-        self.assertEqual([(c["id"], c["name"], c["tier"]) for c in got], [(45, "Ferro Frio", None)])
+        self.assertEqual([(c["id"], c["tier"]) for c in got], [(mine, tiers[mine]), (998, None)])        # a que ninguém conhece fica de fora, e a que é nova vem sem letra
 
     def test_nome_da_arena_nao_confunde_o_olho(self):
         """A Arena tem cartas com o mesmo nome. Elas ficam guardadas à parte, fora do índice que lê a tela."""

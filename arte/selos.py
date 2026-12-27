@@ -87,11 +87,11 @@ def shoot(html, w, h):
 def main(font):
     sys.path.insert(0, str(ROOT))
     from fita import pix
-    bold, text = glyphs(font, 780, "SABCD?+"), glyphs(font, 640, "0123456789ªde ")
+    bold, text = glyphs(font, 780, "SABCD?+"), glyphs(font, 640, "0123456789ªºde ")
     w, h = BOX[2] * SCALE, BOX[3] * SCALE
     view = " ".join(map(str, BOX))
     html = "".join(f'<svg style="left:{n * w}px;top:{row * h}px" width="{w}" height="{h}" viewBox="{view}">{BLUR}{draw(t, bold)}</svg>' for row, draw in enumerate((diamond, ring)) for n, t in enumerate(TIERS))
-    size, x, book = 64, 0, {}                                                  # a tira das letras miúdas, em branco: "3ª de 47"
+    size, x, book = 64, 0, {}                                                  # a tira das letras miúdas, em branco: "3ª de 47", ou "3º de 48" quando é item
     for c, (d, step, _) in text.items():
         wide = math.ceil(step * size / 1000) + 4
         html += f'<svg style="left:{x}px;top:{2 * h}px" width="{wide}" height="{size + 8}"><path d="{d}" fill="#fff" transform="translate(2 {size - 6}) scale({size / 1000})"/></svg>'

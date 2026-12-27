@@ -33,7 +33,7 @@ def champ_key(player):
     return (raw.rsplit("_", 1)[-1] or player.get("championName", "")).lower()
 
 
-MODES = ("CLASSIC", "SWIFTPLAY", "ARAM", "KIWI")          # Rift, Jogo Dinâmico, ARAM e ARAM: Desordem
+MODES = ("CLASSIC", "SWIFTPLAY", "ARAM", "KIWI", "KIWI_JADE", "CHERRY")          # Rift, Jogo Dinâmico, ARAM, ARAM: Desordem, Desordem Raiz e Arena
 
 
 def sample(g):

@@ -2,6 +2,14 @@
 
 O que está aqui aparece no aviso de versão nova, dentro do app. Uma linha por item, na linguagem de quem joga.
 
+## 1.1.15
+
+- Arena: o tier de cada carta para o seu campeão aparece em cima dela na hora de escolher, como no ARAM: Desordem.
+- Arena: quando a bigorna abre, os itens prismáticos e os lendários também ganham tier.
+- Arena: build própria para cada campeão, com os itens e as botas que só existem lá. Vai sozinha para a loja quando você confirma o campeão.
+- Tela da Arena no Ao vivo e em Campeões: o que comprar, na ordem, os prismáticos do melhor para o pior e a lista inteira de cartas.
+- O Desordem Raiz usa as mesmas cartas do Desordem, então ganha os mesmos tiers.
+
 ## 1.1.14
 
 - O tier das cartas do ARAM: Desordem foi refeito, campeão por campeão. O campeão vem em primeiro lugar e as suas escolhas não entram na conta.

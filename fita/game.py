@@ -3,6 +3,7 @@ import threading
 import time
 import traceback
 
+from .arena import MODE as ARENA
 from .extract import ROLES
 from .stats import SMITE
 
@@ -46,7 +47,13 @@ class Game:
         try:
             me = next(c for c, _, _, mine in champs if mine)
             foes = [c for c, t, _, _ in champs if t != team and c]
-            if mode not in ("CLASSIC", "SWIFTPLAY"):
+            if mode == ARENA:                                        # aqui não há runa nem peça de item: a build é o que comprar com o ouro de cada rodada
+                foes, a = [], svc.arena.view(me)
+                b, aram = a["build"] or {"boots": [], "items": [], "late": []}, svc.aram.build(me)
+                build = {"cores": [{"items": [*b["boots"][:1], *b["items"]]}], "fourth": [{"id": i} for i in b["late"]], "full": b["items"], "boots": next(iter(b["boots"]), None),
+                         "order": aram.get("order"), "skills": [{"id": aram.get("skills")}]}
+                info = {"mode": "arena", "champ": me, "arena": a}
+            elif mode not in ("CLASSIC", "SWIFTPLAY"):
                 b = svc.aram.build(me)
                 build = {"cores": [{"items": x["items"]} for x in b["builds"]], "fourth": b.get("late") or [], "order": b.get("order"), "skills": [{"id": b.get("skills")}]}
                 info = {"mode": "aram", "champ": me, "aram": b}

@@ -259,7 +259,7 @@ class Hud:
         if self.data and t < self.data["t"] - 60:
             self.reset()
         mode = g.get("gameData", {}).get("gameMode", "CLASSIC")
-        rift = mode in ("CLASSIC", "SWIFTPLAY")
+        rift, arena = mode in ("CLASSIC", "SWIFTPLAY"), mode == "CHERRY"
         players = g["allPlayers"]
         spot = self.spots(players, me, self.key, self.hint) if rift else {}
         role = spot.get(id(me))
@@ -278,11 +278,11 @@ class Hud:
         self.bag = [i.get("itemID") for i in me.get("items") or []]
         self.data = {
             "t": t, "rift": rift, "mode": mode, "level": ap.get("level") or me.get("level") or 1, "farm": self.farm(role, t, x["s"]["cs"]) if rift else None,
-            "gold": {"team": total(ours) - total(theirs), "ours": total(ours), "theirs": total(theirs), "lane": worth[id(me)] - worth[id(rival)] if rival else None, "foe": self.key(rival) if rival else None},
-            "duel": self.duel(me, rival, worth) if rival else None, "tilt": self.mood(me, rift),
+            "arena": arena, "gold": None if arena else {"team": total(ours) - total(theirs), "ours": total(ours), "theirs": total(theirs), "lane": worth[id(me)] - worth[id(rival)] if rival else None, "foe": self.key(rival) if rival else None},
+            "duel": self.duel(me, rival, worth) if rival else None, "tilt": None if arena else self.mood(me, rift),                      # na Arena, cada rodada perdida é uma morte
             "rows": rows, "skill": self.skill(ap, self.key(me)), "item": self.next_item(me.get("items") or [], x["s"].get("g", 0)), "kit": self.kit(me.get("items") or []),
-            "damage": self.damage(ours, theirs, spot, look, ap.get("championStats") or {}) if theirs else None,
-            "foes": [{"champ": self.key(p), "spells": self.spells(p)} for p in sorted(theirs, key=lambda p: ROLES.index(spot[id(p)]) if id(p) in spot else 9) if self.key(p)],
+            "damage": self.damage(ours, theirs, spot, look, ap.get("championStats") or {}) if theirs and not arena else None,        # são vários times, e o adversário muda a cada rodada
+            "foes": [] if arena else [{"champ": self.key(p), "spells": self.spells(p)} for p in sorted(theirs, key=lambda p: ROLES.index(spot[id(p)]) if id(p) in spot else 9) if self.key(p)],
             "objs": self.objectives(g, t, me["team"]) if mode == "CLASSIC" else None}      # o Jogo Dinâmico tem outros horários
 
     def view(self):

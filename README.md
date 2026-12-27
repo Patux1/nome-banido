@@ -13,7 +13,7 @@ Coach pessoal de League of Legends que roda no seu PC. Ele:
 - deixa **escolher e confirmar o campeão** sem ir para o cliente;
 - deixa **trocar qualquer campeão de rota** quando a detecção automática erra;
 - resume a sua rota assim que você confirma o campeão: **como jogar, em que níveis você é mais forte** e o que respeitar, contando o suporte dos dois lados;
-- no **ARAM: Desordem**, mostra o **tier de cada carta para o seu campeão**, em cima dela, na hora de escolher;
+- no **ARAM: Desordem** e na **Arena**, mostra o **tier de cada carta para o seu campeão**, em cima dela, na hora de escolher. Na Arena, também o dos itens das bigornas, e uma build feita com os itens de lá;
 - **pisca o minimapa** de tempos em tempos, avisa quando você está **1/todos** e pede uma **pausa** no fim da partida;
 - durante a partida, mostra painéis de farm, ouro, rota, próximo passo, objetivos e mais, que você move, tira e põe de volta segurando Tab, com o fundo transparente na medida que você quiser;
 - **abre junto com o LoL**, se você deixar;
@@ -57,13 +57,13 @@ O meta se atualiza a cada 12 horas **enquanto o app estiver aberto**.
 | Início | a sua conta com ícone e elo, o seu resumo, a trajetória de elo, as últimas partidas e o que treinar primeiro |
 | Ao vivo | bans, picks, rotas, feitiços, escolha de build, chance, vantagens, tipo de dano, sinergias e plano da partida; no jogo, os números dos painéis e o Raio-X dos jogadores |
 | Simulador | qualquer draft montado à mão, sorteado ou copiado da seleção aberta, com a mesma conta da partida de verdade |
-| Campeões | recomendação pelo seu estilo, busca de builds por campeão e rota, melhores picks, tier list, caderno de confrontos, montador de conjunto, tabela da rota e ARAM |
+| Campeões | recomendação pelo seu estilo, busca de builds por campeão e rota, melhores picks, tier list, caderno de confrontos, montador de conjunto, tabela da rota, ARAM e Arena |
 | Coach | nota por fase, três treinos, erros que se repetem e quanto custaram, o quanto a previsão do draft acerta, onde você estava em cada objetivo, o que mais pesa nos seus times e todas as estatísticas com tendência |
 | Partidas | todas as suas partidas, com filtro por modo: Solo/duo, Flex, Normal, ARAM, ARAM: Desordem, Arena e os outros. As que o coach analisa abrem por dentro: clipes, parecer, erros, rota por rota, objetivos, lutas, números e perguntas. As outras abrem o placar |
 | Highlights | as suas melhores jogadas de todas as partidas, em vídeo, com filtro por tipo e campeão |
 | Meu estilo | os seus traços comparados com a rota e o quiz que ajusta as suas preferências |
 
-No modo demo, a tela **Ao vivo** tem um seletor de cena para ver banimento, escolha, partida e ARAM sem abrir o jogo.
+No modo demo, a tela **Ao vivo** tem um seletor de cena para ver banimento, escolha, partida, ARAM e Arena sem abrir o jogo.
 
 ## De onde vem cada coisa
 
@@ -75,7 +75,7 @@ No modo demo, a tela **Ao vivo** tem um seletor de cena para ver banimento, esco
 | Como terminaram as suas temporadas passadas, o pico desta e, quando ele diz, o elo das últimas partidas antes do app | o seu perfil público no OP.GG, pelo mesmo servidor |
 | Imagem da partida | a janela do LoL, pela captura de tela do próprio Windows |
 | Builds dos pro players em partida oficial | [Leaguepedia](https://lol.fandom.com), texto sob [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) |
-| Tier das cartas do ARAM: Desordem | [AramHex, de czgreat](https://github.com/czgreat/aramhex-data), sob [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/): o app compara as cartas entre si e guarda só a letra |
+| Tier das cartas do ARAM: Desordem, e o que cada campeão faz com cartas e itens, que é a base da Arena | [AramHex, de czgreat](https://github.com/czgreat/aramhex-data), sob [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/): o app compara as cartas entre si e guarda só a letra |
 | Nomes, atributos e ícones | Data Dragon, da Riot |
 | Ícone de cada elo | CommunityDragon, que publica os arquivos do próprio cliente |
 
@@ -182,7 +182,9 @@ Elas aparecem na seleção, no **Ao vivo** e no painel **Sua build**. Saem só d
 
 Uma página de runas e um conjunto de itens com nome começando em **Nome Banido**, e os feitiços só quando você pede. As suas páginas e os seus conjuntos não são tocados, e a lista original de conjuntos fica guardada em `itens-antes-do-fita.json`, junto dos seus dados. No ARAM ele espera a troca de campeões assentar por 4 segundos.
 
-Ele nunca escolhe, bane nem aceita partida por conta própria. Em Arena, URF e modos especiais, ele fica de fora.
+Na Arena vai só o conjunto de itens, que aparece apenas na loja de lá: o modo não usa runas.
+
+Ele nunca escolhe, bane nem aceita partida por conta própria. Em URF e modos especiais, ele fica de fora.
 
 ### Resumo da rota
 
@@ -202,7 +204,7 @@ Em **Campeões**, a aba **Tier list** traz as cinco rotas lado a lado, do S+ ao 
 |---|---|---|
 | Resumo da rota | como jogar e quem é mais forte em cada nível, com o seu nível marcado. Inteiro no carregamento, curto na partida | no carregamento e até os 3 minutos |
 | Aviso de tilt | o seu placar e um conselho para a cabeça, quando você morreu demais e quase não participou de abate | enquanto você está morto |
-| Tier das cartas | no ARAM: Desordem, um selo de S a D em cima de cada carta oferecida | na hora de escolher |
+| Tier das cartas | no ARAM: Desordem e na Arena, um selo de S+ a D em cima de cada carta ou item oferecido | na hora de escolher |
 | Farm | quanto você está acima ou abaixo da meta, com a barra e o risco da meta. O til (~) é estimativa, porque o jogo só informa de 10 em 10 | só quando sai do normal |
 | Ouro | a diferença em itens entre os times e contra o seu rival, com a barra | só quando sai do normal |
 | Próximo passo | o próximo ponto de habilidade e quanto falta de ouro para o próximo item da build | sempre |
@@ -226,7 +228,7 @@ Em **Campeões**, a aba **Tier list** traz as cinco rotas lado a lado, do S+ ao 
 
 **Aviso de tilt.** Aparece quando você morre com 5 mortes ou mais, pelo menos 4 a mais que abates, e menos participações do que mortes. Some quando você volta, e só repete se vierem mais 3 mortes sem melhorar. No ARAM, começa em 9.
 
-O LoL precisa estar em **Sem borda** ou **Janela**. Os painéis são janelas comuns do Windows, sem injetar nada no jogo, e tudo sai do placar, da sua própria barra e dos avisos que o jogo dá para todo mundo. A única exceção são as [cartas do ARAM: Desordem](#cartas-do-aram-do-caos), que ele lê na tela.
+O LoL precisa estar em **Sem borda** ou **Janela**. Os painéis são janelas comuns do Windows, sem injetar nada no jogo, e tudo sai do placar, da sua própria barra e dos avisos que o jogo dá para todo mundo. A única exceção são as cartas do [ARAM: Desordem](#cartas-do-aram-desordem) e da [Arena](#arena), que ele lê na tela.
 
 **Por que não existe um cronômetro dos feitiços inimigos.** As regras da Riot proíbem ferramentas que acompanhem a recarga de feitiço ou ultimate do inimigo, inclusive quando é o jogador que clica. O que o app mostra é a tabela, igual para todo mundo antes da partida começar. O próprio jogo resolve o resto: segure Tab, clique no feitiço do inimigo logo depois que ele usar, e o chat avisa o time.
 
@@ -245,6 +247,21 @@ Na hora de escolher, cada carta ganha um selo com o tier dela **para o seu campe
 - **Quando pode falhar.** Se o Windows não tiver leitor de texto instalado, se o LoL estiver em tela cheia exclusiva, ou se a Riot mudar o desenho da tela de cartas. Sem ter certeza do nome, ele não põe selo nenhum.
 
 O desenho do selo também é seu: losango nas cartas e anel nas listas do app, ou um dos dois em tudo. Se preferir jogar sem isso, é só desligar em Ajustes. A escolha continua sua: o app não clica em carta nenhuma.
+
+O **ARAM: Desordem Raiz** usa as mesmas cartas, então ganha os mesmos tiers.
+
+### Arena
+
+O mesmo selo aparece em cima das cartas e, quando uma bigorna abre, em cima dos itens **prismáticos** e **lendários**: "3ª de 47" para carta, "3º de 48" para item. Em **Ao vivo**, e em **Campeões**, na aba **Arena**, ficam a build na ordem de compra, os prismáticos do melhor para o pior e a lista inteira de cartas daquele campeão. Quando você confirma o campeão, a build vai para a loja.
+
+- **É uma estimativa, e a tela diz isso.** Ninguém publica o tier da Arena por campeão de um jeito que outro app possa usar. A conta é daqui, campeão por campeão, e nenhuma escolha sua entra nela.
+- **Carta que também existe no ARAM: Desordem** vale o que ela rende naquele campeão lá, na mesma conta de cima.
+- **Carta que só a Arena tem** é prevista. Cada uma tem etiquetas do que ela premia, postas à mão: ataque básico, vida, prender inimigo, curar aliado. As cartas do Desordem ensinam quanto cada etiqueta vale para cada campeão, e a conta aplica isso na carta nova.
+- **Item** segue o que o campeão mais faz no Desordem, na versão da Arena. A build parte dos três itens que os jogadores mais fazem juntos com ele e completa sem repetir família nem misturar jeitos de jogar. O prismático é previsto como as cartas, pelos atributos e pelo que ele faz.
+- **Como ela foi conferida.** Com o que os jogadores de 60 campeões mais usam na Arena, segundo o ggez.gg. De cada dez cartas que eles preferem, oito estão nos 20% de cima da lista do app. Dos prismáticos, nove. Dos lendários, nove estão nos 10% de cima. No sorteio seriam duas, dois e um. A força geral de cada carta e de cada prismático, uma nota de -2 a 2 que entra com peso menor, foi posta à mão olhando a lista geral de lá. Por campeão, nada de lá entrou na conta.
+- **O que fica de fora.** Ouro, objetivos, duelo de rota e aviso de tilt: são vários times, e o adversário muda a cada rodada.
+
+A conta está em `fita/arena.py`, e as etiquetas em `fita/arena.json`.
 
 ## Partidas
 
@@ -487,10 +504,11 @@ fita/rest.py        pausa entre partidas e a conta de quem está 1/todos
 fita/teams.py       os dois times lado a lado: tipo de dano e sinergias
 fita/draft.py       seleção de campeões, feitiços e envio da build
 fita/aram.py        builds de ARAM
-fita/cards.py       cartas do ARAM: Desordem: a tabela, os nomes e o que foi lido na tela
+fita/cards.py       cartas do ARAM: Desordem e da Arena: a tabela, os nomes e o que foi lido na tela
 fita/grades.py      a conta do tier das cartas, campeão por campeão
+fita/arena.py       a Arena: tier das cartas e dos itens de lá e a build. As etiquetas estão em arena.json
 fita/seal.py        monta o selo de tier que vai em cima da carta
-fita/eye.py         lê o título das cartas na tela, em um processo à parte
+fita/eye.py         lê o título das cartas e dos itens na tela, em um processo à parte
 fita/game.py        prepara plano e build quando a partida abre
 fita/scout.py       Raio-X dos jogadores
 fita/hud.py         números dos painéis
@@ -503,7 +521,7 @@ fita/service.py     sincronização e agendamento
 fita/config.py      ajustes e onde ficam os dados
 fita/db.py          banco local (SQLite)
 fita/demo.py        gerador de dados inventados
-web/                interface (logo em logo.svg, escolha do campeão em lock.js, busca de builds em seek.js, minimapa e clipes em stage.js, gráfico do elo em elo.js, coach fase a fase em phases.js, comparação dos times em teams.js, opinião da IA e o que muda contra o rival em advice.js, resumo da rota em brief.js, cartas do ARAM em cards.js, desenho dos tiers em tier.js, lista de partidas e placar em board.js, caderno e avisos em diary.js)
+web/                interface (logo em logo.svg, escolha do campeão em lock.js, busca de builds em seek.js, minimapa e clipes em stage.js, gráfico do elo em elo.js, coach fase a fase em phases.js, comparação dos times em teams.js, opinião da IA e o que muda contra o rival em advice.js, resumo da rota em brief.js, cartas do ARAM e da Arena em cards.js, a tela da Arena em arena.js, desenho dos tiers em tier.js, lista de partidas e placar em board.js, caderno e avisos em diary.js)
 arte/               quem desenha os selos de tier. O app não usa: o resultado já vai pronto
 ```
 

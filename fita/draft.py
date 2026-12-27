@@ -121,7 +121,8 @@ class Draft:
         """Manda a opção `id` (ou a padrão) para o cliente. Uma parte pode falhar sem derrubar a outra. role "ARAM" manda a build de ARAM.
         `ready` é uma opção já pronta, que vai como está."""
         with self.sending:
-            svc, name, aram, foe = self.svc, self.svc.st.champ_name(champ), role == "ARAM", None
+            svc, name, aram, arena, foe = self.svc, self.svc.st.champ_name(champ), role == "ARAM", role == "ARENA", None
+            alone = aram or arena                        # sem rota nem rival: a build é do modo
             parts = [p for p in PARTS if p in parts] if parts else ["itens", "runas"] + (["feiticos"] if svc.cfg["send_spells"] else [])
             if aram:
                 b = svc.aram.build(champ)
@@ -130,6 +131,11 @@ class Draft:
                 p = b["pages"][0] if b["pages"] else {}
                 o = {"id": "aram", "title": "Mais popular", "group": "aram", "page": p.get("page"), "shards": p.get("shards"), "spells": b["spells"], "full": [i for x in b["builds"] for i in x["items"]], "boots": None}
                 blocks, title = svc.aram.blocks(b), f"{BRAND}: {name} no ARAM"
+            elif arena:                                  # lá não há runa nem troca de feitiço: só a loja
+                blocks, title = svc.arena.blocks(champ), f"{BRAND}: {name} na Arena"
+                if not blocks:
+                    raise ClientError(svc.cards.error or f"Ainda não há build de {name} para a Arena.")
+                o = {"id": "arena", "title": "Arena", "group": "arena", "page": None, "shards": None, "spells": [], "full": [i for _, l in blocks for i, _ in l], "boots": None}
             else:
                 theirs = list(theirs if theirs is not None else (self.now or {}).get("enemies") or [])
                 if ready:
@@ -158,12 +164,12 @@ class Draft:
                     self.inside[p] = name_of
             if old and not todo:
                 self.sent.update(key=key, enemy=foe, option={"id": o["id"], "title": o["title"]})
-                if "itens" in parts and not aram:
+                if "itens" in parts and not alone:
                     self.used = {"champ": champ, "option": o}
                 return self.sent
             out = {"champ": champ, "role": role, "enemy": foe, "at": int(time.time()), "errors": [], "option": {"id": o["id"], "title": o["title"]}, "key": key,
                    "mark": {**(old["mark"] if old else {}), **{p: marks[p] for p in todo}}, **{p: old[p] for p in parts if p not in todo and p in old}}
-            steps = {"itens": lambda: svc.client.send_items(title, champ, blocks, self._backup, 12 if aram else 11),
+            steps = {"itens": lambda: svc.client.send_items(title, champ, blocks, self._backup, 12 if aram else 30 if arena else 11),
                      "runas": lambda: svc.client.send_runes(title, o["page"], o["shards"]), "feiticos": lambda: self.wear(o["spells"])}
             for what in todo:
                 if what == "runas" and not o["page"] or what == "feiticos" and len(o["spells"] or []) != 2:
@@ -176,7 +182,7 @@ class Draft:
                     out[what] = False
                     out["errors"].append(f"{NAMES[what]}: {e}")
             self.sent = out
-            if "itens" in parts and not aram:
+            if "itens" in parts and not alone:
                 self.used = {"champ": champ, "option": o}
             if by_hand and id:
                 self.choice = {"champ": champ, "id": o["id"], "parts": parts, "how": o.get("how")}
@@ -296,6 +302,19 @@ class Draft:
         elif d["locked"]:
             self.auto(d["locked"], now["role"], now["foe"])
             self.svc.ai.watch(d["locked"], now["role"], now["foe"], d["enemies"], now.get("mates"))
+
+    def arena(self, session):
+        """A seleção da Arena: não há rota nem rival, só o campeão que você mostra ou confirma. A loja vai quando ele está confirmado."""
+        d = read(session)
+        if not d:
+            return
+        if not self._key or d["game"] != self._key[0]:
+            self.sent, self.choice, self.inside = None, None, {}
+        champ, self._key = d["locked"] or d["hover"], (d["game"],)
+        self.svc.cards.refresh()                         # a tabela é grande: baixa já, enquanto a partida não abre
+        self.now = {"arena": True, "champ": champ, "enemies": [], "firm": d["firm"], "sheet": self.svc.arena.view(champ) if champ else None, **{k: d[k] for k in ("phase", "locked", "hover", "turn", "ends", "spells")}}
+        if d["locked"] and self.now["sheet"]["build"]:
+            self.auto(d["locked"], "ARENA", None)
 
     def hurry(self):
         """Olha de novo agora, sem esperar a próxima volta. É o que faz a troca de rota aparecer na hora."""
@@ -417,7 +436,7 @@ class Draft:
         mine = self.choice if self.choice and self.choice["champ"] == champ else None
         if not champ or (mine["id"] not in ("medida", "ia") if mine else not self.svc.cfg["auto_build"]):
             return
-        id = None if role == "ARAM" else mine["id"] if mine else self.svc.cfg["auto_pick"]
+        id = None if role in ("ARAM", "ARENA") else mine["id"] if mine else self.svc.cfg["auto_pick"]
         theirs = tuple(sorted(self.now["enemies"])) if id in ("medida", "ia") else ()
         ours = tuple(self.now["firm"]) if id == "medida" else ()               # o seu time também muda a sob medida
         want = (champ, role, foe, id, theirs, ours, (self.svc.ai.last(champ, role) or {}).get("at") if id == "ia" else None, self.svc.gg.elo())
@@ -441,7 +460,7 @@ class Draft:
             except Cold:
                 pass
             with svc.gg.rush("ja"):
-                if role != "ARAM" and not ((self.sent or {}).get("champ") == champ and not self.sent["errors"]):
+                if role not in ("ARAM", "ARENA") and not ((self.sent or {}).get("champ") == champ and not self.sent["errors"]):
                     try:
                         o = svc.builds.quick(champ, role)
                         if o:
@@ -468,11 +487,13 @@ class Draft:
                 self.svc.ai.new_game()
                 self.svc.matchup.last = None
                 self.kind, self.asked = self.svc.client.kind(), 0
-            if self.kind == "outro":                     # Arena, URF e especiais: a build do Rift só atrapalharia
+            if self.kind == "outro":                     # URF e especiais: a build do Rift só atrapalharia
                 self.now = {"other": True}
                 return 3
             s = self.svc.client.champ_select()
-            if s:
+            if s and self.kind == "arena":
+                self.arena(s)
+            elif s:
                 with self.svc.gg.rush("ja"):
                     self.update(s)
             return .8

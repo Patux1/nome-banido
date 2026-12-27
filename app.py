@@ -100,7 +100,8 @@ class App:
         """Alimenta os painéis com a partida de mentira enquanto a cena for de jogo."""
         from fita import demo as d
         def step():
-            g = d.live_packet(self.clock[1] + time.time() - self.clock[0], self.scene.startswith("aram"))
+            t = self.clock[1] + time.time() - self.clock[0]
+            g = d.arena_packet(t) if self.scene.startswith("arena") else d.live_packet(t, self.scene.startswith("aram"))
             self.svc.on_read(g, live.sample(g))
         def run():
             mine = self.clock
@@ -165,7 +166,7 @@ class App:
             game = svc.game.info if hud else None
             if game and game.get("foe"):
                 game = dict(game, duel=svc.diary.against(game["foe"]))
-            if game and game.get("aram") and hud.get("mode") == cards.MODE:             # as cartas só existem no ARAM: Desordem
+            if game and game.get("aram") and hud.get("mode") in cards.CHAOS:             # as cartas só existem no ARAM: Desordem
                 game = dict(game, aram=dict(game["aram"], cards=svc.cards.view(game["champ"])))
             return dict(svc.draft.view(), ai=svc.ai.view(), hud=hud, game=game, scout=svc.scout.view() if hud else None, scene=self.scene if self.cfg.demo else None, focus=svc.focus())
         if path == "/api/overlay":
@@ -219,6 +220,10 @@ class App:
         if path == "/api/aram":
             self.need_static()
             return dict(svc.aram.build(num("champ") or 0), cards=svc.cards.view(num("champ") or 0))
+        if path == "/api/arena":
+            self.need_static()
+            svc.cards.refresh()
+            return svc.arena.view(num("champ") or 0)
         if path == "/api/macro":
             out = svc.coach(role, num("champ"))
             out["mates"] = [dict(x, title=GENERIC.get(x["code"], x["title"])) for x in out["mates"]]
@@ -317,7 +322,8 @@ class App:
         if path == "/api/demo" and self.cfg.demo:        # troca a cena do modo demo
             self.scene = str(b.get("scene"))
             c, svc.hud.at = svc.client, 0
-            c.aram, c.to_ban, c.locked, c.hover = self.scene.startswith("aram"), self.scene == "ban", 103 if self.scene == "travado" else 0, 0
+            c.aram, c.arena, c.to_ban, c.locked, c.hover = self.scene.startswith("aram"), self.scene.startswith("arena"), self.scene == "ban", 103 if self.scene in ("travado", "arena") else 0, 0
+            svc.draft.kind = c.kind()
             c.stage = "InProgress" if self.scene.endswith("jogo") else "ChampSelect"
             if c.stage == "InProgress":
                 self.clock = [time.time(), float(b.get("t") or 1330)]
@@ -370,7 +376,7 @@ class App:
             return {"focus": self.cfg["focus"]}
         if path == "/api/send":
             self.need_static()
-            role = b.get("role") if b.get("role") in (*ROLES, "ARAM") else svc.engine.spot(int(b["champ"]))
+            role = b.get("role") if b.get("role") in (*ROLES, "ARAM", "ARENA") else svc.engine.spot(int(b["champ"]))
             svc.draft.send(int(b["champ"]), role, int(b["enemy"]) if b.get("enemy") else None, str(b["id"]) if b.get("id") else None, b.get("parts"),
                            [int(c) for c in b["foes"]] if b.get("foes") else None, by_hand=True)
             return svc.draft.view()["sent"]

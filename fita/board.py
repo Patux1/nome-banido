@@ -6,13 +6,14 @@ Rift, nas filas marcadas em Ajustes, e nada daqui entra nas médias, no estilo o
 import json
 from collections import Counter
 
-from .cards import MODE as CHAOS
+from .arena import MODE as ARENA
+from .cards import CHAOS
 from .client import ClientError
 from .db import pack, unpack
 
 KINDS = {"solo": "Solo/duo", "flex": "Flex", "normal": "Normal", "clash": "Clash", "aram": "ARAM", "caos": "ARAM: Desordem", "arena": "Arena", "urf": "URF", "bots": "Contra bots", "outros": "Outros modos"}
 QUEUES = {420: "solo", 440: "flex", 400: "normal", 430: "normal", 490: "normal", 480: "normal", 700: "clash", 720: "clash"}
-MODES = {"ARAM": "aram", CHAOS: "caos", "CHERRY": "arena", "URF": "urf", "ARURF": "urf", "SWIFTPLAY": "normal"}
+MODES = {"ARAM": "aram", **{m: "caos" for m in CHAOS}, ARENA: "arena", "URF": "urf", "ARURF": "urf", "SWIFTPLAY": "normal"}
 NAMES = {430: "Escolha às Cegas", 480: "Jogo Dinâmico", 490: "Jogo Rápido", 720: "Clash no ARAM", 0: "Personalizada"}          # os nomes que o cliente usa em português
 BOTS = (*range(830, 860), *range(870, 900), 31, 32, 33, 52)
 COLS = "who,match_id,queue,mode,ts,duration,champ,win,early,k,d,a,cs,gold,dmg,level,place,items,spells,cards"
@@ -91,7 +92,7 @@ def line(svc, r, named={}):
     """Uma partida, do jeito que a tela desenha."""
     return {"id": r["match_id"], "ts": r["ts"], "kind": kind(r["queue"], r["mode"]), "name": title(r["queue"], r["mode"], named), "champ": r["champ"], "win": bool(r["win"]), "early": bool(r["early"]),
             "kda": [r["k"], r["d"], r["a"]], "cs": r["cs"], "gold": r["gold"], "dmg": r["dmg"], "duration": r["duration"], "place": r["place"] or None, "items": json.loads(r["items"] or "[]"),
-            "cards": svc.cards.hand(r["champ"], json.loads(r["cards"] or "[]"), r["mode"] == CHAOS)}
+            "cards": svc.cards.hand(r["champ"], json.loads(r["cards"] or "[]"), r["mode"] in CHAOS, r["mode"] == ARENA)}
 
 
 def told(svc, r):
@@ -158,6 +159,6 @@ def game(svc, mid):
     for k in sorted(teams, key=lambda k: teams[k][0]["place"] or 99 if pairs else k != ours):
         t = teams[k]
         rows = [dict({x: p[x] for x in ("champ", "who", "me", "cs", "gold", "dmg", "level", "items", "spells")}, kda=[p["k"], p["d"], p["a"]],
-                     cards=svc.cards.hand(p["champ"], p["cards"], row["mode"] == CHAOS)) for p in t]
+                     cards=svc.cards.hand(p["champ"], p["cards"], row["mode"] in CHAOS, row["mode"] == ARENA)) for p in t]
         out.append({"ours": k == ours, "win": t[0]["win"], "place": pairs and t[0]["place"] or None, "kills": sum(p["k"] for p in t), "gold": sum(p["gold"] for p in t), "players": rows})
     return dict(line(svc, row, db.get("queue_names") or {}), teams=out, why=why, deep=bool(deep))

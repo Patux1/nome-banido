@@ -194,7 +194,7 @@ class Client:
             return None
 
     def kind(self):
-        """'rift', 'aram' ou 'outro' (Arena, URF e modos especiais). None se o cliente não disser."""
+        """'rift', 'aram', 'arena' ou 'outro' (URF e modos especiais). None se o cliente não disser."""
         try:
             s = self.get("/lol-gameflow/v1/session") or {}
         except ClientError:
@@ -202,8 +202,8 @@ class Client:
         place = s.get("map") or {}
         mode = ((s.get("gameData") or {}).get("queue") or {}).get("gameMode") or place.get("gameMode")
         if mode:
-            return "rift" if mode in ("CLASSIC", "SWIFTPLAY", "PRACTICETOOL") else "aram" if mode in ("ARAM", "KIWI") else "outro"
-        return {None: None, 0: None, 11: "rift", 12: "aram"}.get(place.get("id"), "outro")
+            return "rift" if mode in ("CLASSIC", "SWIFTPLAY", "PRACTICETOOL") else "aram" if mode in ("ARAM", "KIWI", "KIWI_JADE") else "arena" if mode == "CHERRY" else "outro"
+        return {None: None, 0: None, 11: "rift", 12: "aram", 30: "arena"}.get(place.get("id"), "outro")
 
     def lineup(self):
         """Os dois times da partida que está carregando, com o que a tela de carregamento mostra: [{campeão: (rota da fila ou None, {feitiços})}, ...], o seu primeiro.

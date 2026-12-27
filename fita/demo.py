@@ -12,6 +12,7 @@ import time
 import urllib.request
 from collections import Counter, defaultdict
 
+from .arena import SHEET
 from .client import Client, ClientError
 from .macro import respawn
 from .opgg import LANE, OpggError, slug
@@ -172,7 +173,20 @@ def static():
         i, en, st, does, one = line.split("|")
         raw["item"]["data"][i].update(en=en, st={re.match("[a-z]+", x).group(): float(re.search(r"\d+", x).group()) for x in st.split()}, does=does.split(), one=one.split())
     raw["en_runes"] = {plain(n): i for n, i in EN_RUNES.items()}
+    items = raw["item"]["data"]                               # a loja da Arena: os mesmos itens com outro número e outro preço, mais os prismáticos
+    for i, it in list(items.items()):
+        if len(i) == 4 and it["gold"]["total"] >= 2000 or i in ("3006", "3020", "3047", "3111", "3158"):
+            items["22" + i] = dict(it, gold={"total": 500 if "Boots" in it["tags"] else 2500, "purchasable": True}, maps={"30": True}, **{"from": [], "into": []})
+    for i, n, st in PRISMATIC:
+        items[str(i)] = {"name": n, "gold": {"total": 2750, "purchasable": True}, "tags": [], "maps": {"30": True}, "en": n, "st": {re.match("[a-z]+", x).group(): float(re.search(r"\d+", x).group()) for x in st.split()}, "does": [], "one": []}
     return raw
+
+
+# prismáticos de verdade da Arena, com os atributos
+PRISMATIC = [(443054, "Garras de Aço Sombrio", "as50 ar55"), (443060, "Espada do Divino", "crit50"), (443062, "Presente Sanguinário", "ap80 ah20 hsp15"), (443069, "Debilitador", "ad45 as40 crit25"),
+             (443083, "Armadura de Warmog", "hp1100"), (443090, "Colheita do Ceifador", "as50"), (443193, "Placa Gargolítica", "ar65 mr65 ah15"), (444636, "Colhedor Noturno", "ap90 hp300 ah25"),
+             (446632, "Ruptor Divino", "ad55 hp350 ah20"), (446656, "Glacieterno", "ap100 hp250 mana600 ah25"), (446671, "Força do Vendaval", "ad65 as30 crit25"), (446691, "Crepúsculo de Draktharr", "ad50 let20 ah20"),
+             (447105, "Promessa Empírea", "ap70 hsp18 ah30"), (447109, "Crueldade", "ap80 ar30 mr30"), (447113, "Orbe de Detonação", "ap90 mpen12 mana600 ah20"), (447122, "Manopla do Buraco Negro", "hp900 ah25")]
 
 
 CAMPS = [(3800, 7900), (3700, 6500), (7000, 5400), (7750, 4000), (2150, 8400), (8400, 2700)]
@@ -514,6 +528,23 @@ STATS = {"win", "kills", "deaths", "assists", "champLevel", "totalMinionsKilled"
 LIVE = ((122, 254, 103, 222, 117), (86, 64, 238, 51, 16))          # os dez da partida de mentira
 
 
+TRIOS = ((222, 103, 89), (86, 64, 238), (51, 16, 122), (254, 117, 114), (61, 32, 412), (22, 99, 54))          # os dezoito da Arena de mentira: você é o segundo
+
+
+def arena_packet(t):
+    """O mesmo pacote numa Arena: dezoito jogadores, itens de lá e nenhum objetivo."""
+    g = live_packet(t)
+    base, players = g["allPlayers"][2], []
+    for side, trio in enumerate(TRIOS):
+        for i, c in enumerate(x for x in trio if x in CHAMPS):
+            v, me = CHAMPS[c], (side, i) == (0, 1)
+            path = [BOOTS[v[12]], *CORES[v[12]][0]]
+            players.append(dict(base, championName=v[1], rawChampionName=f"game_character_displayname_{v[0]}", team="CHAOS" if side else "ORDER", position="", level=min(18, 3 + int(t / 90)),
+                                items=[{"itemID": int(f"22{x}"), "count": 1, "price": 0, "slot": n} for n, x in enumerate(path[:1 + int(t / 240)])], scores=dict(base["scores"], creepScore=0),
+                                **{k: ("Demo#BR1" if k != "riotIdGameName" else "Demo") if me else f"Fulano{side}{i}" + ("" if k == "riotIdGameName" else "#BR1") for k in ("riotId", "riotIdGameName", "summonerName")}))
+    return dict(g, gameData={"gameMode": "CHERRY", "gameTime": t}, allPlayers=players, events={"Events": [{"EventID": 0, "EventName": "GameStart", "EventTime": 0}]}, activePlayer=dict(g["activePlayer"], level=min(18, 3 + int(t / 90)), currentGold=1700))
+
+
 def live_packet(t, aram=False):
     """Um pacote da Live Client Data API no minuto pedido, com campos e nomes como os de verdade."""
     evs, eid = [], 0
@@ -576,6 +607,7 @@ class FakeClient(Client):
         self.pages = [{"id": 1, "name": "minha página", "isDeletable": True}]
         self.sets = {"accountId": 1, "timestamp": 0, "itemSets": [{"uid": "meu", "title": "meu conjunto", "blocks": []}]}
         self.stage, self.locked, self.hover, self.aram, self.to_ban, self.spells = "ChampSelect", 0, 0, False, False, [12, 4]
+        self.arena = False
         self.clock = None
 
     def request(self, method, path, body=None):
@@ -607,6 +639,11 @@ class FakeClient(Client):
             return {"gameId": 2, "localPlayerCellId": 0, "benchEnabled": True, "timer": {"phase": "FINALIZATION"}, "bans": {}, "actions": [], "theirTeam": [],
                     "benchChampions": [{"championId": c} for c in (61, 32, 22, 114, 412)],
                     "myTeam": [{"cellId": i, "championId": c, "championPickIntent": 0, "assignedPosition": ""} for i, c in enumerate((103, 86, 222, 89, 64))]}
+        if self.arena:
+            me = self.locked or self.hover
+            return {"gameId": 3, "localPlayerCellId": 1, "benchEnabled": False, "timer": {"phase": "BAN_PICK"}, "bans": {}, "theirTeam": [],
+                    "myTeam": [{"cellId": i, "championId": c, "championPickIntent": 0, "assignedPosition": ""} for i, c in enumerate((222, me, 0))],
+                    "actions": [[{"id": 20 + i, "type": "pick", "actorCellId": i, "championId": c, "completed": i == 0 or i == 1 and bool(self.locked), "isInProgress": True} for i, c in enumerate((222, me, 0))]]}
         me = self.locked or self.hover
         pos, mine = ("top", "jungle", "middle", "bottom", "utility"), (122, 254, me, 222, 0)
         if not self.clock or self.clock < time.time():                                             # meio minuto para escolher, e recomeça
@@ -647,6 +684,8 @@ class FakeClient(Client):
         if "current-ranked-stats" in path:
             return {"queueMap": {"RANKED_SOLO_5x5": {"tier": "GOLD", "division": "II", "leaguePoints": 47, "wins": 61, "losses": 58}, "RANKED_FLEX_SR": {"tier": "NONE"}}}
         if "gameflow/v1/session" in path:
+            if self.arena:
+                return {"gameData": {"queue": {"id": 1750, "gameMode": "CHERRY"}}, "map": {"id": 30}}
             return {"gameData": {k: [{"puuid": "eu" if c == LIVE[0][2] and not t else f"x-{t}-{c}", "championId": c} for c in LIVE[t]] for t, k in enumerate(("teamOne", "teamTwo"))}}
         if "ranked-stats/x-" in path:
             r = random.Random(path)
@@ -941,7 +980,20 @@ def fake_cards(url, timeout=0):
                 rate, n = r.gauss(.5, .025), r.choice((8_000, 20_000, 40_000, 90_000))
                 out.setdefault(str(c), {})[str(i)] = {"games": n, "wins": round(n * rate)}
         return out
-    return [{"id": i, "nameTRA": n, "rarity": {"prismatic": "kPrismatic", "gold": "kGold", "silver": "kSilver"}[k], "augmentSmallIconPath": ""} for k, l in CARDS.items() for i, n in l]
+    if url.endswith("/hero_item_holdings.json"):                                          # o que cada campeão carrega no fim: mais o que é da classe dele
+        out = {}
+        for c, v in CHAMPS.items():
+            r, own = random.Random(f"mochila-{c}"), {*(x for l in CORES[v[12]] for x in l), *LATE[v[12]], BOOTS[v[12]]}
+            out[str(c)] = {str(i): {"games": round(r.uniform(.15, .5) * 900_000) if i in own else round(r.uniform(.0005, .02) * 900_000), "wins": 0} for i in (*(i for i, x in ITEMS.items() if x[1] >= 2000), *set(BOOTS.values()))}
+        return out
+    if url.endswith("/equipment_heroes.json"):
+        return {str(c): {"games": 900_000, "win_rate": .5} for c in CHAMPS}
+    if url.endswith("/core_builds.json"):
+        return {str(c): [{"games": 9_000 - 3_000 * n, "wins": 4_500 - 1_500 * n, "items": [str(i) for i in core]} for n, core in enumerate(CORES[v[12]])] for c, v in CHAMPS.items()}
+    kind = {"prismatic": "kPrismatic", "gold": "kGold", "silver": "kSilver"}
+    names = [{"id": i, "nameTRA": n, "rarity": kind[k], "augmentSmallIconPath": ""} for k, l in CARDS.items() for i, n in l]
+    twin = {x["id"]: x for x in names}                                                      # as da Arena têm outro número, e quase todas o mesmo nome
+    return names + [dict(twin[t], id=int(i)) for i, (_, t, _, _) in json.loads(SHEET.read_text("utf-8"))["cards"].items() if t in twin and int(i) < 1000]
 
 
 def fake_wiki(champ, role):

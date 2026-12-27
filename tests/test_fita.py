@@ -376,21 +376,21 @@ class ClienteDoLol(unittest.TestCase):
         s.draft.step()
         self.assertFalse(s.draft.view()["draft"]["to_ban"])
 
-    def test_arena_e_modo_especial_ficam_de_fora(self):
+    def test_modo_especial_fica_de_fora(self):
         good = self.fake.get
-        self.fake.get = lambda p: {"map": {"id": 30}} if "gameflow/v1/session" in p else good(p)
-        s = self.service("arena", auto_build=True)
+        self.fake.get = lambda p: {"map": {"id": 21, "gameMode": "NEXUSBLITZ"}} if "gameflow/v1/session" in p else good(p)
+        s = self.service("especial", auto_build=True)
         s.st.refresh()
         self.fake.locked = 103
         s.draft.step()
         self.assertEqual(s.draft.view()["draft"], {"other": True})
-        self.assertFalse([p for m, p in self.paths if m != "GET"])                         # não manda build do Rift para a Arena
+        self.assertFalse([p for m, p in self.paths if m != "GET"])                         # não manda build do Rift para outro mapa
 
     def test_modo_da_partida(self):
         c, good = self.fake, self.fake.get
         for s, want in (({"map": {"id": 11, "gameMode": "CLASSIC"}}, "rift"), ({"map": {"id": 11}, "gameData": {"queue": {"gameMode": "SWIFTPLAY"}}}, "rift"),
                         ({"map": {"id": 12, "gameMode": "ARAM"}}, "aram"), ({"map": {"id": 12, "gameMode": "KIWI"}}, "aram"),
-                        ({"map": {"id": 11, "gameMode": "ARURF"}}, "outro"), ({"map": {"id": 30, "gameMode": "CHERRY"}}, "outro"),
+                        ({"map": {"id": 11, "gameMode": "ARURF"}}, "outro"), ({"map": {"id": 30, "gameMode": "CHERRY"}}, "arena"), ({"map": {"id": 30}}, "arena"), ({"map": {"id": 12, "gameMode": "KIWI_JADE"}}, "aram"),
                         ({"map": {"id": 11}}, "rift"), ({"map": {"id": 12}}, "aram"), ({"map": None}, None), (None, None)):
             c.get = lambda p, s=s: s if "gameflow/v1/session" in p else good(p)
             self.assertEqual(c.kind(), want, s)

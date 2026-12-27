@@ -53,8 +53,9 @@ def usual(rows):
     return sum(d * x for (d, _), x in zip(rows, w)) / sum(w), far
 
 
-def measure(parts, rarity):
-    """{campeão: {carta: (nota, é a cara dele)}}. `parts`: [(campeões, pares, peso)], um por faixa de habilidade, no formato de quem publica. `rarity`: {carta: cor}."""
+def study(parts, rarity):
+    """{campeão: {carta: (o que ela rende nele além do que rende em geral, o que rende em geral, jogos, o quanto a pegam nele)}}.
+    `parts`: [(campeões, pares, peso)], um por faixa de habilidade, no formato de quem publica. `rarity`: {carta: cor}."""
     pairs, plays = {}, {}
     for heroes, table, weight in parts:
         for c, h in heroes.items():
@@ -84,19 +85,23 @@ def measure(parts, rarity):
             if t[3] < LEAST:
                 continue
             (g, far), v, x = general[i], t[2] / t[1] ** 2, like(c, i)
-            gain = (t[0] / t[1] * far + (g + taste(x)) * v) / (far + v)
-            out.setdefault(c, {})[i] = gain - ANYONE * g, gain - g >= OWN and x >= 0
+            out.setdefault(c, {})[i] = (t[0] / t[1] * far + (g + taste(x)) * v) / (far + v) - g, g, t[3], x
     return out
 
 
-def letters(marks, colors):
-    """As letras de um campeão, da melhor carta para a pior dentro de cada cor: [[carta, letra, é a cara dele]]."""
+def measure(found):
+    """{campeão: {carta: (nota, é a cara dele)}}, do que `study` achou."""
+    return {c: {i: (fit + (1 - ANYONE) * g, fit >= OWN and x >= 0) for i, (fit, g, _, x) in l.items()} for c, l in found.items()}
+
+
+def letters(marks, colors, stretch=STRETCH):
+    """As letras de um campeão, da melhor carta para a pior dentro de cada cor: [[carta, letra, é a cara dele]]. Com `stretch` 1, a régua é toda a do campeão."""
     out = []
     for color in ("prisma", "ouro", "prata"):
         l = sorted(((x, int(i), own) for i, (x, own) in marks.items() if colors.get(i) == color), reverse=True)
         if len(l) < 6:                                              # pouca carta para comparar: melhor não dizer nada
             continue
         mid = median(x for x, _, _ in l)
-        rule = (max(.012, spread([max(-.07, min(.07, x - mid)) for x, _, _ in l])) / WIDE) ** STRETCH       # um punhado de cartas absurdas não estica a régua das outras
+        rule = (max(.012, spread([max(-.07, min(.07, x - mid)) for x, _, _ in l])) / WIDE) ** stretch       # um punhado de cartas absurdas não estica a régua das outras
         out += [[i, next(t for c, t in LETTERS if (x - mid) / rule >= c), int(own)] for x, i, own in l]
     return out

@@ -146,10 +146,10 @@ function hurry() { let n = 0; const go = async () => { try { await refresh(); } 
 const UPDATE_SAY = () => { const u = S.update; return !u.able ? "" : u.state === "procurando" ? "Procurando." : u.state === "baixando" ? `Baixando a ${esc(u.version)}, ${u.pct}%.` : u.state === "pronta" ? `A ${esc(u.version)} está baixada, pronta para entrar.` : u.state === "marcada" ? `A ${esc(u.version)} entra assim que ${WAITING[u.why] || "der"}.` : u.state === "trocando" ? "Atualizando." : u.error ? esc(u.error) : u.at ? `Você está na mais nova. Procurei ${ago(u.at * 1000)}.` : "Procuro sozinho a cada dez minutos."; };
 
 // ---------- escolher ----------
-const TABS = { "": "Para você", builds: "Builds", melhores: "Melhores picks", tier: "Tier list", conjunto: "Meu conjunto", tabela: "Tabela", confrontos: "Confrontos", aram: "ARAM" };
+const TABS = { "": "Para você", builds: "Builds", melhores: "Melhores picks", tier: "Tier list", conjunto: "Meu conjunto", tabela: "Tabela", confrontos: "Confrontos", aram: "ARAM", arena: "Arena" };
 async function viewPick(tabName = "") {
   const head = `<h1>Campeões</h1><div class="tabs">${Object.entries(TABS).map(([k, t]) => `<a href="#escolher${k ? "/" + k : ""}" ${k === tabName ? 'aria-current="page"' : ""}>${t}</a>`).join("")}</div>`;
-  if (tabName) { main.innerHTML = head + '<div id="out"></div>'; return ({ builds: viewBuilds, melhores: viewBest, tier: viewTiers, conjunto: viewPool, tabela: viewTable, confrontos: viewDuels, aram: viewAram }[tabName] || viewTiers)(); }
+  if (tabName) { main.innerHTML = head + '<div id="out"></div>'; return ({ builds: viewBuilds, melhores: viewBest, tier: viewTiers, conjunto: viewPool, tabela: viewTable, confrontos: viewDuels, aram: viewAram, arena: viewArena }[tabName] || viewTiers)(); }
   pick.role ||= S.role;
   const names = Object.entries(D.champs).sort((a, b) => a[1].name.localeCompare(b[1].name, "pt-BR"));
   main.innerHTML = head + `
@@ -243,6 +243,7 @@ async function sendBuild(btn, champ, role, enemy) {
 const sentText = r => {
   if (r.errors.length) return r.errors.join(" ");
   const what = [r.runas && "runas ativas", r.itens && "itens na loja", r.feiticos && "feitiços trocados"].filter(Boolean);
+  if (r.role === "ARENA") return `Build de ${cname(r.champ)} para a Arena enviada: ${list3(what) || "nada para enviar"}.`;
   return `Build "${r.option?.title || "Mais popular"}" de ${cname(r.champ)}${r.role === "ARAM" ? " no ARAM" : r.enemy ? " contra " + cname(r.enemy) : ""} enviada: ${list3(what) || "nada para enviar"}.`;
 };
 
@@ -312,7 +313,7 @@ async function tickNow() {
   nowTimer = setTimeout(tickNow, 1300);
 }
 const focusLine = f => !f ? "" : `<p class="training"><b>Seu treino</b><span>${esc(f.title)}. <span class="dim">${esc(f.line)}</span></span></p>`;
-const SCENES = { ban: "Banimento", picks: "Escolha", travado: "Confirmado", jogo: "Partida", aram: "Seleção de ARAM", aramjogo: "Partida de ARAM" };
+const SCENES = { ban: "Banimento", picks: "Escolha", travado: "Confirmado", jogo: "Partida", aram: "Seleção de ARAM", aramjogo: "Partida de ARAM", arena: "Seleção da Arena", arenajogo: "Partida da Arena" };
 const spellBar = d => d.spells?.every(Boolean) ? `<div class="panel spellbar"><h3>Seus feitiços</h3>${keysBox(d.spells)}</div>` : "";
 const idle = n => `<h1>${{ Matchmaking: "Procurando partida", ReadyCheck: "Partida encontrada", Lobby: "No saguão", GameStart: "Carregando a partida", InProgress: "Partida em andamento", EndOfGame: "Partida encerrada", WaitingForStats: "Partida encerrada", PreEndOfGame: "Partida encerrada" }[n.phase] || "Nada acontecendo agora"}</h1>
   <div class="empty"><p>${n.phase === "InProgress" ? "Esperando o jogo liberar os dados da partida." : n.phase ? "Quando a seleção de campeões abrir, banimentos e picks aparecem aqui sozinhos." : "Abra o cliente do LoL. Na seleção de campeões, banimentos e picks aparecem aqui sozinhos."}</p>
@@ -327,6 +328,7 @@ const takeBtn = (d, id) => !d.turn ? "" : id === d.hover ? '<span class="tag">Es
 function inDraft(n) {
   const d = n.draft, faces = (l, t) => `<div><p class="dim">${t}</p><div class="row" style="gap:5px;margin-top:5px">${l.map(c => champ(c, 30)).join("") || '<span class="dim">ninguém ainda</span>'}</div></div>`;
   if (d.other) return `<h1>Seleção aberta</h1><div class="empty"><p>Este modo tem regras próprias, então o Nome Banido fica de fora e não mexe nas suas runas.</p></div>`;
+  if (d.arena) return `<h1>Seleção da Arena</h1><p class="dim" style="margin-top:6px">${d.champ ? "O que comprar, quais prismáticos rendem e o tier de cada carta." : "Mostre ou confirme um campeão, e a build da Arena aparece aqui."}</p>${d.champ ? `${sentBox(d, d.champ, "ARENA", null, n)}${arenaSheet(d.sheet)}` : ""}`;
   if (d.aram) return `<h1>Seleção de ARAM</h1><p class="dim" style="margin-top:6px">O seu campeão e os do banco, do mais forte para o mais fraco neste modo.</p>
     <ul class="bench">${(d.bench_power || []).map(b => `<li class="panel ${b.mine ? "mine" : ""}">${champ(b.champ, 54)}<b>${esc(cname(b.champ))}</b><span class="num ${b.wr >= .51 ? "up" : b.wr && b.wr < .49 ? "down" : ""}">${b.wr ? pct(b.wr) : "sem dado"}</span><small>${b.mine ? "com você" : "no banco"}</small></li>`).join("")}</ul>
     ${d.hover ? sentBox(d, d.hover, "ARAM", null, n) : ""}${spellBar(d)}<p style="margin-top:16px"><a class="btn" href="#escolher/aram" data-aram="${d.hover}">Ver as builds de ${esc(cname(d.hover))}</a></p>`;
@@ -360,15 +362,16 @@ function inGame(n) {
       <div class="goal ${off}" role="img" aria-label="${f.cs} de farm, com meta de ${f.goal}"><i style="width:${(f.cs / top * 100).toFixed(1)}%"></i><b style="left:${(f.goal / top * 100).toFixed(1)}%"></b></div>
       <p class="num">${nf(f.pm, 1)} por minuto</p>
       <p class="help">A meta é ${{ "sua meta": "a que você escolheu", "seus rivais": "a média dos seus rivais de rota nesse minuto", "seu ritmo normal": "o seu próprio ritmo nesse minuto, que já é melhor que o dos seus rivais", "meta padrão": "um valor padrão, até haver partidas suas suficientes" }[f.source]}. O jogo só informa o farm de 10 em 10, então o resto é estimativa.</p></section>`;
-  const reach = Math.max(5000, Math.abs(g.team) * 1.1);
-  const gold = `<section><h2>Ouro em itens</h2><p class="huge num ${tone(g.team)}">${g.team ? sign(g.team) : "0"}</p><p class="num">${g.team > 0 ? "seu time na frente" : g.team < 0 ? "seu time atrás" : "times iguais"}, ${nf(g.ours)} contra ${nf(g.theirs)}</p>
+  const reach = Math.max(5000, Math.abs(g?.team || 0) * 1.1);
+  const gold = !g ? "" : `<section><h2>Ouro em itens</h2><p class="huge num ${tone(g.team)}">${g.team ? sign(g.team) : "0"}</p><p class="num">${g.team > 0 ? "seu time na frente" : g.team < 0 ? "seu time atrás" : "times iguais"}, ${nf(g.ours)} contra ${nf(g.theirs)}</p>
       <div class="pull" role="img" aria-label="Diferença de ouro em itens: ${sign(g.team)}"><i class="${g.team < 0 ? "l" : "r"}" style="width:${(Math.abs(g.team) / reach * 50).toFixed(1)}%"></i></div>
       ${rows.length ? `<table class="lanes">${rows.map(r => `<tr class="${r.me ? "me" : ""}"><td>${champ(r.a, 26)}<td class="num">${nf(r.worth[0])}<td class="num ${tone(r.d)}">${r.d ? sign(r.d) : "0"}<td class="num">${nf(r.worth[1])}<td>${champ(r.b, 26)}</tr>`).join("")}</table>` : ""}<p class="help">Soma do preço dos itens no placar. O ouro que o inimigo ainda não gastou o jogo não mostra a ninguém.</p></section>`;
   const next = skill || it ? `<section class="panel"><h2>Seu próximo passo</h2><div class="row" style="gap:22px">${skill ? `<span class="row"><b class="keycap ${skill.free ? "on" : ""}">${skill.key}</b><span>Próximo ponto<small class="dim" style="display:block">${skill.order.length ? "Maximize " + skill.order.join(", ") : ""}</small></span></span>` : ""}
         ${it ? it.list.map(i => `<span class="row">${icon(i.id, 44)}<span>${esc(i.name)}<small class="dim" style="display:block">${i.miss ? `faltam ${nf(i.miss)} de ouro` : "já dá para comprar"}</small></span></span>`).join("") : ""}</div></section>` : "";
   const mix = dm ? mixBox(dm.ours, dm.theirs, { hold: dm.hold }) : "";
   const objs = o ? `<section class="panel"><h2>Objetivos</h2>${o.buff ? `<p class="buff ${o.buff.ours ? "up" : "down"}"><b>${esc(o.buff.name)} ${o.buff.ours ? "de vocês" : "deles"}</b> por mais ${clock(o.buff.until - t)}, ${o.buff.holders} com o bônus</p>` : ""}<ul class="mini one">${o.next.map(x => `<li><span><b>${esc(x.name)}</b></span><span class="num">${left(x.at)}</span></li>`).join("")}${o.down.map(x => `<li><span class="dim">${esc(x.name)} volta</span><span class="num dim">${clock(x.at - t)}</span></li>`).join("")}<li><span class="dim">Dragões</span><span class="num">${o.drakes[0]} a ${o.drakes[1]}</span></li></ul></section>` : "";
-  const head = `<h1>${n.hud.rift ? "Partida" : "ARAM"} em andamento, ${clock(t)}</h1><p class="dim" style="margin-top:6px">Os mesmos números dos painéis, para quem usa uma segunda tela.</p>`;
+  const head = `<h1>${n.hud.rift ? "Partida" : n.hud.arena ? "Arena" : "ARAM"} em andamento, ${clock(t)}</h1><p class="dim" style="margin-top:6px">Os mesmos números dos painéis, para quem usa uma segunda tela.</p>`;
+  if (n.hud.arena) return `${head}<div class="stack" style="margin-top:16px">${next}${m.arena ? arenaSheet(m.arena) : ""}</div>`;
   if (!n.hud.rift) return `${head}${soreBox(n.hud.tilt)}<div class="big">${gold}<div class="stack">${next}${mix}</div></div>${m.aram ? `<div style="margin-top:16px">${aramSheet(m.aram)}</div>` : ""}<div style="margin-top:16px">${scoutBox(n.scout)}</div>`;
   return `${head}${soreBox(n.hud.tilt)}${m.error ? `<p class="down" style="margin-top:12px">${esc(m.error)}</p>` : ""}${m.seats ? `<div class="table">${seatsBox(m.seats)}</div>` : ""}${briefBox(m.brief, n.ai, n.hud.level)}<div class="big"><div class="stack">${farm || ""}${next}</div>${gold}</div>
     <div class="cols" style="margin-top:16px"><div class="stack">${duelBox(m.duel)}${spareBox(m.spare)}${m.needs ? answersBox(m.answers, m.needs) : ""}${m.plan ? planBox(m.plan, m.brief) + curveBox(m.plan.curve) : ""}</div>

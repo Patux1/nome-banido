@@ -98,7 +98,7 @@ async function viewSim() {
     }
     if (act === "now") {
       const { draft: d } = await api("/api/now");
-      if (!d || d.aram || d.other) return toast("Não há uma seleção com rotas aberta agora.");
+      if (!d || d.aram || d.arena || d.other) return toast("Não há uma seleção com rotas aberta agora.");
       sim.role = d.role; sim.ours = { ...d.mates }; if (d.locked) sim.ours[d.role] = d.locked;
       sim.theirs = Object.fromEntries(Object.entries(d.lanes || {}).map(([c, r]) => [r, +c])); sim.bans = d.bans; viewSim();
     }

@@ -94,10 +94,10 @@ class Seals:
             x += step * k
         return out, round(x), round(t["base"] * k)
 
-    def picture(self, tier, look="losango", height=1080, wide=None, place=None, of=None):
-        """(largura, altura, pontos RGBA já multiplicados, meio x, meio y). O meio é o lugar da beirada de cima da carta, em que o emblema fica centrado."""
+    def picture(self, tier, look="losango", height=1080, wide=None, place=None, of=None, item=False):
+        """(largura, altura, pontos RGBA já multiplicados, meio x, meio y). O meio é o lugar da beirada de cima da carta, em que o emblema fica centrado. Item é o primeiro, carta é a primeira."""
         scale = max(.75, round(height / 1080, 3))
-        key = tier, look, scale, wide, place, of
+        key = tier, look, scale, wide, place, of, item
         if key in self.done:
             return self.done[key]
         rows, mx, my = self.mark(tier, look, scale)
@@ -119,7 +119,7 @@ class Seals:
                 if k > 0:
                     over(x, y, (*(v * k for v in c), 255 * k) if not away or tier in WARM else (0., 0., 0., 255 * k))
         if place and of:
-            glyphs, _, base = self.letters(f"{place}ª de {of}", scale)
+            glyphs, _, base = self.letters(f"{place}{'º' if item else 'ª'} de {of}", scale)
             x0, y0 = cx + round((SIDE / 2 + 5) * scale), cy - round(9 * scale) - base
             for shade in (True, False):
                 for part, dx in glyphs:
