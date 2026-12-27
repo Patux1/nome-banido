@@ -283,7 +283,7 @@ class Hud:
             "rows": rows, "skill": self.skill(ap, self.key(me)), "item": self.next_item(me.get("items") or [], x["s"].get("g", 0)), "kit": self.kit(me.get("items") or []),
             "damage": self.damage(ours, theirs, spot, look, ap.get("championStats") or {}) if theirs else None,
             "foes": [{"champ": self.key(p), "spells": self.spells(p)} for p in sorted(theirs, key=lambda p: ROLES.index(spot[id(p)]) if id(p) in spot else 9) if self.key(p)],
-            "objs": self.objectives(g, t, me["team"]) if mode == "CLASSIC" else None}      # a Partida Rápida tem outros horários
+            "objs": self.objectives(g, t, me["team"]) if mode == "CLASSIC" else None}      # o Jogo Dinâmico tem outros horários
 
     def view(self):
         """A última leitura, com o relógio andando entre uma e outra."""

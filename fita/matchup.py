@@ -239,8 +239,14 @@ class Matchup:
     def __init__(self, svc):
         self.svc, self.last = svc, None                    # o último resumo pronto, para a tela de carregamento, quando a seleção já fechou e o jogo ainda não responde
 
-    def keep(self, role, ours, theirs):
+    def keep(self, role, ours, theirs, shown=False):
+        """Guarda o resumo que o painel mostra. `shown`: a partida já abriu, e o que dava para provar pelos feitiços já foi provado."""
         self.last = self.view(role, ours, theirs)
+        d = self.last and self.svc.seats.rival(role)
+        if d and d["champ"] == theirs[role]:                     # dois campeões deles cabem na sua rota: o app avisa que chutou, e confere quando a partida carregar
+            who = {"JUNGLE": "o caçador deles"}.get(role, "o seu rival de rota")
+            self.last["doubt"] = f"{self.svc.st.champ_name(d['champ'])} é palpite: {who} também pode ser {self.svc.st.champ_name(d['other'])}. " + (
+                "Se for, troque os dois em Quem joga em cada rota, no Ao vivo." if shown else "Confiro sozinho quando a partida carregar.")
         return self.last
 
     def cid(self, c):

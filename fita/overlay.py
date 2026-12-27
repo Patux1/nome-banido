@@ -417,7 +417,7 @@ class Ring(Panel):
 
 
 class Tag(Panel):
-    """O selo com o tier, na beirada de cima de uma carta do ARAM do Caos. Nunca pega clique, nem com o Tab apertado: embaixo dele tem uma carta para você escolher."""
+    """O selo com o tier, na beirada de cima de uma carta do ARAM: Desordem. Nunca pega clique, nem com o Tab apertado: embaixo dele tem uma carta para você escolher."""
     def __init__(self, app, n):
         super().__init__(app, f"carta{n}", 62, 46, lambda w, h: (0, 0))
         self.spot = [0, 0]
@@ -461,7 +461,7 @@ class Overlay:
         self.dpi, self.size = self.root.winfo_fpixels("1i") / 96, 100          # a escala do Windows, e o tamanho que você escolheu, em %
         self.k, self.f = self.dpi, self.fonts()
         left, right = lambda y: lambda w, h: (int(w * .012), int(h * .4 + y * self.k)), lambda y, size: lambda w, h: (int(w * .988 - size * self.k), int(h * .14 + y * self.k))
-        self.tags = [Tag(self, n) for n in range(3)]
+        self.tags = [Tag(self, n) for n in range(5)]                 # quase sempre são três cartas, e com o Maestro Jhin são quatro
         self.ring, self.fields = Ring(self), {}                      # a moldura do minimapa, e onde o jogo e o cliente estão na tela
         self.panels = {
             "brief": Panel(self, "brief", 330, 170, lambda w, h: (int(w * .012), int(h * .03))),
@@ -527,7 +527,7 @@ class Overlay:
             if self.lost > 12:                       # o app fechou: vai junto
                 self.root.destroy()
                 return
-        self.root.after(300 if self.data.get("chaos") else 800, self.poll)       # no ARAM do Caos o selo tem que chegar junto com a carta
+        self.root.after(300 if self.data.get("chaos") else 800, self.poll)       # no ARAM: Desordem o selo tem que chegar junto com a carta
 
     def load(self):
         """Busca os ícones em segundo plano. Quem cria a imagem é a janela, na vez dela."""
@@ -642,7 +642,7 @@ class Overlay:
                 want[name] = bool(v) and how != "nao" and (self.edit or (load or play) and (self.loose or how == "sempre" or how == "auto" and bool(load or v["fresh"])))
                 continue
             ok = bool(v) and (name != "farm" or v["ready"]) and how != "nao" and (self.edit or play)
-            if name == "tilt":                                       # é na mesma hora que o ARAM do Caos oferece as cartas: aí quem fica são elas
+            if name == "tilt":                                       # é na mesma hora que o ARAM: Desordem oferece as cartas: aí quem fica são elas
                 want[name] = ok and (self.edit or not d.get("cards"))
                 continue
             want[name] = ok and (self.loose or how == "sempre" or how == "auto" and self.off_track(name, src))
@@ -824,7 +824,7 @@ class Overlay:
 
     def lines_brief(self, d, whole):
         """[(campeão ou None, linhas)]. No carregamento, quando dá tempo de ler, vai tudo. Na partida, só os níveis e o principal."""
-        rows = [(None, self.wrap(t, "small", 302, 4 if whole else 2)) for t in ((d["say"], d["do"], d["late"]) if whole else (d["say"], d["short"])) if t]
+        rows = [(None, self.wrap(t, "small", 302, 4 if whole else 2)) for t in ((d.get("doubt"), d["say"], d["do"], d["late"]) if whole else (d["say"], d["short"])) if t]
         return rows + [(c, self.wrap(t, "small", 270)) for c, t in d["watch"][:2] if whole]
 
     def tall_brief(self, d, whole):
@@ -849,12 +849,13 @@ class Overlay:
             if d.get("level") and min(11, d["level"]) == n + 1:
                 cv.create_rectangle((a - 1.5) * k, 41.5 * k, (a + 26.5) * k, 64.5 * k, outline=SUN, width=1.6 * k)
         y = 74
+        odd = bool(whole and d.get("doubt"))                     # a primeira linha é o aviso de que o rival é palpite
         for m, (c, rows) in enumerate(self.lines_brief(d, whole)):
             tall = max(17 * len(rows), 24 if c else 0)
             if c:
                 self.icon(cv, 14, y, "champ", c, 24)
             for n, line in enumerate(rows):
-                self.text(cv, 46 if c else 14, y + tall / 2 + 17 * (n - (len(rows) - 1) / 2), line, "small", INK if m < 2 else DIM)
+                self.text(cv, 46 if c else 14, y + tall / 2 + 17 * (n - (len(rows) - 1) / 2), line, "small", SUN if odd and not m else INK if m < 2 + odd else DIM)
             y += tall + 7
 
     def draw_tilt(self, cv, d):

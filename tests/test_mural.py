@@ -57,7 +57,7 @@ class Lista(Base):
     def test_cada_fila_no_seu_filtro(self):
         for queue, mode, kind, name in ((420, "CLASSIC", "solo", "Solo/duo"), (440, "CLASSIC", "flex", "Flex"), (400, "CLASSIC", "normal", "Normal"), (430, "CLASSIC", "normal", "Escolha às Cegas"),
                                         (480, "SWIFTPLAY", "normal", "Jogo Dinâmico"), (490, "CLASSIC", "normal", "Jogo Rápido"), (700, "CLASSIC", "clash", "Clash"), (450, "ARAM", "aram", "ARAM"), (100, "ARAM", "aram", "ARAM"),
-                                        (2400, "KIWI", "caos", "ARAM do Caos"), (1700, "CHERRY", "arena", "Arena"), (900, "URF", "urf", "URF"), (890, "CLASSIC", "bots", "Contra bots"), (0, "CLASSIC", "outros", "Personalizada"),
+                                        (2400, "KIWI", "caos", "ARAM: Desordem"), (1700, "CHERRY", "arena", "Arena"), (900, "URF", "urf", "URF"), (890, "CLASSIC", "bots", "Contra bots"), (0, "CLASSIC", "outros", "Personalizada"),
                                         (1300, "NEXUSBLITZ", "outros", "Outro modo")):
             self.assertEqual((board.kind(queue, mode), board.title(queue, mode)), (kind, name), queue)
         self.assertEqual(board.title(1300, "NEXUSBLITZ", {"1300": "Blitz do Nexus"}), "Blitz do Nexus")
@@ -68,7 +68,7 @@ class Lista(Base):
         self.keep(c, a, e, d, b)
         v = board.view(self.s)
         self.assertEqual([r["id"] for r in v["rows"]], [f"BR1_{g['gameId']}" for g in (a, b, c, d, e)])            # da mais nova para a mais velha
-        self.assertEqual((v["kinds"], v["total"], v["of"]), ([["solo", "Solo/duo", 1], ["normal", "Normal", 1], ["aram", "ARAM", 2], ["caos", "ARAM do Caos", 1]], 5, 5))
+        self.assertEqual((v["kinds"], v["total"], v["of"]), ([["solo", "Solo/duo", 1], ["normal", "Normal", 1], ["aram", "ARAM", 2], ["caos", "ARAM: Desordem", 1]], 5, 5))
         self.assertEqual(self.ids("aram"), [f"BR1_{a['gameId']}", f"BR1_{d['gameId']}"])
         v = board.view(self.s, "aram", 1)
         self.assertEqual((v["kind"], v["total"], v["of"], len(v["rows"])), ("aram", 5, 2, 1))

@@ -205,6 +205,24 @@ class Client:
             return "rift" if mode in ("CLASSIC", "SWIFTPLAY", "PRACTICETOOL") else "aram" if mode in ("ARAM", "KIWI") else "outro"
         return {None: None, 0: None, 11: "rift", 12: "aram"}.get(place.get("id"), "outro")
 
+    def lineup(self):
+        """Os dois times da partida que está carregando, com o que a tela de carregamento mostra: [{campeão: (rota da fila ou None, {feitiços})}, ...], o seu primeiro.
+        Vazio se o cliente não disser."""
+        try:
+            g = (self.get("/lol-gameflow/v1/session") or {}).get("gameData") or {}
+        except ClientError:
+            return []
+        teams = [[p for p in g.get(k) or [] if isinstance(p, dict) and p.get("championId")] for k in ("teamOne", "teamTwo")]
+        spells = {p.get("championId"): {p.get("spell1Id"), p.get("spell2Id")} for p in g.get("playerChampionSelections") or [] if isinstance(p, dict)}
+        if not all(teams):
+            return []
+        me = (self.seen or {}).get("puuid")
+        if any(p.get("puuid") == me for p in teams[1]) and me:
+            teams.reverse()
+        both = {p["championId"] for p in teams[0]} & {p["championId"] for p in teams[1]}                 # o mesmo campeão dos dois lados: não dá para saber de quem é o feitiço
+        role = lambda p: {"MID": "MIDDLE", "BOT": "BOTTOM", "ADC": "BOTTOM", "SUPPORT": "UTILITY"}.get(str(p.get("selectedPosition") or "").upper(), str(p.get("selectedPosition") or "").upper())
+        return [{p["championId"]: (role(p) if role(p) in ROLES else None, set() if p["championId"] in both else spells.get(p["championId"], set()) - {None}) for p in t} for t in teams]
+
     def champ_select(self):
         try:
             return self.get("/lol-champ-select/v1/session")

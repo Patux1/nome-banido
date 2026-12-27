@@ -1,7 +1,7 @@
-"""ARAM e Caos: a build que mais jogam e outras que mudam de verdade o jeito de jogar.
+"""ARAM e ARAM: Desordem: a build que mais jogam e outras que mudam de verdade o jeito de jogar.
 
 O OP.GG guarda poucos caminhos de ARAM por campeão. As variações vêm do que já foi testado no
-Rift com o mesmo campeão, e a tela diz isso. As cartas do Caos ficam em cards.py.
+Rift com o mesmo campeão, e a tela diz isso. As cartas do Desordem ficam em cards.py.
 """
 from collections import Counter
 

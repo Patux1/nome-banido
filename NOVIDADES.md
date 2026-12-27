@@ -2,17 +2,25 @@
 
 O que está aqui aparece no aviso de versão nova, dentro do app. Uma linha por item, na linguagem de quem joga.
 
+## 1.1.13
+
+- Correção: com quatro cartas para escolher, quando o Maestro Jhin está em cena, os selos não apareciam. Agora aparecem com quantas cartas houver.
+- Correção: o caçador inimigo ficava errado a partida inteira quando a dedução da seleção errava. Agora quem tem Golpear é o caçador, e plano, chance, build e IA se refazem sozinhos.
+- O palpite já se corrige na tela de carregamento, pelos feitiços que o jogo mostra ali.
+- Quando dois campeões deles cabem na sua rota, o resumo avisa que é palpite e diz quem é o outro.
+- O modo passou a se chamar ARAM: Desordem, como no cliente.
+
 ## 1.1.12
 
-- Filtro em Partidas: veja todas as suas partidas, ou só Solo/duo, Flex, Normal, ARAM, ARAM do Caos, Arena e os outros modos que você jogou.
+- Filtro em Partidas: veja todas as suas partidas, ou só Solo/duo, Flex, Normal, ARAM, ARAM: Desordem, Arena e os outros modos que você jogou.
 - Cada filtro tem o seu resumo: vitórias, KDA, tempo de jogo e campeões mais jogados.
-- As partidas que o coach não analisa abrem o placar completo, com itens e, no ARAM do Caos, as cartas de cada um com o tier.
+- As partidas que o coach não analisa abrem o placar completo, com itens e, no ARAM: Desordem, as cartas de cada um com o tier.
 - As ranqueadas também ganharam o placar, em um link no alto da análise.
 - Depois de um ARAM ou de uma normal, a partida entra na lista em um ou dois minutos.
 
 ## 1.1.11
 
-- Tier das cartas no ARAM do Caos: na hora de escolher, cada carta ganha um selo de S a D para o seu campeão, bem em cima dela.
+- Tier das cartas no ARAM: Desordem: na hora de escolher, cada carta ganha um selo de S a D para o seu campeão, bem em cima dela.
 - A lista inteira de cartas de cada campeão, por cor, está em Campeões, na aba ARAM, e no Ao vivo durante a partida.
 - Saiu a lista antiga de aprimoramentos mais escolhidos: ela só trazia os mais fracos, e isso enganava.
 - Se um painel der erro no meio do jogo, os outros continuam na tela.

@@ -304,6 +304,21 @@ class Engine:
         best = max(permutations(roles, len(champs)), key=lambda rs: sum(math.log(odds[c][r] + .005) for c, r in zip(champs, rs)), default=())
         return {r: c for c, r in zip(champs, best) if odds[c][r] >= sure}
 
+    def doubts(self, champs, roles, best):
+        """O quanto a divisão de `guess_lanes` é certa: {rota: [(campeão, chance)]}, do mais provável para o menos, somando todas as divisões possíveis.
+        Ekko e Sylas no mesmo time, por exemplo: os dois vão ao meio e à selva, e a dedução é quase cara ou coroa."""
+        odds, total = {c: self.role_odds(c) for c in champs}, defaultdict(float)
+        for rs in permutations(roles, len(champs)):
+            weight = math.prod(odds[c][r] + .005 for c, r in zip(champs, rs))
+            for c, r in zip(champs, rs):
+                total[r, c] += weight
+        out = {}
+        for r, first in best.items():
+            whole = sum(total[r, c] for c in champs) or 1
+            rest = sorted(((c, total[r, c] / whole) for c in champs if c != first), key=lambda x: -x[1])
+            out[r] = [(first, total[r, first] / whole), *rest]
+        return out
+
     def farm_curve(self, reports):
         """A régua do painel de farm: seu normal ou o dos seus rivais, o que for mais exigente.
         Devolve (de quem é, farm médio em cada minuto)."""

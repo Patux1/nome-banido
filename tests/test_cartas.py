@@ -1,4 +1,4 @@
-"""As cartas do ARAM do Caos: o tier de cada uma, o nome lido na tela e o selo em cima dela.
+"""As cartas do ARAM: Desordem: o tier de cada uma, o nome lido na tela e o selo em cima dela.
 
 Roda junto com os outros: python -m unittest discover tests. No Windows, também lê um texto de verdade com o leitor do sistema.
 """
@@ -211,6 +211,38 @@ class Leitura(unittest.TestCase):
             mid = [w / 2 + k * cards.PITCH * h for k in (-1, 0, 1)]
             self.assertEqual(self.names([["Eureca", mid[0], .41 * h], ["Omnialma", mid[1], .41 * h], ["Possuído", mid[2], .41 * h]], w, h), [(0, "Eureca"), (1, "Omnialma"), (2, "Possuído")], (w, h))
 
+    def test_quatro_cartas(self):
+        """O Maestro Jhin libera uma quarta opção, e aí nenhuma carta fica no meio da tela. Aconteceu: o app só procurava três, e não aparecia tier de nada."""
+        four = ("Mão do Barão", "Eureca", "Pão com Geleia", "Omnialma")
+        for w, h in ((1920, 1080), (2560, 1440), (3440, 1440), (1366, 768)):
+            for p in (cards.PITCH, .3, .27):                                                # do tamanho de sempre, ou apertadas para caber
+                mid = [w / 2 + k * p * h for k in (-1.5, -.5, .5, 1.5)]
+                lines = [[n, x + d, (.41 + e) * h] for n, x, d, e in zip(four, mid, (3, -2, 0, 4), (0, .002, -.001, 0))]
+                got = self.c.read([at(*l, h=h) for l in lines], w, h)
+                self.assertEqual([self.c.card(x["id"])["name"] for x in got], list(four), (w, h, p))
+                self.assertTrue(all(abs(x["x"] - m) <= .012 * h for x, m in zip(got, mid)), (w, h, p, got))
+                self.assertEqual({x["of"] for x in got}, {4})
+        self.assertEqual(self.names([[four[0], W / 2 - 1.5 * cards.PITCH * H, 440], [four[2], W / 2 + .5 * cards.PITCH * H, 440]]), [(0, four[0]), (2, four[2])])      # duas não deram para ler
+
+    def test_quatro_cartas_com_nome_em_duas_linhas_e_descricao(self):
+        x = [W / 2 + k * cards.PITCH * H for k in (-1.5, -.5, .5, 1.5)]
+        lines = [["Aprimorar", x[0], 428], ["Dança da Morte", x[0], 454], ["Eureca", x[1], 440], ["Pão", x[2] - 40, 440], ["com Queijo", x[2] + 18, 440], ["Possuído", x[3], 441],
+                 ["Ganhe 30% de Omnialma", x[1], 512], ["Omnialma", x[2], 512], ["a cada abate", x[3], 512], ["Mão do Barão", x[0], 540]]
+        self.assertEqual(self.names(lines), [(0, "Aprimorar Dança da Morte"), (1, "Eureca"), (2, "Pão com Queijo"), (3, "Possuído")])
+
+    def test_selo_em_cima_das_quatro(self):
+        c, box = shelf(), [0, 0, W, H]
+        x = [W / 2 + k * cards.PITCH * H for k in (-1.5, -.5, .5, 1.5)]
+        four = [at(n, m, 440) for n, m in zip(("Mão do Barão", "Eureca", "Pão com Geleia", "Omnialma"), x)]
+        self.assertEqual(c.look(four, box, 103), 4)
+        self.assertEqual([y["x"] for y in c.now()], [round(m) for m in x])
+        self.assertTrue(all(y["tier"] for y in c.now()))
+        c.look(four[:1] + four[2:], box, 103)
+        self.assertEqual(len(c.now()), 4)                                                    # uma escapou nesta leitura: fica até a próxima
+        three = [at(n, m, 440) for n, m in zip(("Possuído", "Eureca", "Omnialma"), MID)]
+        c.look(three, box, 103)
+        self.assertEqual([y["name"] for y in c.now()], ["Possuído", "Eureca", "Omnialma"])     # veio outra escolha, com três: nada da anterior sobra
+
     def test_nome_fora_do_lugar_nao_e_carta(self):
         self.assertEqual(self.names([["Eureca", MID[0] + 120, 440], ["Omnialma", MID[1] + 100, 440]]), [])
         self.assertLess(len(self.names([["Eureca", MID[0], 380], ["Omnialma", MID[1], 520]])), 2)         # títulos em alturas diferentes: nunca são as duas
@@ -245,6 +277,19 @@ class Leitura(unittest.TestCase):
 
 
 class Olho(unittest.TestCase):
+    def test_dois_titulos_na_mesma_linha(self):
+        """Com as cartas lado a lado, o leitor às vezes entrega dois títulos como uma linha só. O espaço entre as palavras diz onde cortar."""
+        w = lambda text, x, n=60: (x, 100, x + n, 122, text)
+        self.assertEqual(eye.split("Mão do Barão Eureca", [w("Mão", 100), w("do", 168, 30), w("Barão", 206), w("Eureca", 480)]), [["Mão do Barão", 100, 266, 111.], ["Eureca", 480, 540, 111.]])
+        self.assertEqual(eye.split("Pão com Queijo", [w("Pão", 100), w("com", 170), w("Queijo", 240)]), [["Pão com Queijo", 100, 300, 111.]])
+        self.assertEqual(eye.split("", []), [])
+
+    def test_a_faixa_pega_quatro_cartas(self):
+        for w, h in ((1920, 1080), (2560, 1440), (3440, 1440), (1280, 720), (3840, 2160)):
+            x, y, bw, bh, zoom = eye.band(w, h)
+            self.assertTrue(x <= w / 2 - (1.5 * cards.PITCH + .14) * h and bw * zoom <= eye.MOST + 2, (w, h, bw * zoom))
+        self.assertLessEqual(eye.band(3840, 2160, 2600)[2] * eye.band(3840, 2160, 2600)[4], 2602)     # Windows antigo só aceita imagem pequena
+
     def test_a_faixa_pega_os_titulos(self):
         for w, h in ((1920, 1080), (2560, 1440), (3440, 1440), (1280, 720), (1280, 1024)):
             x, y, bw, bh, zoom = eye.band(w, h)
@@ -410,6 +455,12 @@ class NoWindows(unittest.TestCase):
             lines = eye.glance(reader, [0, 0, W, H], lambda *a: (paint(titles, *size, round(25 * zoom)), *size))
             took = time.perf_counter() - t
             print(f"leitor {reader.lang}: {round(1000 * took)} ms, {lines}")
+            self.assertEqual([c.card(k["id"])["name"] for k in c.read(lines, W, H)], list(names))
+        for p in (cards.PITCH, .3):                                  # as quatro do Maestro Jhin
+            names = ("Mão do Barão", "Saque sua Espada", "Pão com Geleia", "Coragem do Colosso")
+            titles = [(n, (W / 2 + k * p * H - x) * zoom, (440 - y) * zoom) for n, k in zip(names, (-1.5, -.5, .5, 1.5))]
+            lines = eye.glance(reader, [0, 0, W, H], lambda *a: (paint(titles, *size, round(25 * zoom)), *size))
+            print(f"quatro cartas, até {reader.most} pontos de largura: {lines}")
             self.assertEqual([c.card(k["id"])["name"] for k in c.read(lines, W, H)], list(names))
 
     @unittest.skipUnless(overlay, "precisa de tkinter")

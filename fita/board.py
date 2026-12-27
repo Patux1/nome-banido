@@ -10,7 +10,7 @@ from .cards import MODE as CHAOS
 from .client import ClientError
 from .db import pack, unpack
 
-KINDS = {"solo": "Solo/duo", "flex": "Flex", "normal": "Normal", "clash": "Clash", "aram": "ARAM", "caos": "ARAM do Caos", "arena": "Arena", "urf": "URF", "bots": "Contra bots", "outros": "Outros modos"}
+KINDS = {"solo": "Solo/duo", "flex": "Flex", "normal": "Normal", "clash": "Clash", "aram": "ARAM", "caos": "ARAM: Desordem", "arena": "Arena", "urf": "URF", "bots": "Contra bots", "outros": "Outros modos"}
 QUEUES = {420: "solo", 440: "flex", 400: "normal", 430: "normal", 490: "normal", 480: "normal", 700: "clash", 720: "clash"}
 MODES = {"ARAM": "aram", CHAOS: "caos", "CHERRY": "arena", "URF": "urf", "ARURF": "urf", "SWIFTPLAY": "normal"}
 NAMES = {430: "Escolha às Cegas", 480: "Jogo Dinâmico", 490: "Jogo Rápido", 720: "Clash no ARAM", 0: "Personalizada"}          # os nomes que o cliente usa em português

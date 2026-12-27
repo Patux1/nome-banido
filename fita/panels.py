@@ -27,7 +27,7 @@ LOADING = ("GameStart", "InProgress", "Reconnect")          # a seleção fechou
 def brief(b, level=None, t=None):
     """O resumo da rota, para ler no carregamento e até a primeira troca. Só o seu nível anda, e ele está na sua barra de vida."""
     return {"title": b["title"], "stance": b["stance"], "me": b["me"], "foe": b["foe"], "cells": b["cells"], "level": level, "say": b["say"], "do": b["do"], "short": b["short"],
-            "watch": [[w["champ"], w["text"]] for w in b["watch"]], "late": b["late"], "fresh": t is None or t < 180}
+            "watch": [[w["champ"], w["text"]] for w in b["watch"]], "late": b["late"], "doubt": b.get("doubt"), "fresh": t is None or t < 180}
 
 
 def kit(st, k):

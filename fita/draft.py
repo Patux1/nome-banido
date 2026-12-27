@@ -77,6 +77,7 @@ class Draft:
         self.inside = {}                             # de que opção veio cada parte que está no cliente
         self.sending, self.poke = threading.Lock(), threading.Event()
         self._want, self._tried, self._since, self._show = None, None, 0., (None, 0)
+        self.asked = 99                              # quantas vezes já perguntou quem está na partida que carrega. Só pergunta depois de uma seleção
         self.deep = self.free = None                 # quem está fazendo a conta da mesa, e os campeões que a sua conta pode usar
 
     @staticmethod
@@ -268,7 +269,7 @@ class Draft:
             try:
                 if d["aram"]:
                     now["bench_power"] = self.svc.aram.bench(d["hover"], d["bench"])
-                    self.svc.cards.refresh()                 # a tabela das cartas do Caos é grande: baixa já, enquanto a partida não abre
+                    self.svc.cards.refresh()                 # a tabela das cartas do Desordem é grande: baixa já, enquanto a partida não abre
                 else:
                     ours, m1 = seats.place(d["allies"], "ours", {c: r for r, c in d["mates"].items()}, taken=(role,))
                     theirs, m2 = seats.place(d["enemies"], "theirs")
@@ -466,7 +467,7 @@ class Draft:
                 self.svc.seats.clear()
                 self.svc.ai.new_game()
                 self.svc.matchup.last = None
-                self.kind = self.svc.client.kind()
+                self.kind, self.asked = self.svc.client.kind(), 0
             if self.kind == "outro":                     # Arena, URF e especiais: a build do Rift só atrapalharia
                 self.now = {"other": True}
                 return 3
@@ -475,11 +476,37 @@ class Draft:
                 with self.svc.gg.rush("ja"):
                     self.update(s)
             return .8
+        if self.phase in ("GameStart", "InProgress", "Reconnect") and self.asked < 12 and self.kind == "rift":
+            self.asked += 1
+            if self.confirm():
+                self.asked = 99
+            return 1.5
         if self.phase not in ("ChampSelect", "GameStart", "InProgress", "Reconnect"):
             self.now = self._key = self._tried = self.choice = self.svc.matchup.last = None
             if before in ("GameStart", "InProgress", "Reconnect", "ChampSelect"):       # acabou: as rotas trocadas na mão eram daquela partida
                 self.svc.seats.clear()
         return 3
+
+    def confirm(self):
+        """A partida está carregando, e os feitiços dos dez já estão à vista. Se o palpite de rota da seleção estava errado, o resumo e a IA são refeitos agora. Devolve True quando deu para conferir."""
+        svc, me = self.svc, (self.now or {}).get("locked")
+        if svc.hud.view():                                       # a partida já abriu: daqui em diante quem confere é a leitura ao vivo
+            return True
+        before, got = dict(svc.seats.now["theirs"]), svc.seats.loading(svc.client.lineup(), me) if me else None
+        if not got or not svc.seats.seen["theirs"]:
+            return False
+        role, ours, theirs = got
+        if theirs != before or (svc.matchup.last or {}).get("doubt"):
+            def go():
+                try:
+                    svc.matchup.keep(role, ours, theirs, True)
+                    svc.ai.watch(me, role, theirs.get(role), tuple(theirs.values()), ours)
+                except RuntimeError as e:
+                    print(f"! o resumo da rota não foi refeito no carregamento: {e}")
+                finally:
+                    svc.db.close()
+            threading.Thread(target=go, daemon=True).start()
+        return True
 
     def run(self, stop):
         wait = 1

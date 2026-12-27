@@ -1,4 +1,4 @@
-"""As cartas do ARAM do Caos: o tier de cada uma para o seu campeão.
+"""As cartas do ARAM: Desordem: o tier de cada uma para o seu campeão.
 
 De onde vem o tier: AramHex, de czgreat, que soma dezenas de milhões de partidas do modo e publica o resultado sob CC BY-NC 4.0. O app baixa a tabela, compara
 cada carta com as outras da mesma cor naquele campeão e guarda só a letra. A Riot não deixa app nenhum mostrar taxa de vitória de aprimoramento, então ela não
@@ -25,7 +25,7 @@ FEW = 1500                                                          # com menos 
 PRIOR = 300                                                         # jogos no resultado médio do campeão que entram na conta, para amostra pequena não gritar
 CUT = ((1.2, "S"), (.45, "A"), (-.4, "B"), (-1.1, "C"), (-99, "D"))  # em desvios da carta do meio, entre as da mesma cor
 RARITY = {"prismatic": "prisma", "gold": "ouro", "silver": "prata", "kPrismatic": "prisma", "kGold": "ouro", "kSilver": "prata"}
-MODE = "KIWI"                                                       # como o jogo chama o ARAM do Caos
+MODE = "KIWI"                                                       # como o jogo chama o ARAM: Desordem
 
 
 def median(l):
@@ -88,7 +88,7 @@ def alike(a, b):
 class Cards:
     def __init__(self, svc):
         self.svc, self.db, self.lock, self.get, self.error, self._table, self._named = svc, svc.db, threading.Lock(), download, None, None, None
-        self.tried, self.book, self.held, self.at = 0., None, {}, 0.        # book: o índice de nomes já limpo. held: {lugar: (carta, leituras sem ver)} do que está na tela agora
+        self.tried, self.book, self.held, self.at, self.many = 0., None, [], 0., 0        # book: o índice de nomes já limpo. held: [(carta, leituras sem ver)] do que está na tela agora
 
     # --- a tabela ---------------------------------------------------------------------------------
     @property
@@ -174,7 +174,7 @@ class Cards:
             self.db.set("cartas_nomes", {"at": time.time(), "list": out, "arena": arena})
 
     def hand(self, champ, ids, chaos=True):
-        """As cartas que alguém escolheu na partida, na ordem. O tier só existe no ARAM do Caos. A que ainda não tem nome fica de fora."""
+        """As cartas que alguém escolheu na partida, na ordem. O tier só existe no ARAM: Desordem. A que ainda não tem nome fica de fora."""
         arena, tiers = (self.db.get("cartas_nomes") or {}).get("arena") or {}, self.tiers(champ) if chaos else {}
         out = [dict(self.card(i), tier=tiers.get(i)) if str(i) in self.named else {"id": i, "name": arena[str(i)][0] or arena[str(i)][1], "icon": arena[str(i)][2], "color": arena[str(i)][3], "tier": None}
                for i in ids if str(i) in self.named or str(i) in arena]
@@ -219,64 +219,86 @@ class Cards:
         n, x = max(((n, alike(t, n)) for n in self.index()), key=lambda y: y[1], default=("", 0.))
         return (self.index()[n][0], x) if x >= (.9 if len(n) < 8 else .8) else None
 
-    def rows(self, lines, mid, h):
-        """O que está escrito em uma carta, linha por linha: [(texto, x do meio, y)]. O leitor às vezes parte uma linha em pedaços, e aqui eles se juntam.
-        Título é centralizado: linha fora do meio da carta é outra coisa."""
+    @staticmethod
+    def rows(lines, h):
+        """O que foi lido, linha por linha: [[texto, onde começa, onde termina, y]]. O leitor às vezes parte um título em pedaços, e aqui eles se juntam.
+        Entre uma carta e outra sobra espaço, então duas nunca viram uma."""
         out = []
-        for text, x0, x1, y in sorted((l for l in lines if abs((l[1] + l[2]) / 2 - mid) < .135 * h), key=lambda l: l[3]):
-            if out and y - out[-1][0][3] < .014 * h:
-                out[-1].append((text, x0, x1, y))
+        for text, x0, x1, y in sorted(lines, key=lambda l: l[1]):
+            near = next((r for r in out if abs(r[3] - y) < .014 * h and -.02 * h < x0 - r[2] < .03 * h), None)
+            if near:
+                near[0], near[2], near[3] = f"{near[0]} {text}", max(near[2], x1), (near[3] + y) / 2
             else:
-                out.append([(text, x0, x1, y)])
-        rows = [(" ".join(p[0] for p in sorted(r, key=lambda p: p[1])), (min(p[1] for p in r) + max(p[2] for p in r)) / 2, sum(p[3] for p in r) / len(r)) for r in out]
-        return [r for r in rows if abs(r[1] - mid) < .05 * h]
+                out.append([text, x0, x1, y])
+        return out
+
+    @staticmethod
+    def fit(xs, w, h):
+        """(quantas cartas, distância entre elas, lugar de cada uma) que explica onde os títulos estão. As cartas ficam lado a lado, no meio da tela: três quase sempre,
+        e quatro quando o Maestro Jhin está em cena. None: isso não é a escolha de cartas."""
+        best = None
+        for n, tight, far, slack, rare in ((3, .31, .36, .045, 0), (4, .26, .36, .04, .004), (5, .24, .36, .035, .02), (2, .31, .4, .035, .02)):
+            alone = len(xs) == 1                                  # um título só se explica de muitos jeitos: aí vale apenas o lugar de sempre
+            for p in (PITCH, *(() if alone else (k / 200 for k in range(round(tight * 200), round(far * 200) + 1)))):
+                at = [(x - w / 2) / (p * h) + (n - 1) / 2 for x in xs]
+                spot = [round(x) for x in at]
+                off = max(abs(x - k) for x, k in zip(at, spot)) * p
+                if off < (.025 if alone else slack) and len(set(spot)) == len(spot) and 0 <= min(spot) and max(spot) < n:
+                    cost = off + abs(p - PITCH) * .1 + rare                                  # na dúvida, a distância de sempre e a quantidade mais comum
+                    if best is None or cost < best[0]:
+                        best = cost, n, p, spot
+        return best and best[1:]
 
     def read(self, lines, w, h):
-        """Do texto da tela para as cartas: até três, da esquerda para a direita. `lines`: [[texto, onde começa, onde termina, y do meio]] em pixels do jogo.
-        Em cada carta vale uma linha ou duas seguidas, porque nome comprido quebra. E os três títulos ficam na mesma altura: é isso que separa o título de uma palavra
-        da descrição que também é nome de carta, como Power."""
-        found = []                                                  # (lugar, carta, semelhança, tamanho, x, y)
-        for k in (-1, 0, 1):
-            rows = self.rows(lines, w / 2 + k * PITCH * h, h)
-            pairs = [(f"{a[0]} {b[0]}", (a[1] + b[1]) / 2, (a[2] + b[2]) / 2) for a, b in zip(rows, rows[1:]) if b[2] - a[2] < .05 * h]
-            for text, x, y in rows + pairs:
-                got = self.find(text)
-                if got:
-                    found.append((k + 1, got[0], got[1], len(text), x, y))
-        best = []
-        for _, _, _, _, _, y in sorted(found, key=lambda f: f[5]):
-            row = {}
-            for f in found:
-                if abs(f[5] - y) < .03 * h and (f[0] not in row or f[2:4] > row[f[0]][2:4]):          # "Aprimorar Dança da Morte" em duas linhas ganha de "Dança da Morte"
-                    row[f[0]] = f
-            if (len(row), sum(f[2] for f in row.values())) > (len(best), sum(f[2] for f in best)):
-                best = list(row.values())
-        y = median(f[5] for f in best) if best else 0
-        out = []
-        for slot, i, sure, _, x, _ in sorted(best):                  # a carta está no meio da coluna, e não onde a letra treme
-            mid = w / 2 + (slot - 1) * PITCH * h
-            out.append({"slot": slot, "id": i, "sure": sure, "x": round(mid if abs(x - mid) < .02 * h else x), "y": round(y)})
+        """Do texto da tela para as cartas, da esquerda para a direita. `lines`: [[texto, onde começa, onde termina, y do meio]] em pixels do jogo.
+        Vale uma linha ou duas seguidas, porque nome comprido quebra. Os títulos ficam todos na mesma altura e bem espaçados: é isso que separa um título de uma palavra
+        da descrição que também é nome de carta, como Power. Nada aqui conta com três cartas: o lugar delas sai do que foi lido."""
+        rows, found, best = self.rows(lines, h), [], []             # found: (carta, semelhança, tamanho, x, y)
+        mid = lambda r: (r[1] + r[2]) / 2
+        pairs = [(f"{a[0]} {b[0]}", (mid(a) + mid(b)) / 2, (a[3] + b[3]) / 2) for a in rows for b in rows if .008 * h < b[3] - a[3] < .05 * h and abs(mid(a) - mid(b)) < .03 * h]
+        for text, x, y in [(r[0], mid(r), r[3]) for r in rows] + pairs:
+            got = self.find(text)
+            if got:
+                found.append((got[0], got[1], len(text), x, y))
+        for _, _, _, _, y in found:
+            row = []
+            for f in sorted((f for f in found if abs(f[4] - y) < .03 * h), key=lambda f: (-f[1], -f[2])):          # "Aprimorar Dança da Morte" em duas linhas ganha de "Dança da Morte"
+                if all(abs(f[3] - o[3]) > .15 * h for o in row):
+                    row.append(f)
+            while len(row) > 1 and not self.fit([f[3] for f in row], w, h):                                        # um intruso na mesma altura: sai o menos certo
+                row.pop()
+            if row and self.fit([f[3] for f in row], w, h) and (len(row), sum(f[1] for f in row)) > (len(best), sum(f[1] for f in best)):
+                best = row
+        if not best:
+            return []
+        n, p, spot = self.fit([f[3] for f in best], w, h)
+        y, out = median(f[4] for f in best), []
+        for slot, (i, sure, _, x, _) in sorted(zip(spot, best)):     # a carta está no meio da coluna, e não onde a letra treme
+            mid = w / 2 + (slot - (n - 1) / 2) * p * h
+            out.append({"slot": slot, "of": n, "id": i, "sure": sure, "x": round(mid if abs(x - mid) < .02 * h else x), "y": round(y), "top": round(y - TOP * min(1., p / PITCH) * h)})       # carta mais apertada é carta menor
         return out
 
     def look(self, lines, box, champ):
         """Uma leitura do olho: guarda as cartas que estão na tela, com a letra de cada uma, e diz quantas são. Para começar precisa de duas, porque um nome solto
         pode ser outra coisa. Depois, uma carta só some se faltar em duas leituras seguidas: o brilho dela às vezes atrapalha."""
         x0, y0, w, h = box
-        got, tiers, old = self.read(lines, w, h), self.tiers(champ), self.held if time.time() - self.at < 3 else {}
+        got, tiers, old = self.read(lines, w, h), self.tiers(champ), self.held if time.time() - self.at < 3 else []
         self.at = time.time()
         if len(got) < 2 and not old:
             got = []
-        now = {c["slot"]: ({"id": c["id"], "name": self.card(c["id"])["name"], "tier": tiers.get(c["id"]), "x": x0 + c["x"], "y": y0 + round(c["y"] - TOP * h), "h": h}, 0) for c in got}
-        now.update({k: (c, miss + 1) for k, (c, miss) in old.items() if k not in now and miss < 1})
-        self.held = now
+        if len(got) > 1 and got[0]["of"] != self.many:              # três viraram quatro, ou o contrário: é outra escolha, e nada da anterior vale
+            old, self.many = [], got[0]["of"]
+        now = [({"id": c["id"], "name": self.card(c["id"])["name"], "tier": tiers.get(c["id"]), "x": x0 + c["x"], "y": y0 + c["top"], "h": h}, 0) for c in got]
+        now += [(c, miss + 1) for c, miss in old if miss < 1 and all(abs(c["x"] - x["x"]) > .12 * h for x, _ in now)]          # no lugar dela não apareceu outra
+        self.held = sorted(now, key=lambda x: x[0]["x"])
         return len(now)
 
     def clear(self):
-        self.held = {}
+        self.held = []
 
     def now(self):
         """As cartas que estão na tela, da esquerda para a direita, para o painel. Somem sozinhas se o olho parar de ver."""
-        return [c for _, (c, _) in sorted(self.held.items())] if self.held and time.time() - self.at < 3 else None
+        return [c for c, _ in self.held] if self.held and time.time() - self.at < 3 else None
 
 
 PITCH, TOP = .341, .229                                             # em partes da altura do jogo: a distância entre uma carta e outra, e do título até o alto dela

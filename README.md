@@ -13,7 +13,7 @@ Coach pessoal de League of Legends que roda no seu PC. Ele:
 - deixa **escolher e confirmar o campeão** sem ir para o cliente;
 - deixa **trocar qualquer campeão de rota** quando a detecção automática erra;
 - resume a sua rota assim que você confirma o campeão: **como jogar, em que níveis você é mais forte** e o que respeitar, contando o suporte dos dois lados;
-- no **ARAM do Caos**, mostra o **tier de cada carta para o seu campeão**, em cima dela, na hora de escolher;
+- no **ARAM: Desordem**, mostra o **tier de cada carta para o seu campeão**, em cima dela, na hora de escolher;
 - **pisca o minimapa** de tempos em tempos, avisa quando você está **1/todos** e pede uma **pausa** no fim da partida;
 - durante a partida, mostra painéis de farm, ouro, rota, próximo passo, objetivos e mais, que você move, tira e põe de volta segurando Tab, com o fundo transparente na medida que você quiser;
 - **abre junto com o LoL**, se você deixar;
@@ -59,7 +59,7 @@ O meta se atualiza a cada 12 horas **enquanto o app estiver aberto**.
 | Simulador | qualquer draft montado à mão, sorteado ou copiado da seleção aberta, com a mesma conta da partida de verdade |
 | Campeões | recomendação pelo seu estilo, busca de builds por campeão e rota, melhores picks, tier list, caderno de confrontos, montador de conjunto, tabela da rota e ARAM |
 | Coach | nota por fase, três treinos, erros que se repetem e quanto custaram, o quanto a previsão do draft acerta, onde você estava em cada objetivo, o que mais pesa nos seus times e todas as estatísticas com tendência |
-| Partidas | todas as suas partidas, com filtro por modo: Solo/duo, Flex, Normal, ARAM, ARAM do Caos, Arena e os outros. As que o coach analisa abrem por dentro: clipes, parecer, erros, rota por rota, objetivos, lutas, números e perguntas. As outras abrem o placar |
+| Partidas | todas as suas partidas, com filtro por modo: Solo/duo, Flex, Normal, ARAM, ARAM: Desordem, Arena e os outros. As que o coach analisa abrem por dentro: clipes, parecer, erros, rota por rota, objetivos, lutas, números e perguntas. As outras abrem o placar |
 | Highlights | as suas melhores jogadas de todas as partidas, em vídeo, com filtro por tipo e campeão |
 | Meu estilo | os seus traços comparados com a rota e o quiz que ajusta as suas preferências |
 
@@ -75,7 +75,7 @@ No modo demo, a tela **Ao vivo** tem um seletor de cena para ver banimento, esco
 | Como terminaram as suas temporadas passadas, o pico desta e, quando ele diz, o elo das últimas partidas antes do app | o seu perfil público no OP.GG, pelo mesmo servidor |
 | Imagem da partida | a janela do LoL, pela captura de tela do próprio Windows |
 | Builds dos pro players em partida oficial | [Leaguepedia](https://lol.fandom.com), texto sob [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) |
-| Tier das cartas do ARAM do Caos | [AramHex, de czgreat](https://github.com/czgreat/aramhex-data), sob [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/): o app compara as cartas entre si e guarda só a letra |
+| Tier das cartas do ARAM: Desordem | [AramHex, de czgreat](https://github.com/czgreat/aramhex-data), sob [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/): o app compara as cartas entre si e guarda só a letra |
 | Nomes, atributos e ícones | Data Dragon, da Riot |
 | Ícone de cada elo | CommunityDragon, que publica os arquivos do próprio cliente |
 
@@ -113,7 +113,7 @@ O seletor **Elo** aparece no **Ao vivo**, em **Campeões** e no **Simulador**, e
 
 ### Trocar alguém de rota
 
-O cliente informa as rotas do seu time e o jogo informa as de todos depois que abre, mas os dois às vezes erram. A partir do patch 27.1, o cliente também mostra a rota de cada inimigo nos últimos 15 segundos da seleção: o app lê, corrige o seu rival e refaz a build na hora. Até lá, o que falta é deduzido pelas rotas em que cada campeão costuma aparecer. Se a dedução errar, abra **Ao vivo**, clique em um campeão do quadro **Quem joga em cada rota** e depois em outro do mesmo time: os dois trocam. Vale para o seu time e para o deles, na seleção e na partida, e o rival, os picks, a build, a chance e os painéis passam a seguir a troca até o jogo acabar.
+O cliente informa as rotas do seu time. As dos inimigos são deduzidas na seleção, e isso às vezes erra: Ekko e Sylas no mesmo time, por exemplo, vão os dois ao meio e à selva. Quando a partida carrega, o app confere pelos feitiços que o jogo mostra: quem tem Golpear é o caçador, quem compra o item de suporte é o suporte. Se o palpite estava errado, rival, resumo, plano, chance, build e IA se refazem sozinhos. A partir do patch 27.1, o cliente também mostra a rota de cada inimigo nos últimos 15 segundos da seleção: o app lê, corrige o seu rival e refaz a build na hora. Até lá, o que falta é deduzido pelas rotas em que cada campeão costuma aparecer. Se a dedução errar, abra **Ao vivo**, clique em um campeão do quadro **Quem joga em cada rota** e depois em outro do mesmo time: os dois trocam. Vale para o seu time e para o deles, na seleção e na partida, e o rival, os picks, a build, a chance e os painéis passam a seguir a troca até o jogo acabar.
 
 Quando o cliente não informa nem a sua rota, como na escolha às cegas, vale o campeão que você confirmou: com Golpear é a selva, e sem ele é a rota em que você costuma jogar com esse campeão ou, se você quase não joga com ele, a mais comum dele.
 
@@ -202,7 +202,7 @@ Em **Campeões**, a aba **Tier list** traz as cinco rotas lado a lado, do S+ ao 
 |---|---|---|
 | Resumo da rota | como jogar e quem é mais forte em cada nível, com o seu nível marcado. Inteiro no carregamento, curto na partida | no carregamento e até os 3 minutos |
 | Aviso de tilt | o seu placar e um conselho para a cabeça, quando você morreu demais e quase não participou de abate | enquanto você está morto |
-| Tier das cartas | no ARAM do Caos, um selo de S a D em cima de cada carta oferecida | na hora de escolher |
+| Tier das cartas | no ARAM: Desordem, um selo de S a D em cima de cada carta oferecida | na hora de escolher |
 | Farm | quanto você está acima ou abaixo da meta, com a barra e o risco da meta. O til (~) é estimativa, porque o jogo só informa de 10 em 10 | só quando sai do normal |
 | Ouro | a diferença em itens entre os times e contra o seu rival, com a barra | só quando sai do normal |
 | Próximo passo | o próximo ponto de habilidade e quanto falta de ouro para o próximo item da build | sempre |
@@ -226,19 +226,19 @@ Em **Campeões**, a aba **Tier list** traz as cinco rotas lado a lado, do S+ ao 
 
 **Aviso de tilt.** Aparece quando você morre com 5 mortes ou mais, pelo menos 4 a mais que abates, e menos participações do que mortes. Some quando você volta, e só repete se vierem mais 3 mortes sem melhorar. No ARAM, começa em 9.
 
-O LoL precisa estar em **Sem borda** ou **Janela**. Os painéis são janelas comuns do Windows, sem injetar nada no jogo, e tudo sai do placar, da sua própria barra e dos avisos que o jogo dá para todo mundo. A única exceção são as [cartas do ARAM do Caos](#cartas-do-aram-do-caos), que ele lê na tela.
+O LoL precisa estar em **Sem borda** ou **Janela**. Os painéis são janelas comuns do Windows, sem injetar nada no jogo, e tudo sai do placar, da sua própria barra e dos avisos que o jogo dá para todo mundo. A única exceção são as [cartas do ARAM: Desordem](#cartas-do-aram-do-caos), que ele lê na tela.
 
 **Por que não existe um cronômetro dos feitiços inimigos.** As regras da Riot proíbem ferramentas que acompanhem a recarga de feitiço ou ultimate do inimigo, inclusive quando é o jogador que clica. O que o app mostra é a tabela, igual para todo mundo antes da partida começar. O próprio jogo resolve o resto: segure Tab, clique no feitiço do inimigo logo depois que ele usar, e o chat avisa o time.
 
 As mesmas regras proíbem um app que lê a partida e manda o jogador fazer algo. Aqui nada reage ao que o inimigo faz: o resumo da rota fica pronto antes de o jogo começar e não muda, o pisca do minimapa é um relógio, e o aviso de tilt só olha o seu placar. A Riot não publica uma lista do que é aprovado: se quiser ser mais conservador, deixe os painéis em "Só com Tab apertado".
 
-### Cartas do ARAM do Caos
+### Cartas do ARAM: Desordem
 
-Na hora de escolher, cada uma das três cartas ganha um selo com o tier dela **para o seu campeão**: S, A, B, C ou D. A lista inteira, por cor, está em **Campeões**, na aba **ARAM**, e no **Ao vivo** durante a partida.
+Na hora de escolher, cada carta ganha um selo com o tier dela **para o seu campeão**: S, A, B, C ou D. A lista inteira, por cor, está em **Campeões**, na aba **ARAM**, e no **Ao vivo** durante a partida.
 
 - **De onde vem o tier.** Do AramHex, que soma dezenas de milhões de partidas do modo no servidor chinês. A letra compara a carta com as outras da mesma cor naquele campeão, então uma prata S é a melhor entre as pratas, e não melhor que uma prismática B. Carta com menos de 1.500 jogos no campeão aparece com ?, porque com pouco jogo a letra seria chute.
 - **Por que não tem a taxa de vitória.** A Riot não permite que apps mostrem a taxa de aprimoramento. Ela entra na conta e é descartada: não fica nem no banco.
-- **Como ele sabe quais cartas apareceram.** O jogo não informa isso a programa nenhum. Então o app faz o que você faz, olha: fotografa a faixa da tela onde ficam os três títulos e lê com o leitor de texto que já vem no Windows. Só nesse modo, só com o jogo na frente, em um processo separado e de prioridade baixa. A foto é descartada na hora e nada sai do PC.
+- **Como ele sabe quais cartas apareceram.** O jogo não informa isso a programa nenhum. Então o app faz o que você faz, olha: fotografa a faixa da tela onde ficam os títulos e lê com o leitor de texto que já vem no Windows. Só nesse modo, só com o jogo na frente, em um processo separado e de prioridade baixa. A foto é descartada na hora e nada sai do PC.
 - **Quando pode falhar.** Se o Windows não tiver leitor de texto instalado, se o LoL estiver em tela cheia exclusiva, ou se a Riot mudar o desenho da tela de cartas. Sem ter certeza do nome, ele não põe selo nenhum.
 
 Se preferir jogar sem isso, é só desligar em Ajustes. A escolha continua sua: o app não clica em carta nenhuma.
@@ -248,7 +248,7 @@ Se preferir jogar sem isso, é só desligar em Ajustes. A escolha continua sua: 
 A lista traz tudo o que o histórico do seu cliente do LoL guarda, de qualquer modo, com um filtro no alto e a contagem de cada um. Só aparecem os modos que você já jogou. Em cima da lista fica o resumo do filtro: vitórias, KDA, tempo de jogo e os campeões que você mais joga nele. Partida refeita aparece na lista e fica fora da conta.
 
 - **As que o coach analisa** (Solo/duo e Flex, ou as filas que você marcar em Ajustes) abrem na análise de sempre.
-- **As outras** abrem o placar, com todos os jogadores: abates, dano, ouro, farm e itens. No ARAM do Caos, também as cartas de cada um, com o tier. Na Arena, os times pela colocação. Os nomes e os números dos outros jogadores chegam na primeira vez que você abre, então nessa hora o cliente precisa estar aberto.
+- **As outras** abrem o placar, com todos os jogadores: abates, dano, ouro, farm e itens. No ARAM: Desordem, também as cartas de cada um, com o tier. Na Arena, os times pela colocação. Os nomes e os números dos outros jogadores chegam na primeira vez que você abre, então nessa hora o cliente precisa estar aberto.
 - **Uma coisa não se mistura com a outra.** ARAM, normal e os demais modos não entram nas suas médias, no estilo, no gráfico de elo nem na conferência da previsão. O Jogo Dinâmico também fica de fora do coach, porque ouro, ondas e objetivos têm outro ritmo.
 
 Na primeira vez, o app lê em segundo plano tudo o que o cliente soltar, até pelo menos o começo do ano passado. Dali em diante, cada partida entra sozinha, um ou dois minutos depois do fim.
@@ -484,7 +484,7 @@ fita/rest.py        pausa entre partidas e a conta de quem está 1/todos
 fita/teams.py       os dois times lado a lado: tipo de dano e sinergias
 fita/draft.py       seleção de campeões, feitiços e envio da build
 fita/aram.py        builds de ARAM
-fita/cards.py       tier das cartas do ARAM do Caos e o nome lido na tela
+fita/cards.py       tier das cartas do ARAM: Desordem e o nome lido na tela
 fita/eye.py         lê o título das cartas na tela, em um processo à parte
 fita/game.py        prepara plano e build quando a partida abre
 fita/scout.py       Raio-X dos jogadores

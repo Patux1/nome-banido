@@ -9,17 +9,27 @@ from .stats import SMITE
 
 class Game:
     def __init__(self, svc):
-        self.svc, self.key, self.info, self.args, self.turn, self.began, self.smite = svc, None, None, None, 0, 0, False
+        self.svc, self.key, self.info, self.args, self.turn, self.began, self.smite, self.lanes = svc, None, None, None, 0, 0, False, None
 
     def feed(self, g, x):
         champs = [(self.svc.st.by_id.get((p.get("rawChampionName") or "").rsplit("_", 1)[-1].lower()), p["team"], p.get("position"), p is x["me"]) for p in g["allPlayers"]]
-        key = (g["gameData"]["gameMode"], *((c, t) for c, t, _, _ in champs))
+        key, rift = (g["gameData"]["gameMode"], *((c, t) for c, t, _, _ in champs)), g["gameData"]["gameMode"] in ("CLASSIC", "SWIFTPLAY")
+        now = self.settled()                                     # os painéis já leram este pacote, e com ele quem está em cada rota
         if key == self.key and self.info is not None:
+            if rift and now != self.lanes:                       # o jogo mostrou que alguém está em outra rota: plano, chance, build e IA são refeitos
+                again, self.lanes = self.lanes is not None, now
+                if again:
+                    self.start()
             return
-        self.key, self.info, self.svc.hud.build, self.args = key, {}, None, (champs, x["me"]["team"], g["gameData"]["gameMode"])
+        self.key, self.info, self.svc.hud.build, self.args, self.lanes = key, {}, None, (champs, x["me"]["team"], g["gameData"]["gameMode"]), now
         self.svc.hud.spare, self.began = [], time.time() - x["s"]["t"]
         self.smite = "SummonerSmite" in str(x["me"].get("summonerSpells"))
         self.start()
+
+    def settled(self):
+        """Quem está em cada rota agora, pela última leitura dos painéis."""
+        now = self.svc.seats.now
+        return now["me"], tuple(sorted(now["ours"].items())), tuple(sorted(now["theirs"].items()))
 
     def start(self):
         self.turn += 1
@@ -28,6 +38,7 @@ class Game:
     def redo(self):
         """Você trocou alguém de rota: refaz o plano, a chance e a build com o lugar certo de cada um."""
         if self.args:
+            self.lanes = None                                    # a próxima leitura já vem com a troca, e não precisa refazer de novo
             self.start()
 
     def prepare(self, turn, champs, team, mode):
@@ -56,7 +67,7 @@ class Game:
                 build = svc.builds.follow(option) if option else None
                 if self.turn == turn:
                     svc.hud.build = build
-                brief = svc.matchup.keep(role, ours, theirs)
+                brief = svc.matchup.keep(role, ours, theirs, True)
                 spare = svc.tailor.spare(me, role, foe, tuple(theirs.values()), (build or {}).get("full") or ())
                 if self.turn == turn:
                     svc.hud.spare = spare

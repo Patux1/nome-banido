@@ -1,4 +1,4 @@
-"""O olho: lê na tela o título das três cartas do ARAM do Caos.
+"""O olho: lê na tela o título das três cartas do ARAM: Desordem.
 
 O jogo não conta para programa nenhum quais cartas ofereceu, então o jeito é o de quem está jogando: olhar. De tempos em tempos, só nesse modo e só com o jogo
 na frente, ele fotografa a faixa da tela onde ficam os títulos e passa para o leitor de texto que já vem no Windows, o mesmo da Ferramenta de Captura.
@@ -23,8 +23,8 @@ from .window import EXE, NO_CONSOLE
 WIN = sys.platform == "win32"
 GAME = "League of Legends (TM) Client"
 LOW = 0x4000                                           # prioridade abaixo do normal
-WIDE, BAND = .56, (.33, .5)                            # a faixa dos títulos, em partes da altura do jogo: meia largura a partir do meio, e do alto até embaixo
-SHARP = 2000                                           # com o jogo mais baixo que isso, a foto é ampliada: o leitor erra menos com letra grande
+WIDE, BAND = .8, (.31, .52)                            # a faixa dos títulos, em partes da altura do jogo: meia largura a partir do meio, e do alto até embaixo. Cabem quatro cartas
+SHARP, MOST = 2000, 4000                               # com o jogo mais baixo que isso, a foto é ampliada: o leitor erra menos com letra grande. MOST: a maior largura de foto
 FAST, WARM, SLOW = .3, .5, 1.2                         # segundos entre uma olhada e outra: com carta na tela, quando ela pode aparecer (no começo e com você morto), e no resto
 
 P = ctypes.c_void_p
@@ -44,10 +44,13 @@ class Reader:
         c.WindowsDeleteString.argtypes = [P]
         c.RoGetActivationFactory.argtypes, c.RoGetActivationFactory.restype = [P, P, P], ctypes.c_long
         c.RoInitialize(1)
-        self.engine, self.lang = P(), ""
+        self.engine, self.lang, self.most = P(), "", MOST
         self.bitmaps, self.crypto = self.factory("Windows.Graphics.Imaging.SoftwareBitmap", BITMAPS), self.factory("Windows.Security.Cryptography.CryptographicBuffer", CRYPTO)
         maker = self.factory("Windows.Media.Ocr.OcrEngine", OCR)
         try:
+            most = ctypes.c_uint()
+            call(maker, 6, (P,), ctypes.byref(most))                               # a maior imagem que ele aceita: em Windows antigo é bem menor
+            self.most = min(MOST, most.value or MOST)
             call(maker, 10, (P,), ctypes.byref(self.engine))                       # o idioma da sua conta
             if not self.engine:                                                    # sem leitor para ele, serve qualquer um que estiver instalado: as letras são as mesmas
                 langs, one = P(), P()
@@ -127,22 +130,34 @@ class Reader:
                 for word in self.each(words):
                     r = Rect()
                     call(word, 6, (P,), ctypes.byref(r))
-                    box.append((r.x, r.y, r.x + r.w, r.y + r.h))
+                    box.append((r.x, r.y, r.x + r.w, r.y + r.h, self.text(word, 7)))
                 drop(words)
-                if box:
-                    x0, y0, x1, y1 = (f(b[k] for b in box) for k, f in enumerate((min, min, max, max)))
-                    out.append([self.text(line, 7), x0, x1, (y0 + y1) / 2])
+                out += split(self.text(line, 7), box)
             return out
         finally:
             for x in reversed(held):
                 drop(x)
 
 
+def split(text, box):
+    """Uma linha do leitor, partida onde sobra espaço demais entre duas palavras: com as cartas lado a lado, às vezes dois títulos vêm como uma linha só.
+    `box`: [(x, y, até x, até y, palavra)]. Devolve [[texto, onde começa, onde termina, y do meio]]."""
+    out, part = [], []
+    tall = sorted(b[3] - b[1] for b in box)[len(box) // 2] if box else 0
+    for b in sorted(box, key=lambda b: b[0]):
+        if part and b[0] - part[-1][2] > 1.6 * tall:
+            out.append(part)
+            part = []
+        part.append(b)
+    out += [part] if part else []
+    return [[text if len(out) == 1 else " ".join(b[4] for b in p), min(b[0] for b in p), max(b[2] for b in p), (min(b[1] for b in p) + max(b[3] for b in p)) / 2] for p in out]
+
+
 # --- a foto ---------------------------------------------------------------------------------------------
-def band(w, h):
+def band(w, h, most=MOST):
     """[x, y, largura, altura, ampliação] da faixa dos títulos dentro de um jogo de `w` por `h`."""
     half, top, foot = min(w / 2, WIDE * h), BAND[0] * h, BAND[1] * h
-    return [round(w / 2 - half), round(top), round(2 * half), round(foot - top), max(1., min(2.5, SHARP / h))]
+    return [round(w / 2 - half), round(top), round(2 * half), round(foot - top), max(min(1., most / (2 * half)), min(2.5, SHARP / h, most / (2 * half)))]
 
 
 def shot(x, y, w, h, zoom=1.):
@@ -184,7 +199,7 @@ def window():
 
 def glance(reader, box, snap=shot):
     """Uma olhada: as linhas da faixa, com a posição já em pixels do jogo."""
-    x, y, w, h, zoom = band(box[2], box[3])
+    x, y, w, h, zoom = band(box[2], box[3], getattr(reader, "most", MOST))
     return [[text, round(x + a / zoom), round(x + b / zoom), round(y + c / zoom)] for text, a, b, c in reader.read(*snap(box[0] + x, box[1] + y, w, h, zoom))]
 
 
@@ -241,7 +256,7 @@ def main(url):
 
 # --- do lado do app ------------------------------------------------------------------------------------------
 class Eye:
-    """Abre o olho quando uma partida de ARAM do Caos está de pé, e fecha quando ela acaba."""
+    """Abre o olho quando uma partida de ARAM: Desordem está de pé, e fecha quando ela acaba."""
     def __init__(self, svc):
         self.svc, self.url, self.proc, self.last, self.born, self.why, self.champ, self.hot, self.lock = svc, None, None, 0., [], None, None, False, threading.Lock()
 

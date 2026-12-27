@@ -3,7 +3,7 @@
 const FZ = { role: "", queue: "", side: "weak", phase: null, key: null, wide: 10, all: false, data: null };
 const COACH = { "": "Resumo", fases: "Fase a fase" };
 const coachTabs = at => `<h1>Coach</h1><div class="tabs">${Object.entries(COACH).map(([k, t]) => `<a href="#coach${k ? "/" + k : ""}" ${k === at ? 'aria-current="page"' : ""}>${t}</a>`).join("")}</div>`;
-const QUEUE = { 420: "Solo/duo", 440: "Flex", 400: "Normal", 430: "Normal às cegas", 480: "Partida Rápida", 490: "Partida Rápida" };
+const QUEUE = { 420: "Solo/duo", 440: "Flex", 400: "Normal", 430: "Escolha às Cegas", 480: "Jogo Dinâmico", 490: "Jogo Rápido" };
 const mood = v => v >= 55 ? "up" : v <= 45 ? "down" : "even";
 const shown = (v, s) => s.diff ? sign(Math.round(v)) : num(v, s);
 // quem não vira treino aponta para o número da família que vira

@@ -165,7 +165,7 @@ class App:
             game = svc.game.info if hud else None
             if game and game.get("foe"):
                 game = dict(game, duel=svc.diary.against(game["foe"]))
-            if game and game.get("aram") and hud.get("mode") == cards.MODE:             # as cartas só existem no ARAM do Caos
+            if game and game.get("aram") and hud.get("mode") == cards.MODE:             # as cartas só existem no ARAM: Desordem
                 game = dict(game, aram=dict(game["aram"], cards=svc.cards.view(game["champ"])))
             return dict(svc.draft.view(), ai=svc.ai.view(), hud=hud, game=game, scout=svc.scout.view() if hud else None, scene=self.scene if self.cfg.demo else None, focus=svc.focus())
         if path == "/api/overlay":
@@ -344,7 +344,7 @@ class App:
             table = (role, foe, ours, theirs, {*ours, *theirs, foe})
             mine, others = (svc.picks.best(*table, anyone=x, limit=8)["list"] for x in (False, True))
             return svc.ai.advise(role, foe, ours, [*([foe] if foe else []), *(c for c in theirs if c != foe)], (), mine, others)
-        if path == "/api/olho":                      # o que o leitor de tela viu no ARAM do Caos
+        if path == "/api/olho":                      # o que o leitor de tela viu no ARAM: Desordem
             return svc.eye.hear(b)
         if path == "/api/rest":                      # você dispensou o aviso de pausa
             svc.rest.close()

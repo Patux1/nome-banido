@@ -74,7 +74,7 @@ DEFAULTS = {
     "hud_foes": "tab",                   # recarga de tabela dos feitiços e ultimates deles
     "hud_focus": "tab",                  # o que você está treinando e a meta
     "hud_brief": "auto",                 # o resumo da rota: aparece no carregamento e até os 3 minutos
-    "hud_cards": "sempre",               # o tier em cima de cada carta, no ARAM do Caos
+    "hud_cards": "sempre",               # o tier em cima de cada carta, no ARAM: Desordem
     "hud_tilt": "auto",                  # o aviso de tilt: aparece quando você morre, se estiver morrendo demais
     "rest": "sempre",                    # o aviso de pausa no fim da partida: sempre, ruim (só se perdeu ou ficou 1/todos) ou nao
     "map_blink": 30,                     # de quantos em quantos segundos o minimapa pisca. Zero ou menos é desligado: o negativo guarda o intervalo de antes
