@@ -543,6 +543,7 @@ class Partida(unittest.TestCase):
         """Outra partida, com outro campeão, vale na hora. No meio da mesma, só depois de três minutos."""
         rec, who = live.Recorder(self.s.db, lambda: None), lambda g: live.mine(rec.steady(live.clean(g)))["championName"]
         self.assertEqual([who(self.turn(t, c)) for t, c in ((900, "Viego"), (5, "Kennen"), (7, "Ahri"), (120, "Ahri"), (190, "Ahri"), (192, "Ahri"))], ["Viego", "Kennen", "Kennen", "Kennen", "Ahri", "Ahri"])
+        self.assertEqual([who(self.turn(t, c)) for t, c in ((0, ""), (2, "Ahri"))], ["", "Ahri"])       # carregando: quem ainda veio sem campeão não fica preso no vazio
         stop = SimpleNamespace(n=0)
 
         def wait(_):

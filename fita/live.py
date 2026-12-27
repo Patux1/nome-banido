@@ -134,7 +134,7 @@ class Recorder:
                 if p is you and self.kit:
                     g = dict(g, activePlayer=dict(ap, abilities=self.kit))
                 continue
-            if not masked or champ == GHOST:
+            if champ and (not masked or champ == GHOST):          # carregando, pode vir sem campeão ainda
                 own = (*FACE, "items", "summonerSpells") if champ == GHOST else FACE
                 self.faces[team, i if masked else name] = {"champ": champ, "t": t, "own": {k: p[k] for k in own if k in p}}
             players.append(p)
