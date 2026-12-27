@@ -2,6 +2,10 @@
 
 O que está aqui aparece no aviso de versão nova, dentro do app. Uma linha por item, na linguagem de quem joga.
 
+## 1.1.22
+
+- Highlights da Arena: só é virada quando você derruba alguém sozinho e continua de pé. Antes valia mesmo caindo logo em seguida.
+
 ## 1.1.21
 
 - A análise e os clipes não ficam mais esperando a partida seguinte. Às vezes o cliente do LoL demora para pôr a partida na lista dele, e tudo atrasava mais de meia hora. Agora o app busca a partida pelo número.

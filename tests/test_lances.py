@@ -129,6 +129,7 @@ class Jogadas(unittest.TestCase):
         self.assertEqual((h["title"], h["tags"]), ("Virada depois de perder a dupla", ["Abate duplo"]))
         self.assertEqual([s[2] for s in h["stage"]["seats"].values()], [True, True, False, False])
         self.assertEqual(titles(log, 1)[1:], ["O lance do título"])
+        self.assertNotIn("Virada depois de perder a dupla", titles(book(kills[:4] + [(317, 8, 0, [])] + kills[4:], "CHERRY", 30, people=people)))      # derrubou, mas caiu dois segundos depois
         self.assertNotIn("O lance do título", titles(book(kills[:-1] + [(500, 9, 8, [])], "CHERRY", 30, people=people), 1))        # o último abate não teve a sua mão
         self.assertNotIn("Virada depois de perder a dupla", titles(book(kills[:2] + [(360, 0, 7, [])], "CHERRY", 30, people=people)))      # outra rodada
 

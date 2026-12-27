@@ -155,8 +155,8 @@ def find(log, name=lambda c: str(c), place=None):
     if kind == "arena":
         for run in runs(mine):
             fell = [k[0] for k in kills if k[2] in ours - {me} and 0 <= run[0][0] - k[0] <= ROUND]
-            if len(ours) > 1 and len(fell) >= len(ours) - 1 and not any(min(fell) <= d < run[0][0] for d in died):
-                add("uphill", "Virada depois de perder a dupla", 26 + 16 * (len(run) - 1) + 6 * lived(run[-1][0]), [k[0] for k in run], f"{'A sua dupla caiu' if len(ours) == 2 else 'O resto do seu time caiu'} antes, e você ainda derrubou {crowd([k[2] for k in run])}.", [k[2] for k in run])
+            if len(ours) > 1 and len(fell) >= len(ours) - 1 and not any(min(fell) <= d < run[0][0] for d in died) and lived(run[-1][0]):          # caiu logo em seguida: a rodada foi deles
+                add("uphill", "Virada depois de perder a dupla", 32 + 16 * (len(run) - 1), [k[0] for k in run], f"{'A sua dupla caiu' if len(ours) == 2 else 'O resto do seu time caiu'} antes, e você ainda derrubou {crowd([k[2] for k in run])}.", [k[2] for k in run])
         if place == 1 and kills and part(kills[-1]):
             add("clutch", "O lance do título", 48, [kills[-1][0]], f"O último abate da partida: {champ(kills[-1][2])} caiu, e a Arena ficou com você.", [kills[-1][2]], before=12)
 
