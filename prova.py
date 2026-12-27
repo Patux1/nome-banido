@@ -30,15 +30,8 @@ def save(name, data):
     data = data if isinstance(data, bytes) else data.encode()
     open("saida/" + name + ".gz", "wb").write(gzip.compress(data, 9)); print(name, len(data), "bytes")
 
-G = "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/"
-R = "https://static.developer.riotgames.com/docs/lol/"
-for name, url in {"mapas_modos_pt.json": G + "pt_br/v1/map-assets/map-assets.json", "mapas_modos.json": G + "default/v1/map-assets/map-assets.json", "filas_en.json": G + "default/v1/queues.json", "riot_modos.json": R + "gameModes.json", "riot_filas.json": R + "queues.json",
-                  "riot_mapas.json": R + "maps.json", "riot_tipos.json": R + "gameTypes.json"}.items():
-    save(name, get(url))
 out = {}
-for m in ("urf", "nexus_blitz", "aram"):
-    for c in ("ANNIE", "JINX", "MALPHITE"):
-        for pos in ("none", "NONE", "mid"):
-            r = rpc("tools/call", {"name": "lol_get_champion_analysis", "arguments": {"champion": c, "position": pos, "game_mode": m, "lang": "en_US", "desired_output_fields": ["data.summary.average_stats.{play,win_rate,pick_rate}", "data.core_items.{ids[],play,win}"]}})
-            out[f"{m} {c} {pos}"] = json.dumps(r)[:1500]; print(m, c, pos, out[f"{m} {c} {pos}"][:260])
-save("opgg_modos.json", json.dumps(out, ensure_ascii=False))
+for c, pos in (("AHRI", "mid"), ("LEE_SIN", "jungle"), ("RIVEN", "top"), ("JINX", "adc"), ("LEONA", "support"), ("MALPHITE", "top"), ("GRAVES", "jungle"), ("YASUO", "mid")):
+    out[c] = tool("lol_get_champion_analysis", champion=c, position=pos, game_mode="ranked", lang="pt_BR", desired_output_fields=["data.skill_combos[].{name,video_url}", "data.summary.average_stats.{play,win_rate}"])
+    print(c, out[c][:900].replace("\n", " ")); print()
+save("combos.json", json.dumps(out, ensure_ascii=False))
