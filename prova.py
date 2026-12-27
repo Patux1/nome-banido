@@ -30,15 +30,15 @@ def save(name, data):
     data = data if isinstance(data, bytes) else data.encode()
     open("saida/" + name + ".gz", "wb").write(gzip.compress(data, 9)); print(name, len(data), "bytes")
 
-t = rpc("tools/list"); save("ferramentas.json", json.dumps(t, ensure_ascii=False))
 G = "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/"
-for name, url in {"mapas_pt.json": G + "pt_br/v1/maps.json", "mapas.json": G + "default/v1/maps.json", "augments_kiwi.json": G + "default/v1/cherry-augments.json"}.items():
+R = "https://static.developer.riotgames.com/docs/lol/"
+for name, url in {"mapas_modos_pt.json": G + "pt_br/v1/map-assets/map-assets.json", "mapas_modos.json": G + "default/v1/map-assets/map-assets.json", "filas_en.json": G + "default/v1/queues.json", "riot_modos.json": R + "gameModes.json", "riot_filas.json": R + "queues.json",
+                  "riot_mapas.json": R + "maps.json", "riot_tipos.json": R + "gameTypes.json"}.items():
     save(name, get(url))
-v = json.loads(get("https://ddragon.leagueoflegends.com/api/versions.json"))[0]; print("ddragon", v)
-save("dd_mapas.json", get(f"https://ddragon.leagueoflegends.com/cdn/{v}/data/pt_BR/map.json"))
-modes = ["ranked", "flex", "urf", "aram", "aram_mayhem", "mayhem", "kiwi", "nexus_blitz", "arena", "one_for_all", "normal", "quickplay", "swiftplay", "ultbook", "brawl", "classic", "jade", "league_classic"]
 out = {}
-for m in modes:
-    out[m] = tool("lol_get_champion_analysis", champion="ANNIE", position="mid", game_mode=m, lang="en_US", desired_output_fields=["data.summary.average_stats.{play,win_rate,pick_rate}", "data.core_items.{ids[],play,win}"])[:3000]
-    print(m, out[m][:160].replace("\n", " "))
+for m in ("urf", "nexus_blitz", "aram"):
+    for c in ("ANNIE", "JINX", "MALPHITE"):
+        for pos in ("none", "NONE", "mid"):
+            r = rpc("tools/call", {"name": "lol_get_champion_analysis", "arguments": {"champion": c, "position": pos, "game_mode": m, "lang": "en_US", "desired_output_fields": ["data.summary.average_stats.{play,win_rate,pick_rate}", "data.core_items.{ids[],play,win}"]}})
+            out[f"{m} {c} {pos}"] = json.dumps(r)[:1500]; print(m, c, pos, out[f"{m} {c} {pos}"][:260])
 save("opgg_modos.json", json.dumps(out, ensure_ascii=False))
