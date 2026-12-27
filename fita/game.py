@@ -3,7 +3,7 @@ import threading
 import time
 import traceback
 
-from .arena import MODE as ARENA
+from . import modes
 from .extract import ROLES
 from .stats import SMITE
 
@@ -14,7 +14,8 @@ class Game:
 
     def feed(self, g, x):
         champs = [(self.svc.st.by_id.get((p.get("rawChampionName") or "").rsplit("_", 1)[-1].lower()), p["team"], p.get("position"), p is x["me"]) for p in g["allPlayers"]]
-        key, rift = (g["gameData"]["gameMode"], *((c, t) for c, t, _, _ in champs)), g["gameData"]["gameMode"] in ("CLASSIC", "SWIFTPLAY")
+        mode = modes.playing(g)
+        key, rift = (mode.key, *((c, t) for c, t, _, _ in champs)), mode.kind == "rift"
         now = self.settled()                                     # os painéis já leram este pacote, e com ele quem está em cada rota
         if key == self.key and self.info is not None:
             if rift and now != self.lanes:                       # o jogo mostrou que alguém está em outra rota: plano, chance, build e IA são refeitos
@@ -22,7 +23,7 @@ class Game:
                 if again:
                     self.start()
             return
-        self.key, self.info, self.svc.hud.build, self.args, self.lanes = key, {}, None, (champs, x["me"]["team"], g["gameData"]["gameMode"]), now
+        self.key, self.info, self.svc.hud.build, self.args, self.lanes = key, {}, None, (champs, x["me"]["team"], mode), now
         self.svc.hud.spare, self.began = [], time.time() - x["s"]["t"]
         self.smite = "SummonerSmite" in str(x["me"].get("summonerSpells"))
         self.start()
@@ -47,16 +48,21 @@ class Game:
         try:
             me = next(c for c, _, _, mine in champs if mine)
             foes = [c for c, t, _, _ in champs if t != team and c]
-            if mode == ARENA:                                        # aqui não há runa nem peça de item: a build é o que comprar com o ouro de cada rodada
+            if mode.kind == "antigo":                                 # itens, runas e habilidades de outra época, e nenhuma estatística publicada: só os números da partida valem
+                self.info, foes = {"mode": "antigo", "champ": me, "name": mode.name}, []
+                return
+            if mode.kind == "arena":                                  # aqui não há runa nem peça de item: a build é o que comprar com o ouro de cada rodada
                 foes, a = [], svc.arena.view(me)
                 b, aram = a["build"] or {"boots": [], "items": [], "late": []}, svc.aram.build(me)
                 build = {"cores": [{"items": [*b["boots"][:1], *b["items"]]}], "fourth": [{"id": i} for i in b["late"]], "full": b["items"], "boots": next(iter(b["boots"]), None),
                          "order": aram.get("order"), "skills": [{"id": aram.get("skills")}]}
                 info = {"mode": "arena", "champ": me, "arena": a}
-            elif mode not in ("CLASSIC", "SWIFTPLAY"):
-                b = svc.aram.build(me)
-                build = {"cores": [{"items": x["items"]} for x in b["builds"]], "fourth": b.get("late") or [], "order": b.get("order"), "skills": [{"id": b.get("skills")}]}
-                info = {"mode": "aram", "champ": me, "aram": b}
+            elif mode.kind != "rift":
+                def tell(info, build, spare=()):
+                    if self.turn == turn:
+                        self.info, svc.hud.build, svc.hud.spare = info, build, list(spare)
+                svc.fight.sheet(me, [c for c, t, _, mine in champs if t == team and c and not mine], foes, mode, tell)
+                info = None
             else:
                 known = lambda same: {c: p for c, t, p, _ in champs if (t == team) == same and c and p in ROLES}
                 mine = known(True)
@@ -64,6 +70,8 @@ class Game:
                 ours = svc.seats.sure([c for c, t, _, _ in champs if t == team], "ours", mine)
                 theirs, maybe = svc.seats.place(foes, "theirs", known(False))
                 role = next((r for r, c in ours.items() if c == me), mine[me])
+                if len(champs) == 2 and foes:                      # um contra um: ele é o seu rival, seja qual for a rota dele
+                    theirs, maybe = {role: foes[0]}, set()
                 used, foe = svc.draft.used, theirs.get(role)
                 option = used["option"] if used and used["champ"] == me else None
                 if not option:                                      # o app abriu com a partida andando: vale a build que iria sozinha
@@ -80,14 +88,14 @@ class Game:
                     svc.hud.spare = spare
                 lab, d = svc.engine.lab, svc.builds.data(me, role, foe)
                 plan = lab.plan(role, ours, theirs)
-                chance = lab.estimate(ours, theirs, role)
-                if self.turn == turn:
+                chance = lab.estimate(ours, theirs, role) if theirs and not mode.drill else None
+                if chance and mode.clock and self.turn == turn:      # só o Rift de verdade entra na conferência da previsão
                     svc.diary.guess(self.began, me, role, foe, chance)
-                info = {"mode": "rift", "champ": me, "role": role, "foe": foe, "ours": ours, "theirs": theirs, "chance": chance, "plan": plan, "brief": brief,
+                info = {"mode": "rift", "name": mode.name, "drill": mode.drill, "combos": svc.drill.combos(me, role) if mode.drill else None, "champ": me, "role": role, "foe": foe, "ours": ours, "theirs": theirs, "chance": chance, "plan": plan, "brief": brief,
                         "teams": svc.teams.view(ours, theirs), "seats": svc.seats.view(maybe), "needs": lab.needs(theirs.values()), "answers": lab.answers(me, role, d and d["guide"]), "build": build and build["option"], "spare": spare}
-            if self.turn == turn:
+            if info and self.turn == turn:
                 svc.hud.build, self.info = build, info
-            if info["mode"] == "rift" and self.turn == turn:
+            if info and info["mode"] == "rift" and not mode.drill and self.turn == turn:       # a IA usa a sua chave: não é para gastar no treino
                 svc.ai.watch(me, info["role"], info["foe"], tuple(info["theirs"].values()), info["ours"])
             for c in foes:                                    # a recarga das ultimates, para o painel de feitiços
                 svc.st.kit(c)

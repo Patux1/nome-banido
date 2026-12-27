@@ -531,6 +531,15 @@ LIVE = ((122, 254, 103, 222, 117), (86, 64, 238, 51, 16))          # os dez da p
 TRIOS = ((222, 103, 89), (86, 64, 238), (51, 16, 122), (254, 117, 114), (61, 32, 412), (22, 99, 54))          # os dezoito da Arena de mentira: você é o segundo
 
 
+def drill_packet(t):
+    """O Modo de Treino: só você, sem ninguém do outro lado."""
+    g = live_packet(t)
+    g["gameData"].update(gameMode="PRACTICETOOL", mapNumber=11)
+    g["allPlayers"] = [dict(p, position="") for p in g["allPlayers"] if p["riotIdGameName"] == "Demo"]
+    g["events"]["Events"] = []
+    return g
+
+
 def arena_packet(t):
     """O mesmo pacote numa Arena: dezoito jogadores, itens de lá e nenhum objetivo."""
     g = live_packet(t)
@@ -564,6 +573,8 @@ def live_packet(t, aram=False):
     ev("BaronKill", 1290, KillerName=name(1, 1), Assisters=[name(1, 2)], Stolen="False")
     ev("ChampionKill", 1310, KillerName="Demo", VictimName=name(1, 3), Assisters=[])
     ev("InhibKilled", 1345, KillerName=name(1, 0), InhibKilled="Inhib_TOrder_L0_P1_2971077479", Assisters=[])
+    if aram:                                                                 # na ponte só existe o inibidor
+        evs = [e for e in evs if e["EventName"] in ("GameStart", "ChampionKill", "InhibKilled")]
     m, players = t / 60, []
     for side, champs in enumerate(LIVE):
         for i, c in enumerate(champs):
@@ -607,7 +618,7 @@ class FakeClient(Client):
         self.pages = [{"id": 1, "name": "minha página", "isDeletable": True}]
         self.sets = {"accountId": 1, "timestamp": 0, "itemSets": [{"uid": "meu", "title": "meu conjunto", "blocks": []}]}
         self.stage, self.locked, self.hover, self.aram, self.to_ban, self.spells = "ChampSelect", 0, 0, False, False, [12, 4]
-        self.arena = False
+        self.arena, self.special = False, None               # special: (modo, mapa, nome) de uma fila de evento
         self.clock = None
 
     def request(self, method, path, body=None):
@@ -671,6 +682,8 @@ class FakeClient(Client):
             return self.session()
         if path.endswith("/lol-game-queues/v1/queues"):
             return [{"id": q, "name": n, "shortName": n, "description": n, "gameMode": m} for q, n, m in ((420, "Ranqueada Solo/Duo", "CLASSIC"), (450, "ARAM", "ARAM"), (1020, "Um por Todos", "ONEFORALL"))]
+        if path.endswith("/lol-lobby/v2/lobby"):
+            return {}
         if path.endswith("game-settings"):
             return {"HUD": {"MinimapScale": 1.0, "FlipMiniMap": False}}
         if path.endswith("/perks/v1/pages") or path.endswith("/lol-perks/v1/pages"):
@@ -686,7 +699,8 @@ class FakeClient(Client):
         if "gameflow/v1/session" in path:
             if self.arena:
                 return {"gameData": {"queue": {"id": 1750, "gameMode": "CHERRY"}}, "map": {"id": 30}}
-            return {"gameData": {k: [{"puuid": "eu" if c == LIVE[0][2] and not t else f"x-{t}-{c}", "championId": c} for c in LIVE[t]] for t, k in enumerate(("teamOne", "teamTwo"))}}
+            key, place, name = self.special or (("ARAM", 12, "ARAM") if self.aram else ("CLASSIC", 11, "Ranqueada Solo/Duo"))
+            return {"map": {"id": place}, "gameData": {"queue": {"gameMode": key, "description": name}, **{k: [{"puuid": "eu" if c == LIVE[0][2] and not t else f"x-{t}-{c}", "championId": c} for c in LIVE[t]] for t, k in enumerate(("teamOne", "teamTwo"))}}}
         if "ranked-stats/x-" in path:
             r = random.Random(path)
             return {"queueMap": {"RANKED_SOLO_5x5": {"tier": r.choice(("SILVER", "GOLD", "GOLD", "PLATINUM")), "division": r.choice(("I", "II", "III", "IV")), "leaguePoints": r.randint(0, 99)}}}
@@ -872,6 +886,10 @@ def fake_opgg(tool, args):
                 "class TierData: tier,rank,rank_prev_patch\nclass Role: stats\nclass Stats1: play,win\n\n"
                 f'LolGetChampionAnalysis(Data(Summary([Position("{name}",Stats({play},{win / play:.2f},0.04,TierData({min(5, rank // 8)},{rank},{max(1, rank + r.randint(-6, 6))})),'
                 f"[Role(Stats1({play * 9 // 10},{win * 9 // 10})),Role(Stats1({play // 20},{win // 20}))])])))")
+    if tool == "lol_get_champion_analysis" and any("skill_combos" in f for f in args["desired_output_fields"]):
+        names = ("A + W + A", "Q + Flash", "E + Flash", "E + Q + W + A", "R+A+W+Q+E+A+R+A+R", "Full damage dealing combo", "Q + Everfrost")
+        rows = ",".join(f'SkillCombo("{n}","https://www.youtube.com/watch?v=demo{i}")' for i, n in enumerate(names))
+        return f"class LolGetChampionAnalysis: data\nclass Data: skill_combos\nclass SkillCombo: name,video_url\n\nLolGetChampionAnalysis(Data([{rows}]))"
     if tool == "lol_get_champion_analysis":
         me = find(args["champion"])
         if me is None:
@@ -967,7 +985,7 @@ CARDS = {"prismatic": [(1134, "Saque sua Espada"), (1335, "Laceração Dourada")
 def fake_cards(url, timeout=0):
     """A tabela das cartas, no formato de quem publica."""
     if url.endswith("latest.json"):
-        return {"seq": 1, "patch": "demo", "path": "demo", "snapshot_at": "2026-12-23", "matches": 64_000_000}
+        return {"seq": 1, "patch": "16.24", "path": "demo", "snapshot_at": "2026-12-23", "matches": 64_000_000}
     if url.endswith("/heroes.json"):
         return {str(c): {"win_rate": .5, "games": 1_000_000} for c in CHAMPS}
     if url.endswith("/augments.json"):

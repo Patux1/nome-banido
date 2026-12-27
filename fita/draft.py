@@ -8,6 +8,7 @@ import threading
 import time
 import traceback
 
+from .cards import ROOTS
 from .client import BRAND, ClientClosed, ClientError
 from .config import DATA
 from .extract import ROLES
@@ -60,7 +61,7 @@ def read(s):
         "bans": sorted(bans - {0, -1}), "enemies": [p["championId"] for p in s["theirTeam"] if p["championId"] > 0],
         "theirs": {p["championId"]: spot(p) for p in s["theirTeam"] if shown and p["championId"] > 0 and spot(p)},
         "turn": {"now": bool(pick.get("isInProgress"))} if pick else None, "ends": deadline(s.get("timer") or {}),
-        "phase": phase, "aram": bool(s.get("benchEnabled")), "game": s.get("gameId") or 0,
+        "phase": phase, "aram": bool(s.get("benchEnabled")), "game": s.get("gameId") or 0, "one": len(s["myTeam"]) == len(s["theirTeam"]) == 1,      # um contra um: quem está do outro lado é o seu rival
         "spells": [me.get("spell1Id") or 0, me.get("spell2Id") or 0]}
 
 
@@ -71,12 +72,13 @@ FLASH = 4
 
 class Draft:
     def __init__(self, svc):
-        self.svc, self.phase, self.now, self.sent, self._key, self.kind = svc, None, None, None, None, None
+        self.svc, self.phase, self.now, self.sent, self._key, self.kind, self.mode = svc, None, None, None, None, None, None      # mode: o modo de jogo (modes.py), e kind é o jeito dele
         self.choice = None                           # o que você escolheu na mão nesta seleção: o envio sozinho não passa por cima
         self.used = None                             # a última opção mandada, inteira: é ela que os painéis da partida seguem
         self.inside = {}                             # de que opção veio cada parte que está no cliente
         self.sending, self.poke = threading.Lock(), threading.Event()
         self._want, self._tried, self._since, self._show = None, None, 0., (None, 0)
+        self.pair, self._pair, self._hold = [], None, 0.             # os dois campeões do Jogo Dinâmico, com a build de cada um, e o que já foi mandado
         self.asked = 99                              # quantas vezes já perguntou quem está na partida que carrega. Só pergunta depois de uma seleção
         self.deep = self.free = None                 # quem está fazendo a conta da mesa, e os campeões que a sua conta pode usar
 
@@ -128,6 +130,8 @@ class Draft:
                 b = svc.aram.build(champ)
                 if not b.get("n") or not b["builds"]:
                     raise ClientError(f"O OP.GG não tem build de {name} no ARAM.")
+                if self.mode and self.mode.key == ROOTS:         # a loja de lá é a do Clássico: os itens de hoje não existem
+                    parts = [p for p in parts if p != "itens"]
                 p = b["pages"][0] if b["pages"] else {}
                 o = {"id": "aram", "title": "Mais popular", "group": "aram", "page": p.get("page"), "shards": p.get("shards"), "spells": b["spells"], "full": [i for x in b["builds"] for i in x["items"]], "boots": None}
                 blocks, title = svc.aram.blocks(b), f"{BRAND}: {name} no ARAM"
@@ -169,7 +173,7 @@ class Draft:
                 return self.sent
             out = {"champ": champ, "role": role, "enemy": foe, "at": int(time.time()), "errors": [], "option": {"id": o["id"], "title": o["title"]}, "key": key,
                    "mark": {**(old["mark"] if old else {}), **{p: marks[p] for p in todo}}, **{p: old[p] for p in parts if p not in todo and p in old}}
-            steps = {"itens": lambda: svc.client.send_items(title, champ, blocks, self._backup, 12 if aram else 30 if arena else 11),
+            steps = {"itens": lambda: svc.client.send_items(title, champ, blocks, self._backup, 12 if aram else 30 if arena else self.mode.shop if self.kind == "solto" else 11),
                      "runas": lambda: svc.client.send_runes(title, o["page"], o["shards"]), "feiticos": lambda: self.wear(o["spells"])}
             for what in todo:
                 if what == "runas" and not o["page"] or what == "feiticos" and len(o["spells"] or []) != 2:
@@ -278,7 +282,7 @@ class Draft:
                     self.svc.cards.refresh()                 # a tabela das cartas do Desordem é grande: baixa já, enquanto a partida não abre
                 else:
                     ours, m1 = seats.place(d["allies"], "ours", {c: r for r, c in d["mates"].items()}, taken=(role,))
-                    theirs, m2 = seats.place(d["enemies"], "theirs")
+                    theirs, m2 = ({role: d["enemies"][0]}, set()) if d["one"] and d["enemies"] else seats.place(d["enemies"], "theirs")
                     d["mates"], lanes = {r: c for r, c in ours.items() if c not in m1}, {r: c for r, c in theirs.items() if c not in m2}
                     mine = d["locked"] or d["hover"]
                     seats.now = {"me": role, "ours": dict(ours, **({role: mine} if mine else {})), "theirs": theirs, "firm": d["firm"]}
@@ -315,6 +319,20 @@ class Draft:
         self.now = {"arena": True, "champ": champ, "enemies": [], "firm": d["firm"], "sheet": self.svc.arena.view(champ) if champ else None, **{k: d[k] for k in ("phase", "locked", "hover", "turn", "ends", "spells")}}
         if d["locked"] and self.now["sheet"]["build"]:
             self.auto(d["locked"], "ARENA", None)
+
+    def loose(self, session):
+        """Modo sem rota fixa, como o URF. Ninguém publica estatística dele, então vale a build do Rift, na rota em que o campeão mais joga. Vai quando ele está confirmado."""
+        d = read(session)
+        if not d:
+            return
+        if not self._key or d["game"] != self._key[0]:
+            self.sent, self.choice, self.inside = None, None, {}
+        champ, self._key = d["locked"] or d["hover"], (d["game"],)
+        sure = d["locked"] or champ and not d["turn"]            # campeão sorteado não passa por escolha: já é seu, a não ser que alguém troque
+        role = self.svc.fight.home(champ) if champ else None
+        self.now = dict(d, loose=self.mode.name, champ=champ, sure=bool(sure), role=role, foe=None)
+        if sure:
+            self.auto(champ, role, None, steady=0 if d["locked"] else 4)
 
     def hurry(self):
         """Olha de novo agora, sem esperar a próxima volta. É o que faz a troca de rota aparecer na hora."""
@@ -482,31 +500,82 @@ class Draft:
         before, self.phase = self.phase, self.svc.client.phase()
         if self.phase == "ChampSelect" and self.svc.st.ready:
             if before != "ChampSelect":                  # seleção nova: o que foi mandado na partida passada não conta mais
-                self.sent, self.choice, self.inside, self._key, self._tried, self.free = None, None, {}, None, None, None
+                self.sent, self.choice, self.inside, self._key, self._tried, self.free, self.pair, self._pair = None, None, {}, None, None, None, [], None
                 self.svc.seats.clear()
                 self.svc.ai.new_game()
                 self.svc.matchup.last = None
-                self.kind, self.asked = self.svc.client.kind(), 0
-            if self.kind == "outro":                     # URF e especiais: a build do Rift só atrapalharia
-                self.now = {"other": True}
+                self.play(self.svc.client.mode())
+            if self.kind in ("antigo", "fora"):          # os itens e as runas são outros: a build de hoje só atrapalharia
+                self.now = {"other": True, "mode": self.mode.name, "old": self.kind == "antigo"}
                 return 3
             s = self.svc.client.champ_select()
-            if s and self.kind == "arena":
-                self.arena(s)
+            if s and self.kind in ("arena", "solto"):
+                (self.arena if self.kind == "arena" else self.loose)(s)
             elif s:
                 with self.svc.gg.rush("ja"):
                     self.update(s)
             return .8
-        if self.phase in ("GameStart", "InProgress", "Reconnect") and self.asked < 12 and self.kind == "rift":
+        if self.phase in ("GameStart", "InProgress", "Reconnect") and self.asked < 12 and self.kind in ("rift", "aram", "solto"):
             self.asked += 1
-            if self.confirm():
+            if self.confirm() if self.kind == "rift" else self.meet():
                 self.asked = 99
             return 1.5
+        if self.phase in ("Lobby", "Matchmaking", "ReadyCheck") and self.svc.st.ready:
+            self.twice()
+        elif self.phase not in ("GameStart", "InProgress", "Reconnect"):
+            self.pair = []
         if self.phase not in ("ChampSelect", "GameStart", "InProgress", "Reconnect"):
             self.now = self._key = self._tried = self.choice = self.svc.matchup.last = None
             if before in ("GameStart", "InProgress", "Reconnect", "ChampSelect"):       # acabou: as rotas trocadas na mão eram daquela partida
                 self.svc.seats.clear()
         return 3
+
+    def twice(self):
+        """No Jogo Dinâmico os dois campeões são escolhidos ainda no saguão, e não há seleção depois. Então a loja recebe a build dos dois de uma vez. As runas ficam como você deixou em cada um."""
+        got = self.svc.client.slots()
+        key = got and (tuple(got), self.svc.gg.elo())
+        if not got:
+            self.pair, self._pair = [], None
+        elif key != self._pair and time.time() > self._hold:
+            self._pair = key
+            self.go(self.equip, got, key)
+
+    def equip(self, got, key):
+        svc = self.svc
+        try:
+            rows = []
+            for champ, role in got:
+                role = role or svc.engine.spot(champ)
+                with svc.gg.rush("ja"):
+                    o = svc.builds.quick(champ, role) or svc.builds.find(champ, role, None, "popular")
+                if o:
+                    rows.append((champ, role, o))
+            if self._pair != key:                                # você trocou enquanto a conta fechava
+                return
+            self.pair = [{"champ": c, "role": r, "items": o["items"], "full": o["full"], "boots": o["boots"], "page": o["page"], "skills": o.get("skills") or []} for c, r, o in rows]
+            if rows and svc.cfg["auto_build"]:
+                svc.client.send_sets([(f"{BRAND}: {svc.st.champ_name(c)}", c, self.blocks(o, c, r, None, True)) for c, r, o in rows], self._backup)
+                self.pair = [dict(x, sent=True) for x in self.pair]
+        except RuntimeError as e:
+            self._pair, self._hold = None, time.time() + 20      # cliente ocupado ou OP.GG fora do ar: tenta de novo daqui a pouco
+            print(f"! as builds do Jogo Dinâmico não saíram: {e}")
+        finally:
+            svc.db.close()
+
+    def play(self, mode):
+        """Começou uma seleção neste modo."""
+        self.mode, self.kind, self.asked = mode, mode and mode.kind, 0
+
+    def meet(self):
+        """Modo sem rota: a partida está carregando, e os dez já estão à vista. O resumo da luta sai agora, a tempo de ler. Devolve True quando deu."""
+        svc, now = self.svc, self.now or {}
+        if svc.hud.view():                                       # a partida já abriu: quem cuida disso agora é o jogo
+            return True
+        me, teams = now.get("locked") or now.get("hover") or now.get("champ"), svc.client.lineup()
+        if not me or len(teams) < 2 or me not in teams[0]:
+            return False
+        svc.matchup.last = svc.fight.view(me, [c for c in teams[0] if c != me], list(teams[1]))
+        return True
 
     def confirm(self):
         """A partida está carregando, e os feitiços dos dez já estão à vista. Se o palpite de rota da seleção estava errado, o resumo e a IA são refeitos agora. Devolve True quando deu para conferir."""
@@ -547,7 +616,7 @@ class Draft:
         now = self.now if self.phase == "ChampSelect" else None
         if now and now.get("foe"):
             now = dict(now, duel=self.svc.diary.against(now["foe"]))            # lido na hora: você pode ter acabado de anotar
-        return {"phase": self.phase, "draft": now, "sent": sent}
+        return {"phase": self.phase, "draft": now, "sent": sent, "pair": self.pair}
 
 
 assert set(POSITION.values()) == set(ROLES)

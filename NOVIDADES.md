@@ -2,13 +2,25 @@
 
 O que está aqui aparece no aviso de versão nova, dentro do app. Uma linha por item, na linguagem de quem joga.
 
+## 1.1.16
+
+- O app agora ajuda em todos os modos: treino, URF, Todos por Um, Jogo Dinâmico, personalizadas e o que mais a Riot lançar. Antes, fora do Rift, do ARAM e da Arena, ele ficava parado.
+- Modo de Treino: os combos do seu campeão, com o vídeo de cada um, na tela e no painel. Mais a meta de farm, a ordem das habilidades e a build.
+- ARAM e ARAM: Desordem: resumo da luta já no carregamento. Quem quer entrar, onde é o seu lugar, o que respeitar em cada um deles e que defesa comprar.
+- ARAM e ARAM: Desordem: build sob medida contra os cinco deles, com o motivo de cada item, e as respostas prontas no painel Sua build.
+- Jogo Dinâmico: a build dos dois campeões que você deixou no saguão vai para a loja antes de a partida começar, e o painel de objetivos usa os horários de lá.
+- Personalizada de um contra um: quem está do outro lado passa a ser o seu rival, seja qual for a rota dele.
+- Correção: Zed, Talon, Pyke, Qiyana, Kha'Zix, Rengar, Jayce e Naafiri ficavam sem a build do ARAM, porque a Húbris de lá é um item à parte. Agora todo campeão tem a dele.
+- Correção: no ARAM, a Lágrima da Deusa contava como item pronto no caminho de Nami, Ryze, Anivia, Corki e Ezreal.
+- Correção: no ARAM: Desordem Raiz a loja é a do Clássico, então o app parou de mandar itens que não existem lá. As cartas que só esse modo tem aparecem sem letra.
+
 ## 1.1.15
 
 - Arena: o tier de cada carta para o seu campeão aparece em cima dela na hora de escolher, como no ARAM: Desordem.
 - Arena: quando a bigorna abre, os itens prismáticos e os lendários também ganham tier.
 - Arena: build própria para cada campeão, com os itens e as botas que só existem lá. Vai sozinha para a loja quando você confirma o campeão.
 - Tela da Arena no Ao vivo e em Campeões: o que comprar, na ordem, os prismáticos do melhor para o pior e a lista inteira de cartas.
-- O Desordem Raiz usa as mesmas cartas do Desordem, então ganha os mesmos tiers.
+- O Desordem Raiz também mostra o tier das cartas que ele tem em comum com o Desordem.
 
 ## 1.1.14
 

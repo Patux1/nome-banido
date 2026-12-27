@@ -20,6 +20,7 @@ import urllib.request
 from itertools import permutations
 from pathlib import Path
 
+from . import modes
 from .extract import ROLES, cs_of, frame_at
 from .static import SUPPORT_FINAL
 from .tracks import LANES, lane_distance
@@ -193,17 +194,15 @@ class Client:
         except ClientError:
             return None
 
-    def kind(self):
-        """'rift', 'aram', 'arena' ou 'outro' (URF e modos especiais). None se o cliente não disser."""
+    def mode(self):
+        """O modo da seleção ou da partida que está aberta (modes.py). None se o cliente não disser."""
         try:
             s = self.get("/lol-gameflow/v1/session") or {}
         except ClientError:
             return None
-        place = s.get("map") or {}
-        mode = ((s.get("gameData") or {}).get("queue") or {}).get("gameMode") or place.get("gameMode")
-        if mode:
-            return "rift" if mode in ("CLASSIC", "SWIFTPLAY", "PRACTICETOOL") else "aram" if mode in ("ARAM", "KIWI", "KIWI_JADE") else "arena" if mode == "CHERRY" else "outro"
-        return {None: None, 0: None, 11: "rift", 12: "aram", 30: "arena"}.get(place.get("id"), "outro")
+        place, queue = s.get("map") or {}, (s.get("gameData") or {}).get("queue") or {}
+        key, where = queue.get("gameMode") or place.get("gameMode"), place.get("id") or queue.get("mapId")
+        return modes.of(key, where, queue.get("description") or queue.get("name") or place.get("gameModeName")) if key or where else None
 
     def lineup(self):
         """Os dois times da partida que está carregando, com o que a tela de carregamento mostra: [{campeão: (rota da fila ou None, {feitiços})}, ...], o seu primeiro.
@@ -263,8 +262,22 @@ class Client:
         """Troca os feitiços da seleção aberta: o primeiro fica no D, o segundo no F."""
         self.request("PATCH", "/lol-champ-select/v1/session/my-selection", {"spell1Id": d, "spell2Id": f})
 
+    def slots(self):
+        """[(campeão, rota)] que você deixou escolhidos no saguão. Só o Jogo Dinâmico e o Jogo Rápido são assim: neles não existe seleção de campeões."""
+        try:
+            lobby = self.get("/lol-lobby/v2/lobby") or {}
+        except ClientError:
+            return []
+        if (lobby.get("gameConfig") or {}).get("queueId") not in (480, 490):
+            return []
+        rows = [(x.get("championId") or 0, str(x.get("positionPreference") or "").upper()) for x in (lobby.get("localMember") or {}).get("playerSlots") or [] if isinstance(x, dict)]
+        return [(c, r if r in ROLES else None) for c, r in rows if c > 0]
+
     def send_items(self, title, champ, blocks, backup, where=11):
-        """Põe o conjunto do app na lista, sem tocar nos seus. `backup` recebe a lista original."""
+        self.send_sets([(title, champ, blocks)], backup, where)
+
+    def send_sets(self, rows, backup, where=11):
+        """Põe na lista os conjuntos do app, [(título, campeão, blocos)], sem tocar nos seus. `backup` recebe a lista original."""
         path = f"/lol-item-sets/v1/item-sets/{self.me()['id']}/sets"
         data = self.get(path) or {}
         backup(data)
@@ -273,7 +286,7 @@ class Client:
             "uid": str(uuid.uuid4()), "title": title[:70], "mode": "any", "map": "any", "type": "custom", "sortrank": 0, "startedFrom": "blank",
             "associatedChampions": [champ], "associatedMaps": [where], "preferredItemSlots": [],
             "blocks": [{"type": t, "hideIfSummonerSpell": "", "showIfSummonerSpell": "", "items": [{"id": str(i), "count": n} for i, n in items]}
-                       for t, items in blocks if items]}]
+                       for t, items in blocks if items]} for title, champ, blocks in rows]
         self.request("PUT", path, data)
 
 

@@ -2,6 +2,7 @@
 const STANCE_TONE = { avancado: "up", recuado: "down", parelho: "" }, CELL = { "2": "u2", "1": "u1", "0": "z", "-1": "d1", "-2": "d2" };
 function briefBox(b, ai, level) {
   if (!b) return "";
+  if (b.fight) return fightBox(b);
   const two = b.me.length > 1, faces = l => l.map(c => champ(c, 36)).join(""), said = ai?.lane && ai.lane.champ === b.me[0] && ai.lane.foe === b.foe[0] ? ai.lane.text : "";
   return `<section class="panel brief"><div class="briefgrid"><div><div class="brieftop"><span class="row">${faces(b.me)}<span class="dim">contra</span>${faces(b.foe)}</span><h2 class="${STANCE_TONE[b.stance]}">${esc(b.title)}</h2></div>
       <ol class="lvls num" aria-hidden="true">${b.cells.map((e, i) => `<li class="${CELL[e]} ${level && Math.min(11, level) === i + 1 ? "now" : ""}">${i + 1}${i === 10 ? "+" : ""}</li>`).join("")}</ol>

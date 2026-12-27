@@ -6,15 +6,16 @@ Rift, nas filas marcadas em Ajustes, e nada daqui entra nas médias, no estilo o
 import json
 from collections import Counter
 
+from . import modes
 from .arena import MODE as ARENA
 from .cards import CHAOS
 from .client import ClientError
 from .db import pack, unpack
 
-KINDS = {"solo": "Solo/duo", "flex": "Flex", "normal": "Normal", "clash": "Clash", "aram": "ARAM", "caos": "ARAM: Desordem", "arena": "Arena", "urf": "URF", "bots": "Contra bots", "outros": "Outros modos"}
+KINDS = {"solo": "Solo/duo", "flex": "Flex", "normal": "Normal", "clash": "Clash", "aram": "ARAM", "caos": "ARAM: Desordem", "arena": "Arena", "urf": "URF", "classico": "Clássico", "treino": "Modo de Treino", "bots": "Contra bots", "outros": "Outros modos"}
 QUEUES = {420: "solo", 440: "flex", 400: "normal", 430: "normal", 490: "normal", 480: "normal", 700: "clash", 720: "clash"}
-MODES = {"ARAM": "aram", **{m: "caos" for m in CHAOS}, ARENA: "arena", "URF": "urf", "ARURF": "urf", "SWIFTPLAY": "normal"}
-NAMES = {430: "Escolha às Cegas", 480: "Jogo Dinâmico", 490: "Jogo Rápido", 720: "Clash no ARAM", 0: "Personalizada"}          # os nomes que o cliente usa em português
+MODES = {"ARAM": "aram", **{m: "caos" for m in CHAOS}, ARENA: "arena", "URF": "urf", "ARURF": "urf", "SNOWURF": "urf", "JADE": "classico", "PRACTICETOOL": "treino", "SWIFTPLAY": "normal"}
+NAMES = {430: "Escolha às Cegas", 480: "Jogo Dinâmico", 490: "Jogo Rápido", 720: "Clash no ARAM", 2450: "ARAM: Desordem Raiz", 3280: "ARAM: Desordem Raiz", 0: "Personalizada"}          # os nomes que o cliente usa em português
 BOTS = (*range(830, 860), *range(870, 900), 31, 32, 33, 52)
 COLS = "who,match_id,queue,mode,ts,duration,champ,win,early,k,d,a,cs,gold,dmg,level,place,items,spells,cards"
 
@@ -27,7 +28,8 @@ def kind(queue, mode):
 def title(queue, mode, named={}):
     """O nome da fila, para a linha da partida. O dos modos de evento é o que o cliente deu."""
     k = kind(queue, mode)
-    return NAMES.get(queue) or k == "outros" and named.get(str(queue)) or ("Outro modo" if k == "outros" else KINDS[k])
+    known = modes.TABLE.get(mode) if mode not in ("CLASSIC", "") else None
+    return NAMES.get(queue) or k == "outros" and (named.get(str(queue)) or known and known.name) or ("Outro modo" if k == "outros" else KINDS[k])
 
 
 def learn(svc):
@@ -56,7 +58,8 @@ def score(p):
     """O que interessa da linha de um jogador, no formato do cliente."""
     s = p.get("stats") or {}
     n = lambda k: s.get(k) or 0
-    return {"champ": p.get("championId"), "win": bool(s.get("win")), "k": n("kills"), "d": n("deaths"), "a": n("assists"), "cs": n("totalMinionsKilled") + n("neutralMinionsKilled"), "gold": n("goldEarned"),
+    champ = p.get("championId") or 0                              # no Clássico, os campeões têm o número de sempre mais 60 mil
+    return {"champ": champ - 60000 if champ > 60000 else champ, "win": bool(s.get("win")), "k": n("kills"), "d": n("deaths"), "a": n("assists"), "cs": n("totalMinionsKilled") + n("neutralMinionsKilled"), "gold": n("goldEarned"),
             "dmg": n("totalDamageDealtToChampions"), "level": n("champLevel"), "place": n("subteamPlacement"), "team": n("playerSubteamId"), "items": [n(f"item{i}") for i in range(7)],
             "spells": [p.get("spell1Id") or 0, p.get("spell2Id") or 0], "cards": [s[f"playerAugment{i}"] for i in range(1, 7) if s.get(f"playerAugment{i}")]}
 

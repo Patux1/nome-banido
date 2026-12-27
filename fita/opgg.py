@@ -497,6 +497,11 @@ class Opgg:
         d = self.call("lol_get_champion_analysis", dict(args, tier=tier) if tier else args)
         return d and d.get("data")
 
+    def combos(self, role, champ):
+        """Os combos do campeão, com o vídeo de cada um: [[nome, endereço]]."""
+        d = self.call("lol_get_champion_analysis", {"champion": slug(champ), "position": LANE[role], "game_mode": "ranked", "lang": "en_US", "desired_output_fields": ["data.skill_combos[].{name,video_url}"]}, 24 * 7)
+        return [[x["name"], x["video_url"]] for x in ((d or {}).get("data") or {}).get("skill_combos") or [] if x.get("name") and x.get("video_url")]
+
     def leaders(self, champ, region):
         """Quem mais joga do campeão num servidor: [{name, tag, region, place, tier, div, lp, play, win}]. O OP.GG solta dez."""
         d = self.call("lol_list_champion_leaderboard", {"region": region, "champion": slug(champ), "desired_output_fields": [

@@ -101,7 +101,7 @@ class App:
         from fita import demo as d
         def step():
             t = self.clock[1] + time.time() - self.clock[0]
-            g = d.arena_packet(t) if self.scene.startswith("arena") else d.live_packet(t, self.scene.startswith("aram"))
+            g = d.arena_packet(t) if self.scene.startswith("arena") else d.drill_packet(t) if self.scene.startswith("treino") else d.live_packet(t, self.scene.startswith("aram"))
             self.svc.on_read(g, live.sample(g))
         def run():
             mine = self.clock
@@ -322,8 +322,9 @@ class App:
         if path == "/api/demo" and self.cfg.demo:        # troca a cena do modo demo
             self.scene = str(b.get("scene"))
             c, svc.hud.at = svc.client, 0
-            c.aram, c.arena, c.to_ban, c.locked, c.hover = self.scene.startswith("aram"), self.scene.startswith("arena"), self.scene == "ban", 103 if self.scene in ("travado", "arena") else 0, 0
-            svc.draft.kind = c.kind()
+            c.aram, c.arena, c.to_ban, c.locked, c.hover = self.scene.startswith("aram"), self.scene.startswith("arena"), self.scene == "ban", 103 if self.scene in ("travado", "arena", "urf") else 0, 0
+            c.special = ("URF", 11, "Ultra Rápido e Furioso") if self.scene == "urf" else None
+            svc.draft.play(c.mode())
             c.stage = "InProgress" if self.scene.endswith("jogo") else "ChampSelect"
             if c.stage == "InProgress":
                 self.clock = [time.time(), float(b.get("t") or 1330)]

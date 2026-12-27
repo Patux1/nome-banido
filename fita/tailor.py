@@ -17,7 +17,7 @@ import math
 from collections import Counter
 from types import SimpleNamespace
 
-from .aram import SUPPORT, face
+from .aram import face, helps
 from .builds import rate
 from .foes import GOLD, LEVEL, grown, join
 
@@ -68,7 +68,7 @@ class Tailor:
         team = team if team is not None else self.foes.team(theirs, 3, foe, live)
         team = sorted(team, key=lambda f: -f.load)
         n, tot = len(team), sum(f.load for f in team) or 1
-        some = lambda test: [f.champ for f in team if test(f)]
+        some = lambda test: list(dict.fromkeys(f.champ for f in team if test(f)))
         who = {"cura": some(lambda f: f.heal), "escudo": some(lambda f: f.shield), "tanque": some(lambda f: f.tank), "duro": some(lambda f: f.tough), "combo": some(lambda f: f.burst),
                "prende": some(lambda f: f.hold), "basico": some(lambda f: f.swing >= .6), "critico": some(lambda f: f.crit >= 25), "fisico": some(lambda f: f.phys > .5), "magico": some(lambda f: f.magic > .5),
                "verdadeiro": some(lambda f: f.true >= .2), "derrete": some(lambda f: f.pct >= .25), "mole": some(lambda f: not f.tough), "poke": some(lambda f: f.poke)}
@@ -275,7 +275,7 @@ class Tailor:
         if not st.items.get(i, {}).get("st") or s("mana") and not me.mana or i in MELEE_ONLY | RANGED_ONLY:
             return False
         guard = s("ar") >= 25 or s("mr") >= 25
-        if i in SUPPORT or s("hsp"):
+        if helps(st, i):
             return False
         harm = s("ad") or s("ap") or s("as") or any(st.has_tag(i, t) for t in ("Damage", "SpellDamage", "AttackSpeed"))
         return {"tanque": (s("hp") or guard) and not harm and "Spellblade" not in st.family(i),
@@ -320,11 +320,11 @@ class Tailor:
         r = rows.get(i)
         return HABIT[slot] * clip(r["turn"], -1.6, 1.6) if r else 0.
 
-    def pool(self, d, t, me, th):
+    def pool(self, d, t, me, th, shop=None):
         """Os itens que podem entrar: os que o campeão já faz e os que respondem a um problema e são do jeito dele."""
         seen = {i for n in t["slots"] for i, r in t["slots"][n].items() if r["n"] >= 10 and r["share"] >= .004} | {i for i, r in t["last"].items() if r["n"] >= 20 and i in self.st.legendary}
         like = {i for i in self.st.legendary if i not in seen and self.suits(me, i)}
-        out = {i for i in seen | like if self.st.ranked(i)}
+        out = {i for i in seen | like if self.st.ranked(i) and self.st.sold(i, shop)}
         if me.body < .5:                                                       # carry não compra item sem dano nenhum
             out = {i for i in out if any(self.st.stat(i, k) for k in ("ad", "ap", "as", "crit"))} or out
         fine = {i for i in out if not self.useless(i, th, me)}
@@ -354,34 +354,38 @@ class Tailor:
         tot = sum(c.values())
         return [(k, n / tot) for k, n in c.most_common()]
 
-    def table(self, champ, role, enemy=None, theirs=(), live=None, have=(), how=None, ours=None):
+    def table(self, champ, role, enemy=None, theirs=(), live=None, have=(), how=None, ours=None, shop=None):
         """A mesa posta para uma conta: números do OP.GG, leitura de cada inimigo em cada altura da partida e os itens que podem entrar. None se falta dado."""
         b, theirs = self.svc.builds, [c for c in (theirs.values() if isinstance(theirs, dict) else theirs) if c]
         if enemy and enemy not in theirs:
             theirs = [enemy, *theirs]
-        theirs = [c for c in dict.fromkeys(theirs) if c in self.st.champs]
+        given = [c for c in theirs if c in self.st.champs]
+        theirs = list(dict.fromkeys(given))
         d = b.data(champ, role, enemy)
         if not d or not d["sum"].runes or not theirs:
             return None
         t = b.tables(d)
-        ways, mates = self.styles(t, champ), [self.foes.read(c, r, 3) for r, c in (self.mates(champ) if ours is None else ours).items() if c in self.st.champs]
+        ways, mates = self.styles(t, champ), [self.foes.read(c, r, 3) for r, c in (self.mates(champ).items() if ours is None else ours.items() if isinstance(ours, dict) else ours) if c in self.st.champs]
         how, turn = (how, None) if how in FACE else self.way(champ, role, t, ways, mates)
         me, lanes = self.company(self.me(champ, role, how), mates), self.foes.lanes(theirs)
         teams = [None, *(self.foes.team(theirs, n, enemy, live, lanes, role) for n in range(1, 7))]
-        if len(theirs) < 5:                                                    # quem ainda não apareceu conta como gente comum
-            teams = [None, *(x + self.crowd(n, 5 - len(theirs), lanes) for n, x in enumerate(teams[1:], 1))]
+        if len(given) > len(theirs):                                           # Todos por Um: cinco iguais pesam como cinco
+            teams = [None, *([f for c in given for f in x if f.champ == c] for x in teams[1:])]
+        if len(given) < 5:                                                     # quem ainda não apareceu conta como gente comum
+            teams = [None, *(x + self.crowd(n, 5 - len(given), lanes) for n, x in enumerate(teams[1:], 1))]
         th = self.threats(theirs, enemy, live, [f for f in teams[3] if f.champ])
         have = [i for i in dict.fromkeys(self.st.shop(x) for x in have) if i in self.st.legendary][:6]
         known = d["duel"].n if d["duel"] else 0                                # com muito jogo contra o rival, o que as pessoas fazem vale mais que a regra escrita à mão
-        return SimpleNamespace(d=d, t=t, me=me, th=th, teams=teams, pool=self.pool(d, t, me, th) | set(have), have=have, memo={}, ways=ways, how=how, turn=turn, enemy=enemy, theirs=theirs,
+        return SimpleNamespace(d=d, t=t, me=me, th=th, teams=teams, pool=self.pool(d, t, me, th, shop) | set(have), have=have, memo={}, ways=ways, how=how, turn=turn, enemy=enemy, theirs=theirs,
                                paths=[(set(k), r["n"]) for k, r in [*t["paths"].items(), *t["deep"].items()]], total=sum(r["n"] for r in t["paths"].values()) or 1, boots=None, reply={},
                                usual=max(t["paths"], key=lambda k: t["paths"][k]["n"], default=None),
                                push={"JUNGLE": .4, "BOTTOM": .6, "UTILITY": .6}.get(role, 1.) * (1 - .7 * known / (known + 800)), crowd=[None, *(self.crowd(n, 5, {}) for n in range(1, 7))])
 
-    def build(self, champ, role, enemy=None, theirs=(), live=None, have=(), how=None, ours=None):
+    def build(self, champ, role, enemy=None, theirs=(), live=None, have=(), how=None, ours=None, shop=None):
         """A opção "sob medida". `have`: itens que já estão na mochila e que a build tem que aceitar. `how`: um jeito de jogar que você pediu.
-        `ours`: {rota: campeão} do seu time. Sem dizer, vale o time da partida que está aberta."""
-        w = self.table(champ, role, enemy, theirs, live, have, how, ours)
+        `ours`: {rota: campeão} do seu time, ou [(rota ou None, campeão)] onde ninguém tem rota. Sem dizer, vale o time da partida que está aberta.
+        `shop`: o mapa da loja, quando não é o Rift."""
+        w = self.table(champ, role, enemy, theirs, live, have, how, ours, shop)
         if not w:
             return None
         b, d, t, s, th = self.svc.builds, w.d, w.t, w.d["sum"], w.th
@@ -546,10 +550,10 @@ class Tailor:
         return best
 
     # --- respostas prontas -------------------------------------------------------------------------------------------------------
-    def spare(self, champ, role, enemy, theirs, full=(), limit=3):
+    def spare(self, champ, role, enemy, theirs, full=(), limit=3, how=None, ours=None, shop=None):
         """"Se Zed ficar forte: Zhonya". Para cada inimigo, a conta é refeita com ele bem na frente dos outros, e fica o item que mais ganha valor com isso
         e que responde a ele. Sai só da composição, antes do jogo: nada do que acontece na partida muda esta lista. [{champs, item, why, plan}]"""
-        st, calm = self.st, self.table(champ, role, enemy, theirs)
+        st, calm = self.st, self.table(champ, role, enemy, theirs, how=how, ours=ours, shop=shop)
         if not calm or len(calm.theirs) < 3:
             return []
         full = [i for i in full if i in st.legendary] or self.climb(calm, self.greedy(calm))
@@ -557,7 +561,7 @@ class Tailor:
         calm.boots = self.shoes(calm, keep)
         for f in (f for f in calm.teams[3] if f.champ):
             c, name = f.champ, st.champ_name(f.champ)
-            w = self.table(champ, role, enemy, theirs, {x: 9000 if x == c else 3000 for x in calm.theirs})
+            w = self.table(champ, role, enemy, theirs, {x: 9000 if x == c else 3000 for x in calm.theirs}, how=how, ours=ours, shop=shop)
             w.boots = calm.boots
             for i in w.pool:
                 if i in keep or st.clash(i, keep):

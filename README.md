@@ -14,6 +14,7 @@ Coach pessoal de League of Legends que roda no seu PC. Ele:
 - deixa **trocar qualquer campeão de rota** quando a detecção automática erra;
 - resume a sua rota assim que você confirma o campeão: **como jogar, em que níveis você é mais forte** e o que respeitar, contando o suporte dos dois lados;
 - no **ARAM: Desordem** e na **Arena**, mostra o **tier de cada carta para o seu campeão**, em cima dela, na hora de escolher. Na Arena, também o dos itens das bigornas, e uma build feita com os itens de lá;
+- ajuda em **todos os modos**: ARAM, Arena, URF, Jogo Dinâmico, personalizadas e até no **treino**, com os combos do campeão em vídeo;
 - **pisca o minimapa** de tempos em tempos, avisa quando você está **1/todos** e pede uma **pausa** no fim da partida;
 - durante a partida, mostra painéis de farm, ouro, rota, próximo passo, objetivos e mais, que você move, tira e põe de volta segurando Tab, com o fundo transparente na medida que você quiser;
 - **abre junto com o LoL**, se você deixar;
@@ -63,7 +64,7 @@ O meta se atualiza a cada 12 horas **enquanto o app estiver aberto**.
 | Highlights | as suas melhores jogadas de todas as partidas, em vídeo, com filtro por tipo e campeão |
 | Meu estilo | os seus traços comparados com a rota e o quiz que ajusta as suas preferências |
 
-No modo demo, a tela **Ao vivo** tem um seletor de cena para ver banimento, escolha, partida, ARAM e Arena sem abrir o jogo.
+No modo demo, a tela **Ao vivo** tem um seletor de cena para ver banimento, escolha, partida, ARAM, Arena, URF e treino sem abrir o jogo.
 
 ## De onde vem cada coisa
 
@@ -71,7 +72,7 @@ No modo demo, a tela **Ao vivo** tem um seletor de cena para ver banimento, esco
 |---|---|
 | Elo, maestria, partidas, linha do tempo | API local do cliente do LoL (`127.0.0.1`) |
 | Vida, ouro e placar durante a partida | Live Client Data API, que o jogo abre em `127.0.0.1:2999` |
-| Força, tier list, builds, runas, confrontos, monos e o elo dos pro players | [Servidor MCP oficial do OP.GG](https://github.com/opgginc/opgg-mcp) |
+| Força, tier list, builds, runas, confrontos, combos, monos e o elo dos pro players | [Servidor MCP oficial do OP.GG](https://github.com/opgginc/opgg-mcp) |
 | Como terminaram as suas temporadas passadas, o pico desta e, quando ele diz, o elo das últimas partidas antes do app | o seu perfil público no OP.GG, pelo mesmo servidor |
 | Imagem da partida | a janela do LoL, pela captura de tela do próprio Windows |
 | Builds dos pro players em partida oficial | [Leaguepedia](https://lol.fandom.com), texto sob [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) |
@@ -182,9 +183,9 @@ Elas aparecem na seleção, no **Ao vivo** e no painel **Sua build**. Saem só d
 
 Uma página de runas e um conjunto de itens com nome começando em **Nome Banido**, e os feitiços só quando você pede. As suas páginas e os seus conjuntos não são tocados, e a lista original de conjuntos fica guardada em `itens-antes-do-fita.json`, junto dos seus dados. No ARAM ele espera a troca de campeões assentar por 4 segundos.
 
-Na Arena vai só o conjunto de itens, que aparece apenas na loja de lá: o modo não usa runas.
+Na Arena vai só o conjunto de itens, que aparece apenas na loja de lá: o modo não usa runas. O que vai em cada modo está em [Cada modo de jogo](#cada-modo-de-jogo).
 
-Ele nunca escolhe, bane nem aceita partida por conta própria. Em URF e modos especiais, ele fica de fora.
+Ele nunca escolhe, bane nem aceita partida por conta própria.
 
 ### Resumo da rota
 
@@ -202,14 +203,14 @@ Em **Campeões**, a aba **Tier list** traz as cinco rotas lado a lado, do S+ ao 
 
 | Painel | O que mostra | Como vem |
 |---|---|---|
-| Resumo da rota | como jogar e quem é mais forte em cada nível, com o seu nível marcado. Inteiro no carregamento, curto na partida | no carregamento e até os 3 minutos |
+| Resumo | como jogar a rota e quem é mais forte em cada nível, com o seu nível marcado. Nos modos sem rota, é o resumo da luta. No treino, os combos do campeão | no carregamento e até os 3 minutos. No treino, sempre |
 | Aviso de tilt | o seu placar e um conselho para a cabeça, quando você morreu demais e quase não participou de abate | enquanto você está morto |
 | Tier das cartas | no ARAM: Desordem e na Arena, um selo de S+ a D em cima de cada carta ou item oferecido | na hora de escolher |
 | Farm | quanto você está acima ou abaixo da meta, com a barra e o risco da meta. O til (~) é estimativa, porque o jogo só informa de 10 em 10 | só quando sai do normal |
 | Ouro | a diferença em itens entre os times e contra o seu rival, com a barra | só quando sai do normal |
 | Próximo passo | o próximo ponto de habilidade e quanto falta de ouro para o próximo item da build | sempre |
 | Sua build | a build inteira na ordem, com o que você já comprou marcado, e as [respostas prontas](#respostas-prontas) | com Tab |
-| Objetivos | dragão, vastilarvas, Arauto, Barão, inibidor e torre do nexus, e quantos ainda têm o bônus do Barão ou do Ancião | sempre |
+| Objetivos | dragão, vastilarvas, Arauto, Barão, inibidor e torre do nexus, e quantos ainda têm o bônus do Barão ou do Ancião. Os horários são os do modo | sempre |
 | Sua rota | você contra o rival: farm, ouro em itens, nível e abates | com Tab |
 | Rota por rota | a diferença de ouro em itens de cada dupla | com Tab |
 | Dano deles | quanto é físico, mágico e verdadeiro, e quanto você reduz dos dois primeiros | com Tab |
@@ -248,7 +249,7 @@ Na hora de escolher, cada carta ganha um selo com o tier dela **para o seu campe
 
 O desenho do selo também é seu: losango nas cartas e anel nas listas do app, ou um dos dois em tudo. Se preferir jogar sem isso, é só desligar em Ajustes. A escolha continua sua: o app não clica em carta nenhuma.
 
-O **ARAM: Desordem Raiz** usa as mesmas cartas, então ganha os mesmos tiers.
+No **ARAM: Desordem Raiz** aparece o tier das cartas que ele tem em comum com o Desordem. As que só existem lá ficam com ?.
 
 ### Arena
 
@@ -262,6 +263,27 @@ O mesmo selo aparece em cima das cartas e, quando uma bigorna abre, em cima dos 
 - **O que fica de fora.** Ouro, objetivos, duelo de rota e aviso de tilt: são vários times, e o adversário muda a cada rodada.
 
 A conta está em `fita/arena.py`, e as etiquetas em `fita/arena.json`.
+
+### Cada modo de jogo
+
+| Modo | O que o app faz |
+|---|---|
+| Ranqueada, normal e Clash | tudo |
+| Jogo Dinâmico | tudo, com os horários de lá: Barão aos 12 minutos e Ancião aos 15. Como não há seleção de campeões, a build dos dois que você deixou no saguão vai para a loja enquanto você espera |
+| Personalizada | tudo. No um contra um, quem está do outro lado é o seu rival, seja qual for a rota dele |
+| Modo de Treino | build, runas, ordem das habilidades, meta de farm, objetivos e os **combos do campeão**, com o vídeo de cada um. Sem aviso de tilt, sem pausa e sem gastar a sua chave de IA |
+| ARAM, ARAM: Desordem e Rei Poro | build e runas do ARAM, tier das cartas no Desordem, **resumo da luta**, sob medida contra os cinco e respostas prontas |
+| ARAM: Desordem Raiz | resumo da luta, runas, ordem das habilidades e tier das cartas em comum. A loja é a do Clássico, então a build de itens fica de fora |
+| Arena | [veja acima](#arena) |
+| URF, Todos por Um, Lua Sangrenta, Blitz do Nexus e Treta | a build do Rift na rota em que o campeão mais joga, resumo da luta, sob medida contra o time inteiro, ouro e tipo de dano. Não há estatística pública desses modos |
+| Clássico | os números da partida: farm, ouro, rota e tipo de dano. Os itens, as runas e as habilidades são os de antigamente, e a Riot não divulga estatística nenhuma de lá |
+| TFT e Enxame | nada: é outro jogo |
+
+Modo novo é reconhecido pelo mapa, então o app já abre com o que dá para saber dele. A tabela está em `fita/modes.py`.
+
+**O resumo da luta** troca o resumo da rota onde não há rota. Ele olha os dez campeões e diz quem quer entrar e quem quer ficar longe, onde é o seu lugar na luta, o que respeitar em cada um deles, de que tipo é o dano deles e se vale cortar cura. Sai só da composição, com uma folha feita à mão (`fita/kits.py` e `fita/matchup.py`). Fica pronto no carregamento e não muda com o que acontece na partida.
+
+**A sob medida do ARAM** começa pelos três itens que mais se jogam com o campeão no modo. O resto é a mesma conta do Rift, inimigo por inimigo.
 
 ## Partidas
 
@@ -506,6 +528,9 @@ fita/draft.py       seleção de campeões, feitiços e envio da build
 fita/aram.py        builds de ARAM
 fita/cards.py       cartas do ARAM: Desordem e da Arena: a tabela, os nomes e o que foi lido na tela
 fita/grades.py      a conta do tier das cartas, campeão por campeão
+fita/modes.py       os modos de jogo: o que existe em cada um
+fita/fight.py       modos sem rota: o resumo da luta e a sob medida contra os cinco
+fita/drill.py       Modo de Treino: os combos, do nome em inglês para as teclas
 fita/arena.py       a Arena: tier das cartas e dos itens de lá e a build. As etiquetas estão em arena.json
 fita/seal.py        monta o selo de tier que vai em cima da carta
 fita/eye.py         lê o título das cartas e dos itens na tela, em um processo à parte
@@ -521,7 +546,7 @@ fita/service.py     sincronização e agendamento
 fita/config.py      ajustes e onde ficam os dados
 fita/db.py          banco local (SQLite)
 fita/demo.py        gerador de dados inventados
-web/                interface (logo em logo.svg, escolha do campeão em lock.js, busca de builds em seek.js, minimapa e clipes em stage.js, gráfico do elo em elo.js, coach fase a fase em phases.js, comparação dos times em teams.js, opinião da IA e o que muda contra o rival em advice.js, resumo da rota em brief.js, cartas do ARAM e da Arena em cards.js, a tela da Arena em arena.js, desenho dos tiers em tier.js, lista de partidas e placar em board.js, caderno e avisos em diary.js)
+web/                interface (logo em logo.svg, escolha do campeão em lock.js, busca de builds em seek.js, minimapa e clipes em stage.js, gráfico do elo em elo.js, coach fase a fase em phases.js, comparação dos times em teams.js, opinião da IA e o que muda contra o rival em advice.js, resumo da rota em brief.js, cartas do ARAM e da Arena em cards.js, a tela da Arena em arena.js, o que muda em cada modo em modes.js, desenho dos tiers em tier.js, lista de partidas e placar em board.js, caderno e avisos em diary.js)
 arte/               quem desenha os selos de tier. O app não usa: o resultado já vai pronto
 ```
 

@@ -376,24 +376,24 @@ class ClienteDoLol(unittest.TestCase):
         s.draft.step()
         self.assertFalse(s.draft.view()["draft"]["to_ban"])
 
-    def test_modo_especial_fica_de_fora(self):
+    def test_classico_nao_recebe_build_de_hoje(self):
         good = self.fake.get
-        self.fake.get = lambda p: {"map": {"id": 21, "gameMode": "NEXUSBLITZ"}} if "gameflow/v1/session" in p else good(p)
+        self.fake.get = lambda p: {"map": {"id": 453, "gameMode": "JADE"}} if "gameflow/v1/session" in p else good(p)
         s = self.service("especial", auto_build=True)
         s.st.refresh()
         self.fake.locked = 103
         s.draft.step()
-        self.assertEqual(s.draft.view()["draft"], {"other": True})
-        self.assertFalse([p for m, p in self.paths if m != "GET"])                         # não manda build do Rift para outro mapa
+        self.assertEqual(s.draft.view()["draft"], {"other": True, "mode": "Clássico", "old": True})
+        self.assertFalse([p for m, p in self.paths if m != "GET"])                         # lá os itens e as runas são outros
 
     def test_modo_da_partida(self):
         c, good = self.fake, self.fake.get
         for s, want in (({"map": {"id": 11, "gameMode": "CLASSIC"}}, "rift"), ({"map": {"id": 11}, "gameData": {"queue": {"gameMode": "SWIFTPLAY"}}}, "rift"),
                         ({"map": {"id": 12, "gameMode": "ARAM"}}, "aram"), ({"map": {"id": 12, "gameMode": "KIWI"}}, "aram"),
-                        ({"map": {"id": 11, "gameMode": "ARURF"}}, "outro"), ({"map": {"id": 30, "gameMode": "CHERRY"}}, "arena"), ({"map": {"id": 30}}, "arena"), ({"map": {"id": 12, "gameMode": "KIWI_JADE"}}, "aram"),
+                        ({"map": {"id": 11, "gameMode": "ARURF"}}, "solto"), ({"map": {"id": 21}}, "solto"), ({"map": {"id": 30, "gameMode": "CHERRY"}}, "arena"), ({"map": {"id": 30}}, "arena"), ({"map": {"id": 12, "gameMode": "KIWI_JADE"}}, "aram"),
                         ({"map": {"id": 11}}, "rift"), ({"map": {"id": 12}}, "aram"), ({"map": None}, None), (None, None)):
             c.get = lambda p, s=s: s if "gameflow/v1/session" in p else good(p)
-            self.assertEqual(c.kind(), want, s)
+            self.assertEqual(c.mode() and c.mode().kind, want, s)
 
     def test_urf_com_banco_nao_vira_aram(self):
         good, self.fake.aram = self.fake.get, True
@@ -403,8 +403,12 @@ class ClienteDoLol(unittest.TestCase):
         for _ in range(2):
             s.draft.step()
             s.draft._since = 0
-        self.assertEqual(s.draft.view()["draft"], {"other": True})
-        self.assertFalse([p for m, p in self.paths if m != "GET"])
+        self.assertEqual(s.draft.view()["draft"]["loose"], "URF")
+        end = time.time() + 20
+        while time.time() < end and len(self.fake.sets["itemSets"]) < 2:
+            time.sleep(.05)
+        new = self.fake.sets["itemSets"][-1]
+        self.assertEqual((new["associatedMaps"], "ARAM" in new["title"]), ([11], False))
 
     def test_conta_da_partida_chega_depois_dos_picks(self):
         s = self.service("fundo")
@@ -1022,7 +1026,9 @@ class PaineisNovos(unittest.TestCase):
         self.assertTrue(v["skill"] and v["item"] and v["objs"])
         g["gameData"]["gameMode"] = "SWIFTPLAY"
         self.h.feed(g, live.sample(g))
-        self.assertTrue(self.h.view()["rows"] and self.h.view()["objs"] is None)        # os horários lá são outros
+        v = self.h.view()
+        self.assertTrue(v["rows"])
+        self.assertEqual([x["key"] for x in v["objs"]["next"]], ["anciao", "barao"])       # os horários lá são outros, e não há Arauto nem Vastilarvas
         g = demo.live_packet(1330, True)
         self.h.feed(g, live.sample(g))
         self.assertEqual((self.h.view()["rows"], self.h.view()["farm"], self.h.view()["rift"]), ([], None, False))
@@ -2047,6 +2053,9 @@ class Aram(unittest.TestCase):
         f = lambda *i: aram.face(self.s.st, i)
         self.assertEqual([f(6655, 4645, 3089), f(3084, 3068, 3075), f(3071, 3053, 6610), f(6676, 3031, 3036), f(6617, 3504, 3107)],
                          ["mago", "tanque", "lutador", "critico", "apoio"])
+        new = {9001: {"name": "Coroa", "tags": ["Health", "Mana", "ManaRegen"], "st": {"hp": 200, "hsp": 8}}}           # item novo de encantadora, que o app nunca viu
+        with mock.patch.dict(self.s.st.items, new):
+            self.assertEqual([f(6617, 3068, 9001), f(9001, 3068, 3075)], ["apoio", "tanque"])
 
 
 class RaioX(unittest.TestCase):
@@ -2112,7 +2121,7 @@ class AoVivo(unittest.TestCase):
         self.assertEqual((s["hp"], s["hpm"], s["g"], s["aa"], s["ea"]), (400, 900, 813, 4, 3))
 
     def test_aram_nao_grava(self):
-        for self.mode, calls in (("ARAM", [1]), ("PRACTICETOOL", [])):            # o fim dela só serve para buscar o placar. O treino nem no histórico entra
+        for self.mode, calls in (("ARAM", [1]), ("PRACTICETOOL", [1]), ("TUTORIAL_MODULE_1", [1])):            # o fim dela só serve para buscar o placar. O treino com mais gente também vai para o histórico
             db, ended = self.record(.4)
             self.assertEqual((db.one("SELECT COUNT(*) c FROM live")["c"], ended), (0, calls), self.mode)
             live.BASE = self.old

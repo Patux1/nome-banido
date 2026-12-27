@@ -7,6 +7,7 @@ escondida nem ordem do tipo "vai para tal rota": é o que a Riot proíbe em pain
 import re
 import time
 
+from . import modes
 from .extract import ROLES
 from .kits import FREE_R
 from .rest import feeding
@@ -14,6 +15,8 @@ from .rest import feeding
 DEFAULT_GOAL = {"TOP": 6.5, "JUNGLE": 5.5, "MIDDLE": 7., "BOTTOM": 7.}
 # Temporada 2026, em segundos: primeira aparição, quanto demora para voltar e quando some (0 = não volta, não some)
 OBJ = {"dragao": ("Dragão", 300, 300, 0), "larvas": ("Vastilarvas", 480, 0, 885), "arauto": ("Arauto", 900, 0, 1185), "barao": ("Barão", 1200, 360, 0)}
+# por modo (modes.py). No Jogo Dinâmico, a Riot só diz a hora do Barão e a do Ancião, então o dragão comum fica de fora. Na ponte do ARAM só o inibidor volta
+CLOCKS = {"rift": OBJ, "dinamico": {"barao": ("Barão", 720, 360, 0), "anciao": ("Dragão Ancião", 900, 360, 0)}, "ponte": {}}
 ELDER, INHIB, NEXUS = 360, 300, 180
 BUFF = {"barao": ("Barão", 180), "anciao": ("Dragão Ancião", 150)}
 
@@ -157,7 +160,7 @@ class Hud:
                 return by_name[n]["team"]
         return None
 
-    def objectives(self, g, t, mine):
+    def objectives(self, g, t, mine, clock="rift"):
         """Relógios que o jogo também anuncia, juntos num lugar só, e quem ainda está com o bônus."""
         by_name = {}
         for p in g["allPlayers"]:
@@ -166,12 +169,12 @@ class Hud:
                     by_name[p[k]] = p
         evs, last, drakes, larvas = (g.get("events") or {}).get("Events") or [], {}, {"ORDER": 0, "CHAOS": 0}, 0
         down, back, buffs = [], set(), []
-        for e in evs:
+        for e in evs if CLOCKS[clock] else [e for e in evs if str(e.get("EventName")).startswith("Inhib")]:
             n, at = e.get("EventName"), e.get("EventTime", 0)
             team = self.team_of(e, by_name)
             if n == "DragonKill":
                 elder = str(e.get("DragonType", "")).lower() == "elder"
-                last["dragao"] = at
+                last["anciao" if elder and "anciao" in CLOCKS[clock] else "dragao"] = at
                 if team and not elder:
                     drakes[team] += 1
                 if elder:
@@ -187,11 +190,11 @@ class Hud:
                 down.append((str(e.get("InhibKilled")), at, INHIB))
             elif n == "InhibRespawned":
                 back.add(str(e.get("InhibRespawned")))
-            elif n == "TurretKilled" and re.search(r"_C_0[12]_|_P[45]_", str(e.get("TurretKilled"))):
+            elif n == "TurretKilled" and clock != "ponte" and re.search(r"_C_0[12]_|_P[45]_", str(e.get("TurretKilled"))):
                 down.append((str(e.get("TurretKilled")), at, NEXUS))
-        soul = max(drakes.values()) >= 4
+        soul = clock == "rift" and max(drakes.values()) >= 4          # no Jogo Dinâmico o Ancião tem hora marcada
         out = []
-        for k, (name, first, again, gone) in OBJ.items():
+        for k, (name, first, again, gone) in CLOCKS[clock].items():
             if k == "larvas" and larvas >= 3 or k == "arauto" and "arauto" in last:
                 continue
             at = first
@@ -213,12 +216,12 @@ class Hud:
                 eid = e.get("EventID", at)
                 if eid not in self.holders:                # quem estava vivo na hora leva o bônus; quem cai, perde
                     self.holders[eid] = {n for n, p in by_name.items() if p["team"] == team and not p.get("isDead")}
-                fell = {x.get("VictimName") for x in evs if x.get("EventName") == "ChampionKill" and x.get("EventTime", 0) > at}
+                fell = {x.get("VictimName") for x in evs if x.get("EventName") == "ChampionKill" and x.get("EventTime", 0) > at} if clock != "dinamico" or kind != "barao" else set()        # no Jogo Dinâmico o bônus do Barão sobrevive à morte
                 left = {id(by_name[n]) for n in self.holders[eid] - fell if n in by_name and not (by_name[n].get("riotIdGameName") in fell or by_name[n].get("summonerName") in fell)}
                 if left:
                     live = {"key": kind, "name": name, "ours": team == mine, "until": round(at + long), "long": long, "holders": len(left)}
         other = "CHAOS" if mine == "ORDER" else "ORDER"
-        return {"next": out[:3], "down": towers[:3], "buff": live, "drakes": [drakes.get(mine, 0), drakes[other]]}
+        return {"next": out[:3], "down": towers[:3], "buff": live, "drakes": [drakes.get(mine, 0), drakes[other]] if CLOCKS[clock] else None, "soul": 2 if clock == "dinamico" else 4} if out or towers or live else None
 
     # --- a leitura inteira --------------------------------------------------------------------------
     def key(self, p):
@@ -258,8 +261,8 @@ class Hud:
         me, t, ap = x["me"], x["s"]["t"], g.get("activePlayer") or {}
         if self.data and t < self.data["t"] - 60:
             self.reset()
-        mode = g.get("gameData", {}).get("gameMode", "CLASSIC")
-        rift, arena = mode in ("CLASSIC", "SWIFTPLAY"), mode == "CHERRY"
+        m = modes.playing(g)
+        rift, arena = m.kind in ("rift", "antigo"), m.kind == "arena"
         players = g["allPlayers"]
         spot = self.spots(players, me, self.key, self.hint) if rift else {}
         role = spot.get(id(me))
@@ -277,13 +280,13 @@ class Hud:
         self.seen = look(theirs)
         self.bag = [i.get("itemID") for i in me.get("items") or []]
         self.data = {
-            "t": t, "rift": rift, "mode": mode, "level": ap.get("level") or me.get("level") or 1, "farm": self.farm(role, t, x["s"]["cs"]) if rift else None,
-            "arena": arena, "gold": None if arena else {"team": total(ours) - total(theirs), "ours": total(ours), "theirs": total(theirs), "lane": worth[id(me)] - worth[id(rival)] if rival else None, "foe": self.key(rival) if rival else None},
-            "duel": self.duel(me, rival, worth) if rival else None, "tilt": None if arena else self.mood(me, rift),                      # na Arena, cada rodada perdida é uma morte
+            "t": t, "rift": rift, "mode": m.key, "kind": m.kind, "name": m.name, "drill": m.drill, "wide": m.shop in (modes.RIFT, modes.OLD), "level": ap.get("level") or me.get("level") or 1, "farm": self.farm(role, t, x["s"]["cs"]) if rift else None,
+            "arena": arena, "gold": None if arena or not theirs else {"team": total(ours) - total(theirs), "ours": total(ours), "theirs": total(theirs), "lane": worth[id(me)] - worth[id(rival)] if rival else None, "foe": self.key(rival) if rival else None},
+            "duel": self.duel(me, rival, worth) if rival else None, "tilt": None if arena or m.drill else self.mood(me, rift),           # na Arena, cada rodada perdida é uma morte. No treino, morrer é de graça
             "rows": rows, "skill": self.skill(ap, self.key(me)), "item": self.next_item(me.get("items") or [], x["s"].get("g", 0)), "kit": self.kit(me.get("items") or []),
             "damage": self.damage(ours, theirs, spot, look, ap.get("championStats") or {}) if theirs and not arena else None,        # são vários times, e o adversário muda a cada rodada
             "foes": [] if arena else [{"champ": self.key(p), "spells": self.spells(p)} for p in sorted(theirs, key=lambda p: ROLES.index(spot[id(p)]) if id(p) in spot else 9) if self.key(p)],
-            "objs": self.objectives(g, t, me["team"]) if mode == "CLASSIC" else None}      # o Jogo Dinâmico tem outros horários
+            "objs": self.objectives(g, t, me["team"], m.clock) if m.clock else None}
 
     def view(self):
         """A última leitura, com o relógio andando entre uma e outra."""

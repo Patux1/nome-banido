@@ -58,9 +58,15 @@ class Lista(Base):
         for queue, mode, kind, name in ((420, "CLASSIC", "solo", "Solo/duo"), (440, "CLASSIC", "flex", "Flex"), (400, "CLASSIC", "normal", "Normal"), (430, "CLASSIC", "normal", "Escolha às Cegas"),
                                         (480, "SWIFTPLAY", "normal", "Jogo Dinâmico"), (490, "CLASSIC", "normal", "Jogo Rápido"), (700, "CLASSIC", "clash", "Clash"), (450, "ARAM", "aram", "ARAM"), (100, "ARAM", "aram", "ARAM"),
                                         (2400, "KIWI", "caos", "ARAM: Desordem"), (1700, "CHERRY", "arena", "Arena"), (900, "URF", "urf", "URF"), (890, "CLASSIC", "bots", "Contra bots"), (0, "CLASSIC", "outros", "Personalizada"),
-                                        (1300, "NEXUSBLITZ", "outros", "Outro modo")):
+                                        (1300, "NEXUSBLITZ", "outros", "Blitz do Nexus"), (2450, "KIWI_JADE", "caos", "ARAM: Desordem Raiz"),
+                                        (3140, "PRACTICETOOL", "treino", "Modo de Treino"), (4300, "JADE", "classico", "Clássico"), (3100, "CLASSIC", "outros", "Outro modo"), (9999, "INVENTADO", "outros", "Outro modo")):
             self.assertEqual((board.kind(queue, mode), board.title(queue, mode)), (kind, name), queue)
-        self.assertEqual(board.title(1300, "NEXUSBLITZ", {"1300": "Blitz do Nexus"}), "Blitz do Nexus")
+        self.assertEqual(board.title(9999, "INVENTADO", {"9999": "Festa do Poro"}), "Festa do Poro")            # o nome que o cliente dá vale mais que nada
+
+    def test_campeao_do_classico_e_o_mesmo_de_sempre(self):
+        self.assertEqual([board.score({"championId": c, "stats": {}})["champ"] for c in (60103, 103, None)], [103, 103, 0])
+
+    def test_o_modo_do_desordem(self):
         self.assertEqual(cards.MODE, "KIWI")
 
     def test_filtro_contagem_e_ordem(self):
@@ -278,7 +284,7 @@ class Historico(Base):
         self.assertEqual([r["name"] for r in board.view(self.s)["rows"]], ["Um por Todos", "Modo Novo", "Personalizada", "ARAM"])
 
     def test_cliente_que_nao_sabe_o_nome(self):
-        self.keep(whole(4321, "RUBY", 1))
+        self.keep(whole(4321, "INVENTADO", 1))
         with mock.patch.object(self.s.client, "get", side_effect=ClientError("not-found")) as get:
             board.learn(self.s)
         self.assertEqual((get.call_count, board.view(self.s)["rows"][0]["name"]), (2, "Outro modo"))

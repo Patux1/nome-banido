@@ -306,18 +306,18 @@ async function tickNow() {
     main.innerHTML = (S.demo ? `<div class="bar" style="margin:0 0 18px"><div class="field"><span>Cena do modo demo</span>${seg("scene", SCENES, n.scene)}</div></div>` : "") + (n.hud ? inGame(n) : n.draft ? inDraft(n) : idle(n)).replace("</h1>", "</h1>" + (n.hud || n.draft && !n.draft.other ? focusLine(n.focus) : ""));
     const slot = $("#bpslot"), d = n.draft, g = n.game;
     if (slot) picker.show(slot, n.hud ? { champ: g.champ, role: g.role, enemy: g.foe, foes: Object.values(g.theirs || {}), where: "partida", sent: n.sent, ai: n.ai }
-      : { champ: d.locked, role: d.role, enemy: d.foe, foes: d.enemies, where: "selecao", spells: d.spells, sent: n.sent, ai: n.ai });
+      : { champ: d.locked || d.champ, role: d.role, enemy: d.foe, foes: d.enemies, where: "selecao", spells: d.spells, sent: n.sent, ai: n.ai });
     if ($("#lockslot")) locker.show($("#lockslot"), d);
     held?.isConnected && held.focus({ preventScroll: true });
   }
   nowTimer = setTimeout(tickNow, 1300);
 }
 const focusLine = f => !f ? "" : `<p class="training"><b>Seu treino</b><span>${esc(f.title)}. <span class="dim">${esc(f.line)}</span></span></p>`;
-const SCENES = { ban: "Banimento", picks: "Escolha", travado: "Confirmado", jogo: "Partida", aram: "Seleção de ARAM", aramjogo: "Partida de ARAM", arena: "Seleção da Arena", arenajogo: "Partida da Arena" };
+const SCENES = { ban: "Banimento", picks: "Escolha", travado: "Confirmado", jogo: "Partida", aram: "Seleção de ARAM", aramjogo: "Partida de ARAM", arena: "Seleção da Arena", arenajogo: "Partida da Arena", urf: "Seleção de URF", treinojogo: "Modo de Treino" };
 const spellBar = d => d.spells?.every(Boolean) ? `<div class="panel spellbar"><h3>Seus feitiços</h3>${keysBox(d.spells)}</div>` : "";
 const idle = n => `<h1>${{ Matchmaking: "Procurando partida", ReadyCheck: "Partida encontrada", Lobby: "No saguão", GameStart: "Carregando a partida", InProgress: "Partida em andamento", EndOfGame: "Partida encerrada", WaitingForStats: "Partida encerrada", PreEndOfGame: "Partida encerrada" }[n.phase] || "Nada acontecendo agora"}</h1>
   <div class="empty"><p>${n.phase === "InProgress" ? "Esperando o jogo liberar os dados da partida." : n.phase ? "Quando a seleção de campeões abrir, banimentos e picks aparecem aqui sozinhos." : "Abra o cliente do LoL. Na seleção de campeões, banimentos e picks aparecem aqui sozinhos."}</p>
-  ${n.sent && !n.sent.errors.length ? `<p>${esc(sentText(n.sent))}</p>` : ""}<a class="btn" href="#draft">Treinar no simulador</a></div>`;
+  ${n.sent && !n.sent.errors.length ? `<p>${esc(sentText(n.sent))}</p>` : ""}<a class="btn" href="#draft">Treinar no simulador</a></div>${pairBox(n.pair)}`;
 const sentBox = (d, champ, role, foe, n) => {
   const s = n.sent && n.sent.champ === champ ? n.sent : null;
   return `<div class="empty" style="margin:18px 0">${s ? `<p>${esc(sentText(s))}</p>` : `<p>${S.config.auto_build ? "Enviando a build." : "O envio automático está desligado em Ajustes."}</p>`}
@@ -327,7 +327,8 @@ const sentBox = (d, champ, role, foe, n) => {
 const takeBtn = (d, id) => !d.turn ? "" : id === d.hover ? '<span class="tag">Escolhido</span>' : d.free?.length && !d.free.includes(id) ? '<span class="dim">Não está na sua conta</span>' : `<button class="btn main" data-pick="${id}">Escolher</button>`;
 function inDraft(n) {
   const d = n.draft, faces = (l, t) => `<div><p class="dim">${t}</p><div class="row" style="gap:5px;margin-top:5px">${l.map(c => champ(c, 30)).join("") || '<span class="dim">ninguém ainda</span>'}</div></div>`;
-  if (d.other) return `<h1>Seleção aberta</h1><div class="empty"><p>Este modo tem regras próprias, então o Nome Banido fica de fora e não mexe nas suas runas.</p></div>`;
+  if (d.other) return outBox(d);
+  if (d.loose) return looseDraft(d);
   if (d.arena) return `<h1>Seleção da Arena</h1><p class="dim" style="margin-top:6px">${d.champ ? "O que comprar, quais prismáticos rendem e o tier de cada carta." : "Mostre ou confirme um campeão, e a build da Arena aparece aqui."}</p>${d.champ ? `${sentBox(d, d.champ, "ARENA", null, n)}${arenaSheet(d.sheet)}` : ""}`;
   if (d.aram) return `<h1>Seleção de ARAM</h1><p class="dim" style="margin-top:6px">O seu campeão e os do banco, do mais forte para o mais fraco neste modo.</p>
     <ul class="bench">${(d.bench_power || []).map(b => `<li class="panel ${b.mine ? "mine" : ""}">${champ(b.champ, 54)}<b>${esc(cname(b.champ))}</b><span class="num ${b.wr >= .51 ? "up" : b.wr && b.wr < .49 ? "down" : ""}">${b.wr ? pct(b.wr) : "sem dado"}</span><small>${b.mine ? "com você" : "no banco"}</small></li>`).join("")}</ul>
@@ -347,7 +348,7 @@ function inDraft(n) {
 }
 const TONE = { forte: "up", fraco: "down", info: "dim" };
 function scoutBox(s) {
-  if (!s || !s.state) return "";
+  if (!s || !s.state || s.list.length === 1 && s.list[0].me) return "";       // treino sozinho: não há quem olhar
   if (!s.list.length) return s.state === "falhou" ? `<section class="panel"><h2>Raio-X dos jogadores</h2><p class="dim">O cliente do LoL não liberou os perfis desta partida.</p></section>` : `<section class="panel"><h2>Raio-X dos jogadores</h2><p class="dim">Lendo os perfis. Leva alguns segundos.</p></section>`;
   const row = p => `<li>${champ(p.champ, 40)}<span><b>${p.name ? esc(p.name) : "Nome escondido"}${p.me ? " (você)" : ""}</b><small>${p.rank ? esc(rankName({ tier: p.rank.tier, rank: p.rank.div })) : p.name && !p.me ? "Sem elo na solo/duo" : ""}${p.n ? `, ${p.wins} vitórias nas últimas ${p.n}` : ""}</small>
     ${p.tags.length ? `<span class="chips">${p.tags.map(([t, k]) => `<em class="${TONE[k]}">${esc(t)}</em>`).join("")}</span>` : ""}</span></li>`;
@@ -369,13 +370,18 @@ function inGame(n) {
   const next = skill || it ? `<section class="panel"><h2>Seu próximo passo</h2><div class="row" style="gap:22px">${skill ? `<span class="row"><b class="keycap ${skill.free ? "on" : ""}">${skill.key}</b><span>Próximo ponto<small class="dim" style="display:block">${skill.order.length ? "Maximize " + skill.order.join(", ") : ""}</small></span></span>` : ""}
         ${it ? it.list.map(i => `<span class="row">${icon(i.id, 44)}<span>${esc(i.name)}<small class="dim" style="display:block">${i.miss ? `faltam ${nf(i.miss)} de ouro` : "já dá para comprar"}</small></span></span>`).join("") : ""}</div></section>` : "";
   const mix = dm ? mixBox(dm.ours, dm.theirs, { hold: dm.hold }) : "";
-  const objs = o ? `<section class="panel"><h2>Objetivos</h2>${o.buff ? `<p class="buff ${o.buff.ours ? "up" : "down"}"><b>${esc(o.buff.name)} ${o.buff.ours ? "de vocês" : "deles"}</b> por mais ${clock(o.buff.until - t)}, ${o.buff.holders} com o bônus</p>` : ""}<ul class="mini one">${o.next.map(x => `<li><span><b>${esc(x.name)}</b></span><span class="num">${left(x.at)}</span></li>`).join("")}${o.down.map(x => `<li><span class="dim">${esc(x.name)} volta</span><span class="num dim">${clock(x.at - t)}</span></li>`).join("")}<li><span class="dim">Dragões</span><span class="num">${o.drakes[0]} a ${o.drakes[1]}</span></li></ul></section>` : "";
-  const head = `<h1>${n.hud.rift ? "Partida" : n.hud.arena ? "Arena" : "ARAM"} em andamento, ${clock(t)}</h1><p class="dim" style="margin-top:6px">Os mesmos números dos painéis, para quem usa uma segunda tela.</p>`;
+  const objs = o ? `<section class="panel"><h2>Objetivos</h2>${o.buff ? `<p class="buff ${o.buff.ours ? "up" : "down"}"><b>${esc(o.buff.name)} ${o.buff.ours ? "de vocês" : "deles"}</b> por mais ${clock(o.buff.until - t)}, ${o.buff.holders} com o bônus</p>` : ""}<ul class="mini one">${o.next.map(x => `<li><span><b>${esc(x.name)}</b></span><span class="num">${left(x.at)}</span></li>`).join("")}${o.down.map(x => `<li><span class="dim">${esc(x.name)} volta</span><span class="num dim">${clock(x.at - t)}</span></li>`).join("")}${o.drakes ? `<li><span class="dim">Dragões</span><span class="num">${o.drakes[0]} a ${o.drakes[1]}</span></li>` : ""}</ul></section>` : "";
+  const head = `<h1>${n.hud.mode === "CLASSIC" ? "Partida" : esc(n.hud.name)} em andamento, ${clock(t)}</h1><p class="dim" style="margin-top:6px">Os mesmos números dos painéis, para quem usa uma segunda tela.</p>`;
   if (n.hud.arena) return `${head}<div class="stack" style="margin-top:16px">${next}${m.arena ? arenaSheet(m.arena) : ""}</div>`;
-  if (!n.hud.rift) return `${head}${soreBox(n.hud.tilt)}<div class="big">${gold}<div class="stack">${next}${mix}</div></div>${m.aram ? `<div style="margin-top:16px">${aramSheet(m.aram)}</div>` : ""}<div style="margin-top:16px">${scoutBox(n.scout)}</div>`;
-  return `${head}${soreBox(n.hud.tilt)}${m.error ? `<p class="down" style="margin-top:12px">${esc(m.error)}</p>` : ""}${m.seats ? `<div class="table">${seatsBox(m.seats)}</div>` : ""}${briefBox(m.brief, n.ai, n.hud.level)}<div class="big"><div class="stack">${farm || ""}${next}</div>${gold}</div>
+  if (m.mode === "antigo") return `${head}<div class="note"><p>No Clássico os itens, as runas e as habilidades são os de antigamente, e a Riot não divulga estatística deste modo. Aqui valem os números da partida.</p></div>${soreBox(n.hud.tilt)}<div class="big"><div class="stack">${farm || ""}${mix}</div>${gold}</div>`;
+  if (!n.hud.rift) return `${head}${soreBox(n.hud.tilt)}${m.error ? `<p class="down" style="margin-top:12px">${esc(m.error)}</p>` : ""}${briefBox(m.brief)}<div class="big"><div class="stack">${next}${gold}</div><div class="stack">${objs}${mix}</div></div>
+    <div class="cols" style="margin-top:16px"><div class="stack">${madeBox(m.made)}</div><div class="stack">${spareBox(m.spare)}${m.needs ? answersBox(m.answers, m.needs) : ""}</div></div>
+    ${m.old ? `<div class="note"><p>No Desordem Raiz a loja é a do Clássico, então não há build de itens. A ordem das habilidades e o tier das cartas valem. As cartas que só existem lá aparecem sem letra.</p></div>` : ""}
+    ${m.aram ? `<div style="margin-top:16px">${m.old ? cardsBox(m.aram.cards) : aramSheet(m.aram)}</div>` : ""}<div style="margin-top:16px">${scoutBox(n.scout)}</div>`;
+  const side = objs + mix, drill = m.drill ? drillBox(m.combos, m.champ) : "";                    // sem placar de ouro, que é o caso do treino, os objetivos sobem para o lado do farm
+  return `${head}${soreBox(n.hud.tilt)}${m.error ? `<p class="down" style="margin-top:12px">${esc(m.error)}</p>` : ""}${drill ? `<div style="margin-top:16px">${drill}</div>` : ""}${m.seats && (!m.drill || Object.keys(m.theirs || {}).length) ? `<div class="table">${seatsBox(m.seats)}</div>` : ""}${briefBox(m.brief, n.ai, n.hud.level)}<div class="big"><div class="stack">${farm || ""}${next}</div>${gold || `<div class="stack">${side}</div>`}</div>
     <div class="cols" style="margin-top:16px"><div class="stack">${duelBox(m.duel)}${spareBox(m.spare)}${m.needs ? answersBox(m.answers, m.needs) : ""}${m.plan ? planBox(m.plan, m.brief) + curveBox(m.plan.curve) : ""}</div>
-      <div class="stack">${objs}${mix}${m.chance ? chanceBox(m.chance, "Como o draft saiu") + edgeBox(m.chance) : ""}${pairsBox(m.teams)}${m.plan ? notesBox(m.plan.notes) : ""}</div></div>
+      <div class="stack">${gold ? side : ""}${m.chance ? chanceBox(m.chance, "Como o draft saiu") + edgeBox(m.chance) : ""}${pairsBox(m.teams)}${m.plan ? notesBox(m.plan.notes) : ""}</div></div>
     ${m.champ && m.role ? '<div id="bpslot" class="panel bpslot"></div>' : ""}
     <div style="margin-top:16px">${scoutBox(n.scout)}</div>`;
 }
@@ -444,7 +450,7 @@ async function viewStyle(sub) {
 // ---------- ajustes ----------
 const AUTO_NAME = { medida: "Sob medida (acompanha o time deles)", ia: "Da IA (até ela responder, vai a sob medida)", popular: "Mais jogada contra o rival da rota", vence: "Maior vitória contra o rival da rota", elo: "Mais popular no meu elo", mestre: "Mais popular do Mestre para cima" };
 // os mesmos nomes do menu que aparece no jogo com o Tab apertado
-const PANELS = [["brief", "Resumo da rota", "como jogar e em que níveis você é mais forte"], ["tilt", "Aviso de tilt", "quando você fica 1/todos"], ["cards", "Tier das cartas", "em cima de cada carta, na hora de escolher"], ["farm", "Farm", "o seu contra a meta"], ["gold", "Ouro", "seu time contra o deles, em itens"], ["lane", "Sua rota", "você contra o rival"], ["plan", "Próximo passo", "habilidade e item"], ["kit", "Sua build", "os seis itens e as respostas prontas"],
+const PANELS = [["brief", "Resumo", "como jogar a rota, ou a luta nos modos sem rota, e no treino os combos do campeão"], ["tilt", "Aviso de tilt", "quando você fica 1/todos"], ["cards", "Tier das cartas", "em cima de cada carta, na hora de escolher"], ["farm", "Farm", "o seu contra a meta"], ["gold", "Ouro", "seu time contra o deles, em itens"], ["lane", "Sua rota", "você contra o rival"], ["plan", "Próximo passo", "habilidade e item"], ["kit", "Sua build", "os seis itens e as respostas prontas"],
   ["objs", "Objetivos", "dragão, Barão e quem está com o bônus"], ["rows", "Rota por rota", "ouro em itens de cada dupla"], ["dmg", "Dano deles", "físico ou mágico"], ["foes", "Feitiços deles", "tempo de recarga de tabela"], ["focus", "Seu treino", "o que você escolheu treinar no Coach"]];
 
 const ALONE = { brief: "No carregamento e até os 3 minutos", tilt: "Ligado, enquanto você está morto", farm: "Só quando sai do normal", gold: "Só quando sai do normal" };      // os que sabem aparecer sozinhos

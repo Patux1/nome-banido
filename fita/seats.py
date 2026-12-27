@@ -78,6 +78,8 @@ class Seats:
         self.prove("ours", ours)
         self.prove("theirs", theirs)
         l1, l2 = self.place(teams[0], "ours", {me: self.fix["me"] or self.now["me"]})[0], self.place(teams[1], "theirs")[0]
+        if len(teams[0]) == len(teams[1]) == 1:                  # um contra um
+            l2 = {next(iter(l1)): next(iter(teams[1]))}
         self.now = {"me": next((r for r, c in l1.items() if c == me), self.now["me"]), "ours": l1, "theirs": l2}
         return self.now["me"], l1, l2
 
@@ -134,7 +136,7 @@ class Seats:
     # --- a partida já aberta -----------------------------------------------------------
     def spots(self, players, me, key, hint=None):
         """{id do jogador: rota} a partir do placar do jogo. `key` acha o campeão de cada um, `hint` é a sua rota na seleção."""
-        out = {}
+        out, one = {}, len(players) == 2 and players[0]["team"] != players[1]["team"]
         for side in ("ours", "theirs"):
             team = [p for p in players if (p["team"] == me["team"]) == (side == "ours")]
             by = {key(p): p for p in team if key(p)}
@@ -143,6 +145,8 @@ class Seats:
             if side == "ours" and mine:
                 known[mine] = self.fix["me"] or known.get(mine) or hint
             lanes, maybe = self.place(by, side, known)
+            if one and side == "theirs" and by and self.now["me"]:            # um contra um: quem está do outro lado é o seu rival, seja qual for a rota dele
+                lanes, maybe = {self.now["me"]: next(iter(by))}, set()
             self.now[side] = lanes
             self.now.pop("firm", None)                         # com o jogo aberto, todo mundo já confirmou
             for r, c in lanes.items():

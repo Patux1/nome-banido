@@ -5,6 +5,8 @@ Quando a partida acaba, um cronômetro pede para você esperar antes da próxima
 """
 import time
 
+from . import modes
+
 SHORT, LONG = 5 * 60, 15 * 60                              # a pausa de sempre, e a de depois de uma partida ruim
 REMAKE = 5 * 60                                            # partida que acabou antes disso foi refeita: não conta
 BUSY = ("ChampSelect", "GameStart", "InProgress", "Reconnect")
@@ -21,8 +23,12 @@ class Rest:
 
     def feed(self, g, x):
         """Cada leitura ao vivo. A última que chegar é a do fim."""
+        m = modes.playing(g)
+        if m.drill:                                          # no treino não se perde nem se cansa
+            self.game = None
+            return
         s, ends = x["me"].get("scores") or {}, [e for e in ((g.get("events") or {}).get("Events") or []) if e.get("EventName") == "GameEnd"]
-        self.game = {"at": time.time(), "t": x["s"]["t"], "kda": [s.get(k) or 0 for k in ("kills", "deaths", "assists")], "rift": g["gameData"].get("gameMode") in ("CLASSIC", "SWIFTPLAY"),
+        self.game = {"at": time.time(), "t": x["s"]["t"], "kda": [s.get(k) or 0 for k in ("kills", "deaths", "assists")], "rift": m.kind in ("rift", "antigo"),
                      "won": {"Win": True, "Lose": False}.get(str(ends[-1].get("Result"))) if ends else None}
 
     def won(self, g):

@@ -14,8 +14,13 @@ FACES = {
     "critico": ("Roleta de crítico", "bate forte de longe"), "contato": ("Metralhadora", "efeitos a cada ataque e muita velocidade"),
     "letal": ("Sumiu com um combo", "letalidade para eliminar um alvo"), "apoio": ("Enfermaria", "cura e escudos para o time inteiro")}
 
-# Turíbulo, Aquafluxo, Pedra Lunar, Helia, Auronúcleo, Redenção, Mikael, Shurelya, Solari, Zeke, Juramento e Mandato
-SUPPORT = {3504, 6616, 6617, 6620, 6621, 3107, 3222, 2065, 3190, 3050, 3109, 4005}
+# Turíbulo, Aquafluxo, Pedra Lunar, Helia, Auronúcleo, Redenção, Mikael, Shurelya, Solari, Zeke, Juramento, Mandato, Bandocanos, Tiara Sussurrante e Diadema de Canções
+SUPPORT = {3504, 6616, 6617, 6620, 6621, 3107, 3222, 2065, 3190, 3050, 3109, 4005, 2524, 2526, 2530}
+
+
+def helps(st, i):
+    """Item de quem cuida do time. Os de cura e escudo entram pelo atributo, então os que chegarem com a temporada nova já contam."""
+    return i in SUPPORT or bool(st.stat(i, "hsp"))
 
 
 def face(st, items):
@@ -24,7 +29,7 @@ def face(st, items):
     n = len(items) or 1
     ap, ad = tags["SpellDamage"], tags["Damage"]
     bulk = sum(bool({"Health", "Armor", "SpellBlock"} & set(st.items.get(i, {}).get("tags", []))) for i in items)
-    if len(set(items) & SUPPORT) >= n / 2:
+    if sum(helps(st, i) for i in set(items)) >= n / 2:
         return "apoio"
     if ap >= n * .6:
         return "magoduro" if bulk >= n * .6 else "mago"
@@ -64,15 +69,25 @@ class Aram:
         out = [self.st.shop(i, "12") for i in ids]
         return out if None not in out and len(set(out)) == len(out) else None
 
+    def rows(self, g, k):
+        """As linhas de uma tabela do OP.GG, com os itens como se compram: Fimbulwinter vira Aproximação Invernal."""
+        rows = [x for x in ([g[k]] if isinstance(g.get(k), dict) else g.get(k) or []) if x.get("play") and x.get("ids")]
+        if k == "core_items":                         # o caminho da Nami vem com a Lágrima da Deusa, e o do Zed com a Adaga Serrilhada. Item é o que está pronto
+            return [dict(x, ids=ids) for x in rows for ids in [[i for i in dict.fromkeys(self.st.shop(i, "12") for i in x["ids"]) if i and self.st.final(i)]] if len(ids) >= 2]
+        if k.endswith("_items") and k != "starter_items" or k == "boots":
+            return [dict(x, ids=ids) for x in rows for ids in [self.buy(x["ids"])] if ids]
+        return rows
+
+    def guide(self, champ):
+        """Os itens que se fazem com o campeão no ARAM, no formato que a lista de respostas lê."""
+        g = self.raw(champ)
+        return g and {"core_items": self.rows(g, "core_items"), "last_items": [x for k in ("fourth_items", "fifth_items", "last_items") for x in self.rows(g, k)]}
+
     def build(self, champ):
         g, p = self.raw(champ), self.power(champ)
         if not g:
             return {"champ": champ, "n": 0, "builds": []}
-        def many(k):
-            rows = [x for x in ([g[k]] if isinstance(g.get(k), dict) else g.get(k) or []) if x.get("play") and x.get("ids")]
-            if k.endswith("_items") and k != "starter_items" or k == "boots":            # como se compra: Fimbulwinter vira Aproximação Invernal
-                rows = [dict(x, ids=ids) for x in rows for ids in [self.buy(x["ids"])] if ids]
-            return rows
+        many = lambda k: self.rows(g, k)
         wr = p["wr"] or .5
         late = {}
         for k in ("fourth_items", "fifth_items"):
@@ -95,8 +110,8 @@ class Aram:
             me = next((c for c in lane if c["champ"] == champ), None)
             foe = me and self.eng.popular_foe(role, champ)
             for x in ((self.gg.matchup(role, me["name"], foe["name"]) or {}).get("core_items") or []) if foe else []:
-                ids = self.buy(x["ids"])
-                if ids and len(ids) >= 2 and x["play"] >= 20:
+                ids = [i for i in self.buy(x["ids"]) or [] if self.st.final(i)]
+                if len(ids) >= 2 and x["play"] >= 20:
                     rift.append({"items": ids, "n": x["play"], "from": role, "face": face(self.st, ids)})
         for x in sorted(rift, key=lambda x: -x["n"]):
             if x["face"] not in seen and len(builds) < 4:

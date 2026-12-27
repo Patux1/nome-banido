@@ -67,7 +67,7 @@ SOLID = {"builds": .9, "picks": .9, "menu": .92, "rest": .94}                   
 GAME, CLIENT = "League of Legends (TM) Client", "League of Legends"
 OBJ = {"dragao": "#D9935F", "anciao": "#8FC3D6", "barao": "#A48BD6", "arauto": "#B78FCB", "larvas": "#9A86BE", "torre": "#CDB277"}
 # nome de cada painel no menu de arrumar, na ordem
-NAMES = {"brief": "Resumo da rota", "map": "Minimapa pisca", "tilt": "Aviso de tilt", "cards": "Tier das cartas", "farm": "Farm", "gold": "Ouro", "lane": "Sua rota", "plan": "Próximo passo", "kit": "Sua build", "objs": "Objetivos", "rows": "Rota por rota", "dmg": "Dano deles", "foes": "Feitiços deles", "focus": "Seu treino"}
+NAMES = {"brief": "Resumo", "map": "Minimapa pisca", "tilt": "Aviso de tilt", "cards": "Tier das cartas", "farm": "Farm", "gold": "Ouro", "lane": "Sua rota", "plan": "Próximo passo", "kit": "Sua build", "objs": "Objetivos", "rows": "Rota por rota", "dmg": "Dano deles", "foes": "Feitiços deles", "focus": "Seu treino"}
 CLICKS = ("builds", "rest")                                            # os dois que aceitam clique sem segurar nada, e só por cima do cliente
 HELP = ("Arraste qualquer um, até este menu.", "Tire no x e coloque de volta aqui.")
 SAMPLE = {"rest": {"left": 822, "long": 900, "bad": True, "early": False, "title": "1/9/2. Não entre em outra agora.", "text": "Cabeça quente costuma perder a próxima também. Beba água e volte quando o relógio zerar."},
@@ -734,7 +734,7 @@ class Overlay:
                 p.paint(v, self.draw_plan, 66 if len((v.get("item") or {}).get("list") or []) < 2 else 80)
             elif name == "objs":                                                # o relógio anda sozinho: o segundo atual entra no que decide redesenhar
                 n = len(v["next"][:3]) + len(v["down"][:2]) + bool(v.get("buff"))
-                p.paint([v, int(src["t"])], self.draw_objs, 40 + 28 * n)
+                p.paint([v, int(src["t"])], self.draw_objs, (40 if v.get("drakes") else 20) + 28 * n)
             elif name == "rows":
                 p.paint(v, self.draw_rows, 16 + 28 * len(v))
             elif name == "foes":
@@ -882,18 +882,29 @@ class Overlay:
 
     def lines_brief(self, d, whole):
         """[(campeão ou None, linhas)]. No carregamento, quando dá tempo de ler, vai tudo. Na partida, só os níveis e o principal."""
-        rows = [(None, self.wrap(t, "small", 302, 4 if whole else 2)) for t in ((d.get("doubt"), d["say"], d["do"], d["late"]) if whole else (d["say"], d["short"])) if t]
+        rows = [(None, self.wrap(t, "small", 302, 4 if whole else 3 if d.get("fight") else 2)) for t in ((d.get("doubt"), d["say"], d["do"], d["late"]) if whole else (d["say"], d["short"])) if t]
         return rows + [(c, self.wrap(t, "small", 270)) for c, t in d["watch"][:2] if whole]
 
     def tall_brief(self, d, whole):
-        return 77 + sum(max(17 * len(l), 24 if c else 0) + 7 for c, l in self.lines_brief(d, whole))
+        return 46 + 21 * len(d["combos"]) if d.get("combos") else 77 + sum(max(17 * len(l), 24 if c else 0) + 7 for c, l in self.lines_brief(d, whole))
 
     def draw_brief(self, cv, data):
-        """O resumo da rota: a postura, quem é mais forte em cada nível e o que fazer."""
+        """O resumo da rota: a postura, quem é mais forte em cada nível e o que fazer. O da luta troca os níveis pelos cinco deles, e o treino é só a lista de combos."""
         d, whole = data
-        k, color, x = self.k, {"avancado": UP, "recuado": DOWN}.get(d["stance"], INK), 316 - 27 * (len(d["me"]) + len(d["foe"])) - 11
+        fight, faces = d.get("fight"), [] if d.get("fight") or d.get("combos") else [d["me"], d["foe"]]
+        k, color, x = self.k, {"avancado": UP, "recuado": DOWN}.get(d["stance"], INK), 316 - (27 * sum(map(len, faces)) + 11 if faces else -8)
         self.text(cv, 14, 21, self.fit(d["title"], "mid", x - 22), "mid", color)
-        for side in (d["me"], d["foe"]):
+        for n, c in enumerate(d.get("combos") or ()):
+            self.text(cv, 14, 50 + 21 * n, self.fit(c, "small", 302), "small", INK)
+        if d.get("combos"):
+            return
+        if fight:
+            for n, c in enumerate(d["foe"][:5]):
+                self.icon(cv, 14 + 27 * n, 41, "champ", c, 24)
+            if d.get("mix"):
+                a, b = d["mix"][:2]
+                self.text(cv, 316, 53, f"{max(a, b)}% {'mágico' if b >= a else 'físico'}", "small", MAGIC if b >= a else PHYS, "e")
+        for side in faces:
             for c in side:
                 self.icon(cv, x, 9, "champ", c, 24)
                 x += 27
@@ -1048,11 +1059,14 @@ class Overlay:
             line(OBJ.get(x["key"], DIM), x["name"], "no mapa" if left <= 0 else clock(left), INK, 1 if left <= 0 else 1 - min(1, left / (x.get("wait") or 300)))
         for x in o["down"][:2]:
             line(OBJ["torre"], x["name"] + " volta", clock(x["at"] - t), DIM)
+        if not o.get("drakes"):                                                 # na ponte do ARAM não tem dragão
+            return
         self.text(cv, 14, y + 8, "Dragões", "small", DIM)
-        for n in range(8):                                                      # quatro de cada lado, acesos conforme cada time pega
-            on = n < o["drakes"][0] if n < 4 else n - 4 < o["drakes"][1]
-            x = 84 + 14 * n + (10 if n > 3 else 0)
-            cv.create_oval(x * k, (y + 4) * k, (x + 9) * k, (y + 13) * k, fill=(UP if n < 4 else DOWN) if on else TRACK, outline="")
+        half = o.get("soul") or 4
+        for n in range(2 * half):                                               # os que faltam para a Alma de cada lado, acesos conforme cada time pega
+            on = n < o["drakes"][0] if n < half else n - half < o["drakes"][1]
+            x = 84 + 14 * n + (10 if n >= half else 0)
+            cv.create_oval(x * k, (y + 4) * k, (x + 9) * k, (y + 13) * k, fill=(UP if n < half else DOWN) if on else TRACK, outline="")
 
     def draw_rows(self, cv, rows):
         top = max(2000, *(abs(r["d"]) for r in rows))

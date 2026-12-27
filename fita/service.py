@@ -15,7 +15,9 @@ from .clips import Clips
 from .db import pack, unpack
 from .diary import Diary
 from .draft import Draft
+from .drill import Drill
 from .eye import Eye
+from .fight import Fight
 from .film import Film
 from .foes import Foes
 from .game import Game
@@ -60,7 +62,7 @@ class Service:
         self.hud = Hud(self.st, cfg, self.farm_curve, self.seats.spots)
         self.aram, self.arena = Aram(self.engine), Arena(self)
         self.builds, self.foes, self.tailor, self.pros, self.ai = Builds(self), Foes(self), Tailor(self), Pros(self), Ai(self)
-        self.picks, self.teams, self.matchup = Picks(self), Teams(self), Matchup(self)
+        self.picks, self.teams, self.matchup, self.fight, self.drill = Picks(self), Teams(self), Matchup(self), Fight(self), Drill(self)
         self.hud.mix = self.teams.mix
         self.game, self.scout, self.clips, self.film = Game(self), Scout(self), Clips(self), Film(self)
         self.radar, self.rest, self.cards, self.eye = Radar(self), Rest(self), Cards(self), Eye(self)

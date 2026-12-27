@@ -10,6 +10,7 @@ import time
 import urllib.error
 import urllib.request
 
+from . import modes
 from .db import pack
 
 BASE = os.environ.get("FITA_GAME_BASE", "https://127.0.0.1:2999")
@@ -33,13 +34,10 @@ def champ_key(player):
     return (raw.rsplit("_", 1)[-1] or player.get("championName", "")).lower()
 
 
-MODES = ("CLASSIC", "SWIFTPLAY", "ARAM", "KIWI", "KIWI_JADE", "CHERRY")          # Rift, Jogo Dinâmico, ARAM, ARAM: Desordem, Desordem Raiz e Arena
-
-
 def sample(g):
     """Reduz o pacote do jogo ao que a análise usa. None se não for partida jogada por você."""
     ap = g.get("activePlayer") or {}
-    if "championStats" not in ap or g.get("gameData", {}).get("gameMode") not in MODES:
+    if "championStats" not in ap or modes.playing(g).kind == "fora":
         return None
     ids = {ap.get("riotId"), ap.get("summonerName")} - {None, ""}
     me = next((p for p in g["allPlayers"] if {p.get("riotId"), p.get("summonerName")} & ids), None)
@@ -66,7 +64,7 @@ def calls(g, me):
 class Recorder:
     def __init__(self, db, on_end, idle=8, step=2, on_read=None):
         self.db, self.on_end, self.idle, self.step, self.on_read = db, on_end, idle, step, on_read
-        self.session, self.last, self.other = None, None, ""      # other: o modo da partida que a gente acompanha sem gravar
+        self.session, self.last, self.other, self.people = None, None, "", 0      # other: o modo da partida que a gente acompanha sem gravar. people: quantas pessoas estão nela
 
     def view(self):
         s = self.session
@@ -85,7 +83,7 @@ class Recorder:
                     mode, self.other = self.other, ""
                     if self.session:
                         self.finish()
-                    elif mode and mode not in ("PRACTICETOOL", "TUTORIAL", "TFT"):          # sem análise, mas o placar dela entra na lista de partidas
+                    elif mode and (self.people > 1 or not modes.of(mode).drill):             # sem análise, mas o placar dela entra na lista de partidas. Treino sozinho não vai para o histórico
                         self.on_end()
                 continue
             try:
@@ -98,7 +96,7 @@ class Recorder:
         if not x:
             return
         if g["gameData"]["gameMode"] != "CLASSIC":      # fora do Rift normal só os painéis funcionam: não tem gravação para analisar
-            self.other = g["gameData"]["gameMode"]
+            self.other, self.people = g["gameData"]["gameMode"], sum(not p.get("isBot") for p in g["allPlayers"])
             if self.on_read:
                 self.on_read(g, x)
             return
