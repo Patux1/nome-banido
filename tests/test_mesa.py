@@ -286,10 +286,11 @@ class PaineisDoJogo(unittest.TestCase):
 
     def test_config_antiga_vira_a_nova(self):
         up = Config.renew
-        self.assertEqual(up({"hud_farm": True, "hud_gold": "sempre", "auto_pick": "popular"}), {"hud_farm": "auto", "hud_gold": "auto", "auto_pick": "medida", "film_told": False, "ver": 3})
-        self.assertEqual(up({"hud_farm": False, "hud_gold": "nao", "auto_pick": "vence"}), {"hud_farm": "nao", "hud_gold": "nao", "auto_pick": "vence", "film_told": False, "ver": 3})
-        self.assertEqual(up({"hud_farm": "sempre", "auto_pick": "popular", "ver": 2}), {"hud_farm": "sempre", "auto_pick": "popular", "film_told": False, "ver": 3})      # os painéis já são da nova: ficam como estão
-        self.assertEqual(up({"film_told": True, "ver": 3}), {"film_told": True, "ver": 3})
+        self.assertEqual(up({"hud_farm": True, "hud_gold": "sempre", "auto_pick": "popular"}), {"hud_farm": "auto", "hud_gold": "auto", "auto_pick": "medida", "film_told": False, "ver": 4})
+        self.assertEqual(up({"hud_farm": False, "hud_gold": "nao", "auto_pick": "vence"}), {"hud_farm": "nao", "hud_gold": "nao", "auto_pick": "vence", "film_told": False, "ver": 4})
+        self.assertEqual(up({"hud_farm": "sempre", "auto_pick": "popular", "ver": 2}), {"hud_farm": "sempre", "auto_pick": "popular", "film_told": False, "ver": 4})      # os painéis já são da nova: ficam como estão
+        self.assertEqual(up({"film_told": True, "ver": 3}), {"film_told": False, "ver": 4})                   # topou filmar o Rift, e agora são todos os modos: o aviso volta
+        self.assertEqual(up({"film_told": True, "ver": 4}), {"film_told": True, "ver": 4})
 
     def test_config_recusa_o_que_nao_existe(self):
         c = Config(demo=True)

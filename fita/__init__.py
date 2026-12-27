@@ -1,2 +1,2 @@
 """Nome Banido: coach pessoal de League of Legends que roda no seu PC."""
-__version__ = "1.1.17"
+__version__ = "1.1.18"

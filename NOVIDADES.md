@@ -2,6 +2,14 @@
 
 O que está aqui aparece no aviso de versão nova, dentro do app. Uma linha por item, na linguagem de quem joga.
 
+## 1.1.18
+
+- O app agora filma todos os modos e corta os highlights de cada um: ARAM, Desordem, Arena, URF, Jogo Dinâmico, Clássico, treino, personalizadas e contra bots.
+- Em Ajustes, em Clipes, você marca só os modos que quer filmar.
+- Cada modo tem as suas jogadas: último de pé e luta ganha com menos gente no ARAM, virada depois de perder a dupla e o lance do título na Arena, e abate com a vida no fim em qualquer um.
+- A tela de Highlights ganhou filtro por modo, e o placar das partidas que o coach não analisa mostra os vídeos dela.
+- Correção: ranqueada filmada que nunca aparecia no histórico perdia a gravação inteira. Agora os highlights dela são salvos.
+
 ## 1.1.17
 
 - Correção: na Arena, os campeões que só fazem figuração podiam derrubar a leitura da partida, e aí nenhum painel aparecia.

@@ -291,19 +291,26 @@ function tape(g) {
 }
 
 // ---------- highlights ----------
-const H = { list: [], group: "", champ: "", by: "score", show: 24 };
+const H = { list: [], group: "", champ: "", mode: "", by: "score", show: 24 };
 const GROUPS_H = { "": "Tudo", abates: "Abates", lutas: "Lutas", objetivos: "Objetivos", torres: "Torres", video: "Só com vídeo" };
-const boardClip = h => ({ ...highClip(h, h.stage), many: h.kind === "spree", match: h.match, patch: h.patch, link: true });
+// a que o coach analisou abre na análise. As outras, no placar, se a partida já apareceu no histórico
+const matchOf = h => h.deep !== false ? "#partida/" + h.match : h.match.startsWith("vivo_") ? "" : "#placar/" + h.match;
+const boardClip = h => ({ ...highClip(h, h.stage), many: h.kind === "spree", match: h.match, patch: h.patch, link: matchOf(h) });
+const outcome = h => h.place ? `<b class="${h.win ? "up" : "down"}">${h.place}º lugar</b>` : h.win == null ? "" : `<b class="${h.win ? "up" : "down"}">${h.win ? "Vitória" : "Derrota"}</b>`;
 async function viewHighlights() {
   const [l] = await Promise.all([api("/api/highlights"), loadFilm()]); H.list = l; H.show = 24; main.onclick = null;
-  if (!l.length) { main.innerHTML = `<h1>Highlights</h1><div class="empty"><h2>${S.mine ? "Nenhuma jogada passou da régua ainda" : "Nenhuma partida ainda"}</h2><p>${S.mine ? "Aqui entram sequência de abates, objetivo roubado, backdoor, luta ganha com menos gente e coisas do tipo. Jogue mais uma." : "Abra o cliente do LoL e faça login. O app encontra o seu histórico e separa as jogadas sozinho."}</p></div>`; return; }
+  if (!l.length) { main.innerHTML = `<h1>Highlights</h1><div class="empty"><h2>${S.mine ? "Nenhuma jogada passou da régua ainda" : "Nenhuma partida ainda"}</h2><p>${S.mine ? "Aqui entram sequência de abates, objetivo roubado, backdoor, luta ganha com menos gente e coisas do tipo. Vale qualquer modo de jogo. Jogue mais uma." : "Abra o cliente do LoL e faça login. O app encontra o seu histórico e separa as jogadas sozinho."}</p></div>`; return; }
   const champs = [...new Set(l.map(h => h.champ))].sort((a, b) => cname(a).localeCompare(cname(b), "pt-BR"));
   if (H.champ && !champs.includes(+H.champ)) H.champ = "";
+  const seen = new Set(l.map(h => h.mode)), kinds = Object.fromEntries((S.film?.modes || []).filter(m => seen.has(m[0])).map(([k, t]) => [k, t])), order = Object.keys(kinds);
+  if (H.mode && !kinds[H.mode]) H.mode = "";
   main.innerHTML = `<h1>Highlights</h1><p class="dim">As suas melhores jogadas, tiradas de ${games(new Set(l.map(h => h.match)).size)}.${film.list.length ? " " + HOWTO : ""}</p>
     <div class="bar"><div class="field"><span>Tipo de jogada</span>${seg("hgroup", GROUPS_H, H.group)}</div>
+      ${order.length > 1 ? `<label class="field"><span>Modo de jogo</span><select id="hmode"><option value="">Todos</option>${order.map(k => `<option value="${k}" ${k === H.mode ? "selected" : ""}>${esc(kinds[k])}</option>`).join("")}</select></label>` : ""}
       <label class="field"><span>Campeão</span><select id="hchamp"><option value="">Todos</option>${champs.map(c => `<option value="${c}" ${String(c) === H.champ ? "selected" : ""}>${esc(cname(c))}</option>`).join("")}</select></label>
       <div class="field"><span>Ordem</span>${seg("hby", { score: "Melhores", ts: "Mais novas" }, H.by)}</div></div><div id="hout"></div>`;
   $("#hchamp").onchange = e => { H.champ = e.target.value; H.show = 24; drawHighs(); };
+  if ($("#hmode")) $("#hmode").onchange = e => { H.mode = e.target.value; H.show = 24; drawHighs(); };
   main.onclick = e => {
     const b = e.target.closest("[data-seg] button");
     if (b) { H[{ hgroup: "group", hby: "by" }[b.closest("[data-seg]").dataset.seg]] = b.dataset.v; H.show = 24; b.parentNode.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); drawHighs(); }
@@ -316,13 +323,13 @@ function drawHighs() {
   const out = $("#hout"); if (!out) return;
   reels.clear();
   const own = H.group === "video" ? film.list.filter(v => v.own) : [];
-  const l = H.list.filter(h => (!H.group || (H.group === "video" ? filmOf(boardClip(h)) : h.group === H.group)) && (!H.champ || h.champ === +H.champ)).sort((a, b) => H.by === "ts" ? b.ts - a.ts || a.t - b.t : b.score - a.score || b.ts - a.ts);
-  const foot = h => `<footer><span class="row" style="gap:8px;flex-wrap:nowrap">${champ(h.champ, 26)}<small><b class="${h.win ? "up" : "down"}">${h.win ? "Vitória" : "Derrota"}</b> ${h.kda.join("/")}, ${ago(h.ts)}</small></span><a href="#partida/${esc(h.match)}">Abrir a partida</a></footer>`;
+  const l = H.list.filter(h => (!H.group || (H.group === "video" ? filmOf(boardClip(h)) : h.group === H.group)) && (!H.champ || h.champ === +H.champ) && (!H.mode || h.mode === H.mode)).sort((a, b) => H.by === "ts" ? b.ts - a.ts || a.t - b.t : b.score - a.score || b.ts - a.ts);
+  const foot = h => `<footer><span class="row" style="gap:8px;flex-wrap:nowrap">${champ(h.champ, 26)}<small>${outcome(h)} ${h.kda.join("/")}, ${ago(h.ts)}<br>${esc(h.mode_name)}</small></span>${matchOf(h) ? `<a href="${esc(matchOf(h))}">Abrir a partida</a>` : ""}</footer>`;
   const seen = l.filter(h => filmOf(boardClip(h))), blind = H.group === "video" ? [] : l.filter(h => !seen.includes(h)), [top, ...rest] = seen, more = Math.max(rest.length, blind.length) - H.show;
-  const empty = H.group === "video" ? ["Nenhum clipe ainda", S.film?.on ? "Jogue uma partida com o app aberto. Ele filma, corta as suas melhores jogadas e elas aparecem aqui." : "Ligue a gravação em Ajustes. A próxima partida já rende clipes."] : ["Nada com esse filtro", "Troque o tipo de jogada ou o campeão."];
+  const empty = H.group === "video" ? ["Nenhum clipe ainda", S.film?.on ? "Jogue uma partida com o app aberto. Ele filma, corta as suas melhores jogadas e elas aparecem aqui." : "Ligue a gravação em Ajustes. A próxima partida já rende clipes."] : ["Nada com esse filtro", "Troque o tipo de jogada, o modo ou o campeão."];
   out.innerHTML = `${top ? `<section class="panel hero-high">${clipBox(boardClip(top))}<div class="hbody"><header>${seal(top.tier, 44, `${top.score} pontos`)}<h2>${esc(top.title)}</h2></header>${top.tags.length ? `<p class="chips">${top.tags.map(t => `<em>${esc(t)}</em>`).join("")}</p>` : ""}<p>${esc(top.text)}</p>${top.victims.length ? `<p class="versus">${top.victims.slice(0, 5).map(v => champ(v, 34)).join("")}</p>` : ""}<ol class="beats still">${beats(boardClip(top)).slice(0, 6).map(b => `<li><b class="num">${clock(b.t)}</b><span>${b.html}</span></li>`).join("")}</ol>${foot(top)}</div></section>` : ""}
     ${rest.length ? `<div class="highgrid">${rest.slice(0, H.show).map(h => highCard(h, boardClip(h), foot(h))).join("")}</div>` : ""}
-    ${blind.length ? `<section class="blind">${seen.length ? '<h2>Sem vídeo</h2>' : ""}<p class="dim">${S.demo ? "No modo demo não existe partida para filmar." : `São de partidas que o app não filmou.${S.film?.on ? " As próximas vêm com vídeo." : ""}`}</p><ul>${blind.slice(0, H.show).map(h => `<li>${seal(h.tier, 34, `${h.score} pontos`)}${champ(h.champ, 38)}<span><b>${esc(h.title)}</b>${h.tags.length ? ` <small>${esc(h.tags.join(", "))}</small>` : ""}<p class="dim">${esc(h.text)}</p></span><span class="versus">${h.victims.slice(0, 5).map(v => champ(v, 24)).join("")}</span><span class="tail"><small class="${h.win ? "up" : "down"}">${h.win ? "Vitória" : "Derrota"}, ${ago(h.ts)}</small><a href="#partida/${esc(h.match)}">Abrir a partida</a></span></li>`).join("")}</ul></section>` : ""}
+    ${blind.length ? `<section class="blind">${seen.length ? '<h2>Sem vídeo</h2>' : ""}<p class="dim">${S.demo ? "No modo demo não existe partida para filmar." : `São de partidas que o app não filmou, ou de vídeos que já saíram para dar lugar a outros.${S.film?.on ? " As próximas vêm com vídeo." : ""}`}</p><ul>${blind.slice(0, H.show).map(h => `<li>${seal(h.tier, 34, `${h.score} pontos`)}${champ(h.champ, 38)}<span><b>${esc(h.title)}</b>${h.tags.length ? ` <small>${esc(h.tags.join(", "))}</small>` : ""}<p class="dim">${esc(h.text)}</p></span><span class="versus">${h.victims.slice(0, 5).map(v => champ(v, 24)).join("")}</span><span class="tail"><small>${outcome(h)} ${esc(h.mode_name)}, ${ago(h.ts)}</small>${matchOf(h) ? `<a href="${esc(matchOf(h))}">Abrir a partida</a>` : ""}</span></li>`).join("")}</ul></section>` : ""}
     ${more > 0 ? `<p class="more"><button class="btn" data-moreh>Mostrar mais ${Math.min(24, more)}</button></p>` : ""}
     ${own.length ? `<section style="margin-top:28px"><h2>Gravados por você no LoL</h2><div class="highgrid" style="margin-top:12px">${own.map(v => `<article class="panel high"><video src="${esc(v.url)}" controls preload="metadata" playsinline></video><div class="hbody"><p>${esc(v.title)}</p>${v.match ? `<footer><span></span><a href="#partida/${esc(v.match)}">Abrir a partida</a></footer>` : ""}</div></article>`).join("")}</div></section>` : ""}
     ${!l.length && !own.length ? `<div class="empty"><h2>${empty[0]}</h2><p>${empty[1]}</p></div>` : ""}

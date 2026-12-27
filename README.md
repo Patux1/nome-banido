@@ -19,7 +19,7 @@ Coach pessoal de League of Legends que roda no seu PC. Ele:
 - durante a partida, mostra painéis de farm, ouro, rota, próximo passo, objetivos e mais, que você move, tira e põe de volta segurando Tab, com o fundo transparente na medida que você quiser;
 - **abre junto com o LoL**, se você deixar;
 - tem um **coach que lê o mapa**: quem estava longe do Dragão, quem saiu da rota à toa e perdeu a torre, quem nunca ajudou, qual luta ganha não virou nada. Nas cinco posições, com cada erro pesado pelo **ouro que custou**, e você regula o quanto ele é minucioso;
-- **filma as suas partidas sozinho**, com o som do jogo, e no fim corta em vídeo os highlights e os seus erros. Não precisa abrir o replay;
+- **filma as suas partidas sozinho**, em qualquer modo e com o som do jogo, e no fim corta em vídeo os highlights e, nas filas que o coach analisa, os seus erros. Você escolhe quais modos ele filma, e não precisa abrir o replay;
 - monta um **quadro de highlights** com as suas melhores jogadas: sequência de abates, objetivo roubado, backdoor, um contra dois;
 - desenha a **trajetória do seu elo**, partida por partida e temporada por temporada;
 - mede cada fase do seu jogo, de sete em sete minutos, compara com o seu elo e escolhe as três coisas que mais valem treino;
@@ -61,7 +61,7 @@ O meta se atualiza a cada 12 horas **enquanto o app estiver aberto**.
 | Campeões | recomendação pelo seu estilo, busca de builds por campeão e rota, melhores picks, tier list, caderno de confrontos, montador de conjunto, tabela da rota, ARAM e Arena |
 | Coach | nota por fase, três treinos, erros que se repetem e quanto custaram, o quanto a previsão do draft acerta, onde você estava em cada objetivo, o que mais pesa nos seus times e todas as estatísticas com tendência |
 | Partidas | todas as suas partidas, com filtro por modo: Solo/duo, Flex, Normal, ARAM, ARAM: Desordem, Arena e os outros. As que o coach analisa abrem por dentro: clipes, parecer, erros, rota por rota, objetivos, lutas, números e perguntas. As outras abrem o placar |
-| Highlights | as suas melhores jogadas de todas as partidas, em vídeo, com filtro por tipo e campeão |
+| Highlights | as suas melhores jogadas de todas as partidas, em vídeo, com filtro por modo, tipo e campeão |
 | Meu estilo | os seus traços comparados com a rota e o quiz que ajusta as suas preferências |
 
 No modo demo, a tela **Ao vivo** tem um seletor de cena para ver banimento, escolha, partida, ARAM, Arena, URF e treino sem abrir o jogo.
@@ -377,10 +377,19 @@ O quadro junta as suas melhores jogadas de todas as partidas guardadas: abate du
 
 Roubo de objetivo é certeza quando o app acompanhou a partida ao vivo, porque o jogo avisa. Nas outras, ele deduz por quem estava no lugar, e o texto diz isso.
 
+**Nos modos que o coach não analisa** (ARAM, Desordem, Arena, URF, Jogo Dinâmico, Clássico, treino, personalizadas e contra bots), o histórico não traz a partida minuto a minuto. Lá as jogadas saem do que o próprio jogo conta ao vivo: a hora de cada abate, torre e objetivo e, a cada dois segundos, a sua vida e quantos de cada lado estão de pé. Por isso elas só existem para partida filmada, e nenhuma diz em que lugar do mapa foi. Cada modo tem as suas:
+
+- **ARAM e Desordem:** de abate triplo para cima, último de pé contra vários, luta ganha com menos gente viva, estar em todos os abates da luta. Abate duplo sozinho não entra, porque lá sai toda hora.
+- **Arena:** virada depois de perder a dupla, a dupla inimiga inteira na sua conta e o lance do título.
+- **Qualquer um:** abate no mano a mano com a vida no fim, sequência sem morrer, fim da sequência de alguém e objetivo roubado. Contra bots vale metade.
+
+Ficam no máximo oito por partida. A conta está em `fita/moments.py`.
+
 ## Clipes em vídeo
 
-**Sozinhos.** Com o app aberto, ele filma cada partida de Summoner's Rift enquanto você joga. Quando a análise fica pronta, um ou dois minutos depois do fim, ele corta os highlights, os momentos dos seus erros e os lances que o parecer cita, e apaga o resto. Os vídeos ficam em `Vídeos\Nome Banido`, nas pastas `Highlights`, `Erros` e `Lances`, em `.mp4`, e tocam dentro do app.
+**Sozinhos.** Com o app aberto, ele filma cada partida enquanto você joga, em qualquer modo. Um ou dois minutos depois do fim ele corta os highlights e, nas filas que o coach analisa, também os momentos dos seus erros e os lances que o parecer cita. O resto é apagado. Os vídeos ficam em `Vídeos\Nome Banido`, nas pastas `Highlights`, `Erros` e `Lances`, em `.mp4`, e tocam dentro do app.
 
+- **Quais modos:** todos, até você desmarcar algum em **Ajustes**, em **Clipes**. Modo que a Riot lançar depois já entra, em Outros modos.
 - **O que é filmado:** só a janela do LoL. É a mesma porta do Windows que o OBS e o Discord usam. Nada é injetado no jogo e nada sai do seu PC.
 - **O som** é só o do jogo: Discord, música e navegador ficam de fora, e o microfone nunca é gravado. Em **Ajustes**, dá para trocar para tudo que toca no PC, ou para nada. Separar o som de um programa é coisa do Windows 11 e de boa parte dos Windows 10 atualizados. Onde não dá, o clipe leva tudo que toca no PC, e **Ajustes** avisa.
 - **No Windows 10,** gravar uma janela pinta uma borda amarela em volta dela, então lá o app grava o pedaço da tela onde o jogo está, e só enquanto ele está na frente. Se você der Alt+Tab, a gravação para e volta quando você voltar.
@@ -509,6 +518,7 @@ fita/ledger.py      quanto cada erro custou, em ouro
 fita/diary.py       sequência de derrotas, caderno de confrontos e conferência da previsão
 fita/tracks.py      onde cada um dos dez estava, e o quanto dá para confiar
 fita/highlights.py  acha e pontua as melhores jogadas
+fita/moments.py     o mesmo nos modos que o coach não analisa, pelo que o jogo conta ao vivo
 fita/stage.py       recorta o trecho que o mapa anima
 fita/film.py        filma a partida e corta os clipes
 fita/sound.py       grava o som do jogo, em um processo à parte

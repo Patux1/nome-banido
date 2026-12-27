@@ -147,15 +147,6 @@ class Gravacao(unittest.TestCase):
         self.assertEqual((r["how"], r["window"]), ("o processador", False))
         self.assertGreater(film.length(s.clips.file("teste.mp4")), 3)
 
-    def test_so_filma_ranqueada_e_normal(self):
-        s = self.make("modos")
-        x = {"s": {"t": 10}, "me": {"rawChampionName": "game_character_displayname_Ahri"}}
-        s.film.feed({"gameData": {"gameMode": "ARAM"}}, x)
-        self.assertIsNone(s.film.now)
-        s.cfg.values["film"] = False
-        s.film.feed({"gameData": {"gameMode": "CLASSIC"}}, x)
-        self.assertIsNone(s.film.now)
-
     def test_outra_partida_e_disco_cheio(self):
         s, calls = self.make("outra"), []
         with mock.patch.object(film.Film, "follow", lambda self, reel: calls.append(reel["champ"])):
@@ -190,15 +181,10 @@ class Gravacao(unittest.TestCase):
             s.film.choose((1, 1920, 1080, 555, 0, 0, True))
             self.assertEqual(tried[0], "tela/nvenc")
 
-    def test_fila_que_o_app_nao_analisa(self):
+    def test_modo_que_voce_desmarcou(self):
+        """O que é filmado em cada modo está em test_lances.py."""
         s = self.make("fila")
-        s.cfg.values["queues"] = [420, 440]
-        for q, want in ((420, True), (490, False), (-1, False), (None, True)):
-            with mock.patch.object(s.client, "get", lambda path, q=q: {"gameData": {"queue": {"id": q}}}):
-                self.assertEqual(s.film.asked(), want, q)
-        with mock.patch.object(s.client, "get", side_effect=RuntimeError("fechado")):
-            self.assertTrue(s.film.asked())
-        with mock.patch.object(film.Film, "asked", lambda self: False):
+        with mock.patch.object(film.Film, "asked", lambda self, reel: False):
             s.film._feed(500, "ahri", time.time())
             s.film.worker.join(3)
             self.assertIsNone(s.film.now)

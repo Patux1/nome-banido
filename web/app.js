@@ -405,7 +405,7 @@ async function viewHome() {
   const wins = l.filter(g => g.win).length, by = {}, e = v.errors[0], n = v.reviewed;
   l.forEach(g => { const c = by[g.champ] ||= { id: g.champ, n: 0, w: 0, k: [0, 0, 0] }; c.n++; c.w += g.win; g.kda.forEach((x, i) => c.k[i] += x); });
   const pool = Object.values(by).sort((a, b) => b.n - a.n).slice(0, 5), kda = k => nf((k[0] + k[2]) / Math.max(1, k[1]), 1);
-  main.innerHTML = `${S.film?.able && S.film.on && !S.config.film_told ? `<div class="note" id="told"><p>As suas partidas são filmadas, agora com som: só a janela e o som do LoL. Discord, música e microfone ficam de fora, e fica tudo no seu PC. No fim sobram os clipes dos highlights e dos erros, e o resto é apagado.</p><span class="row"><button class="btn main" data-told="1">Combinado</button><button class="btn" data-told="">Não filmar</button></span></div>` : ""}${tiltBox(S.tilt)}<section class="hero">${mePic()}
+  main.innerHTML = `${S.film?.able && S.film.on && !S.config.film_told ? `<div class="note" id="told"><p>As suas partidas são filmadas, agora em todos os modos: só a janela e o som do LoL. Discord, música e microfone ficam de fora, e fica tudo no seu PC. No fim sobram os clipes dos highlights e, nas filas que o coach analisa, os dos erros. O resto é apagado.</p><span class="row"><button class="btn main" data-told="1">Combinado</button><a class="btn" href="#ajustes">Escolher os modos</a><button class="btn" data-told="">Não filmar</button></span></div>` : ""}${tiltBox(S.tilt)}<section class="hero">${mePic()}
       <div><h1 class="named">${esc(myName())}${rank ? crest({ tier: rank.tier, div: rank.rank, lp: rank.leaguePoints }, 30) : ""}</h1><p class="rank">${rank ? `<b>${rankName(rank)}</b>, ${rank.leaguePoints} PDL <span class="dim num">${rank.wins} vitórias e ${rank.losses} derrotas</span>` : '<span class="dim">Sem elo na solo/duo</span>'}</p></div>
       <div class="form"><span class="dim">Últimas partidas, a mais nova à direita</span><div class="streak" role="img" aria-label="${l.slice(0, 10).reverse().map(g => g.win ? "vitória" : "derrota").join(", ")}">${l.slice(0, 10).reverse().map(g => `<i class="${g.win ? "w" : ""}">${g.win ? "V" : "D"}</i>`).join("")}</div></div></section>
     <dl class="stats num"><div><dt>Vitórias em ${l.length} jogos</dt><dd>${nf(wins / l.length * 100)}%</dd></div><div><dt>KDA</dt><dd>${kda([0, 1, 2].map(i => l.reduce((a, g) => a + g.kda[i], 0)))}</dd></div>
@@ -415,7 +415,7 @@ async function viewHome() {
       <div class="stack">${k.top?.length ? `<section class="panel"><div class="headline"><h2>${k.focus ? "Em treino" : "Treinar primeiro"}</h2><a href="#coach">Abrir o coach</a></div>${k.focus ? `<h3>${esc(k.focus.title)}</h3><p class="dim" style="margin:4px 0 10px">${k.focus.games.length ? `Na meta em ${k.focus.games.filter(g => g[1]).length} de ${k.focus.games.length} partidas desde que você começou.` : "A próxima partida já conta."}</p>` : `<ol class="top3">${k.top.map(t => `<li>${esc(t.title)}</li>`).join("")}</ol>`}</section>` : ""}
         ${e ? `<section class="panel"><h2>O que mais custa caro</h2><h3>${esc(e.title)}</h3><p class="dim" style="margin:4px 0 10px">Aconteceu em ${e.hits.length} das últimas ${n} partidas${e.cost ? `, e custou uns ${nf(e.cost)} de ouro somando todas` : ""}.</p>
           <div class="reel" role="img" aria-label="${e.hits.length} de ${n} partidas">${Array.from({ length: n }, (_, i) => `<i class="${e.hits.includes(n - 1 - i) ? "hit" : ""}"></i>`).join("")}</div><p style="margin-top:12px">${esc(e.drill)}</p></section>` : ""}
-        ${top ? `<section class="panel"><div class="headline"><h2>Sua melhor jogada recente</h2><a href="#highlights">Ver todas</a></div><div class="lastbest">${clipBox(boardClip(top))}<div><h3>${esc(top.title)}</h3><p class="dim">${esc(top.text)}</p><small class="dim">${esc(cname(top.champ))}, ${ago(top.ts)}</small></div></div></section>` : ""}</div></div>`;
+        ${top ? `<section class="panel"><div class="headline"><h2>Sua melhor jogada recente</h2><a href="#highlights">Ver todas</a></div><div class="lastbest">${clipBox(boardClip(top))}<div><h3>${esc(top.title)}</h3><p class="dim">${esc(top.text)}</p><small class="dim">${esc(cname(top.champ))}, ${esc(top.mode_name)}, ${ago(top.ts)}</small></div></div></section>` : ""}</div></div>`;
   wireClips(); eloBox();
   main.onclick = async e => {
     const b = e.target.closest("[data-told]"); if (!b) return;
@@ -485,7 +485,9 @@ async function viewSettings() {
       <p class="help">O lugar e o tamanho do minimapa saem das opções do próprio jogo. Se a moldura não cair certinho em cima dele, segure Tab, arraste e puxe pelo canto dourado.</p></fieldset>
     <fieldset ${dis}><legend>Clipes</legend>
       <div class="checks"><label><input type="checkbox" name="film" ${c.film ? "checked" : ""}> Filmar as minhas partidas e cortar os clipes sozinho</label></div>
-      <p class="help">Grava só a janela do LoL, com a placa de vídeo. O microfone nunca é gravado. Quando a partida acaba, sobram os highlights e os seus erros, e o resto é apagado. Fica tudo no seu PC. Vale para as filas marcadas em Suas partidas. Se o jogo perder quadros, use a qualidade leve ou desligue.</p>
+      <p class="help">Grava só a janela do LoL, com a placa de vídeo. O microfone nunca é gravado. Quando a partida acaba, sobram os highlights, e nas filas que o coach analisa também os seus erros. O resto é apagado. Fica tudo no seu PC. Se o jogo perder quadros, use a qualidade leve ou desligue.</p>
+      <div class="field"><span>Modos que ele filma<small>desmarque os que você não quer. Modo novo da Riot já entra, em Outros modos</small></span><div class="checks" id="filmodes">${(S.film?.modes || []).map(([k, t]) => `<label><input type="checkbox" name="film_modes" value="${k}" ${(c.film_off || []).includes(k) ? "" : "checked"}> ${t}</label>`).join("")}</div>
+        <div class="row" style="gap:14px"><button type="button" class="linkish" data-allmodes="1">Marcar todos</button><button type="button" class="linkish" data-allmodes="">Desmarcar todos</button></div></div>
       <div class="when"><label class="field"><span>Qualidade</span><select name="film_quality">${[["leve", "Leve: 720p, 30 quadros"], ["boa", "Boa: 1080p, 30 quadros"], ["alta", "Alta: 1080p, 60 quadros"]].map(([k, t]) => `<option value="${k}" ${k === c.film_quality ? "selected" : ""}>${t}</option>`).join("")}</select></label>
         <label class="field"><span>Som</span><select name="film_sound">${[["jogo", "Só o do jogo"], ["tudo", "Tudo que toca no PC, com Discord e música"], ["nao", "Sem som"]].map(([k, t]) => `<option value="${k}" ${k === c.film_sound ? "selected" : ""}>${t}</option>`).join("")}</select></label>
         <label class="field"><span>Espaço máximo por conta, em GB</span><input type="number" name="film_space" min="1" max="500" value="${c.film_space}"></label></div>
@@ -522,9 +524,12 @@ async function viewSettings() {
     delete b.ai_auto;
     if (!S.demo && f.has("ai_auto") !== aiAuto) b.ai_auto = f.has("ai_auto");       // sem mexer, segue o padrão de cada IA
     for (const k of ["auto_build", "send_spells", "hud_picks", "hud_builds", "scout", "open_review"]) b[k] = f.has(k);
-    if (!S.demo) b.film = f.has("film");
+    if (!S.demo) { const on = f.getAll("film_modes"); b.film = f.has("film"); b.film_off = (S.film?.modes || []).map(m => m[0]).filter(k => !on.includes(k)); }
+    delete b.film_modes;
+    if (b.film && b.film_off?.length && b.film_off.length === S.film.modes.length) return toast("Marque pelo menos um modo, ou desligue a filmagem.");
     try { await api("/api/settings", b); toast("Ajustes salvos."); await refresh(); viewSettings(); } catch (x) { toast(x.message); }
   };
+  for (const x of document.querySelectorAll("[data-allmodes]")) x.onclick = () => document.querySelectorAll("#filmodes input").forEach(i => i.checked = !!x.dataset.allmodes);
   for (const k of ["hud_glass", "hud_size"]) {            // os dois valem na hora, para você ver o efeito nos painéis enquanto arrasta
     const box = $(`[name=${k}]`); let late;
     box.oninput = () => { box.nextElementSibling.textContent = box.value + "%"; clearTimeout(late); late = setTimeout(() => api("/api/settings", { [k]: +box.value }).then(() => S.config[k] = +box.value).catch(x => toast(x.message)), 250); };

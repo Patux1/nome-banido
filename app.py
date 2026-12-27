@@ -31,7 +31,7 @@ from fita.stats import DIM_NAMES, DIMS
 WEB = Path(__file__).resolve().parent / "web"
 
 
-FREE_IN_DEMO = {"prefs", "elo", "coach_level", "hud_picks", "hud_builds", "hud_glass", "hud_size", "film", "film_quality", "film_sound", "film_space", "film_told", "farm_goal", "auto_build", "auto_pick", "send_spells", "scout", "open_review", "pool", "weights", "min_pick", "focus", "map_blink", "rest", *config.PANELS_WHEN}
+FREE_IN_DEMO = {"prefs", "elo", "coach_level", "hud_picks", "hud_builds", "hud_glass", "hud_size", "film", "film_quality", "film_sound", "film_space", "film_off", "film_told", "farm_goal", "auto_build", "auto_pick", "send_spells", "scout", "open_review", "pool", "weights", "min_pick", "focus", "map_blink", "rest", *config.PANELS_WHEN}
 
 
 class Overlay:
@@ -123,9 +123,11 @@ class App:
                 d.fake_diary(self.db)
             if not self.db.one("SELECT 1 FROM board LIMIT 1"):
                 d.fake_board(self.svc)
+            if not self.db.one("SELECT 1 FROM plays LIMIT 1"):
+                d.fake_plays(self.svc)
             return
         print("Montando os dados de demonstração (uns segundos)...")
-        for t in ("live", "mine", "parts", "cache", "kv", "board"):       # sobrou de uma versão antiga: começa do zero
+        for t in ("live", "mine", "parts", "cache", "kv", "board", "plays"):       # sobrou de uma versão antiga: começa do zero
             self.db.run(f"DELETE FROM {t}")
         for job in ("sync", "meta"):
             err = self.svc.run_now(job)
@@ -139,6 +141,7 @@ class App:
         d.fake_elo(self.db, self.db.get("owner"))
         d.fake_diary(self.db)
         d.fake_board(self.svc)
+        d.fake_plays(self.svc)
 
     # --- rotas -------------------------------------------------------------------
     def watched(self):

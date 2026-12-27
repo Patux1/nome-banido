@@ -811,6 +811,25 @@ def fake_board(svc):
     board.learn(svc)
 
 
+def fake_plays(svc):
+    """Jogadas dos modos que o coach não analisa. A partida é inventada, e quem acha a jogada nela é a mesma conta das de verdade."""
+    from . import board, moments
+    db, who, r = svc.db, svc.db.get("owner"), random.Random(31)
+    script = {"KIWI": [(412, 0, 6, [2]), (415, 0, 7, []), (421, 0, 9, [1, 3]), (424, 0, 5, []), (668, 8, 1, [6]), (670, 8, 2, []), (672, 5, 3, [8]), (675, 6, 4, []), (683, 0, 8, []), (690, 0, 5, [])],
+              "ARAM": [(300, 6, 1, []), (507, 0, 6, []), (509, 2, 7, [0]), (512, 0, 8, [2]), (515, 0, 9, []), (518, 0, 5, [1])],
+              "CHERRY": [(310, 4, 1, [5]), (321, 0, 4, []), (329, 0, 5, []), (700, 1, 8, [0]), (962, 0, 6, [1])],
+              "URF": [(204, 0, 7, []), (209, 0, 5, []), (216, 0, 9, []), (480, 6, 0, []), (733, 0, 6, [])]}
+    for mode, kills in script.items():
+        for row in db.all("SELECT * FROM board WHERE who=? AND mode=? AND early=0 ORDER BY ts DESC LIMIT 2", who, mode):
+            others = r.sample([c for c in CHAMPS if c != row["champ"]], 9)
+            down = lambda t, i: any(v == i and k <= t < k + 26 for k, _, v, _ in kills)
+            log = {"mode": mode, "place": {"KIWI": 12, "ARAM": 12, "CHERRY": 30}.get(mode, 11), "me": 0, "win": bool(row["win"]), "people": [[c, i < 5, False] for i, c in enumerate([row["champ"], *others])], "kda": [row["k"], row["d"], row["a"]],
+                   "kills": [list(k) for k in kills], "takes": [[733, 0, "BaronKill", True, False]] if mode == "URF" else [], "downs": [], "aces": [[518, True]] if mode == "ARAM" else [], "end": row["duration"],
+                   "pulse": [[t, 8 if mode == "KIWI" and 684 < t < 694 else 80, sum(not down(t, i) for i in range(5)), sum(not down(t, i) for i in range(5, 10)), int(down(t, 0))] for t in range(0, row["duration"], 2)]}
+            tale = {"champ": row["champ"], "kind": board.kind(row["queue"], mode), "name": board.title(row["queue"], mode), "win": bool(row["win"]), "place": row["place"] or None, "kda": log["kda"], "high": moments.find(log, svc.st.champ_name, row["place"])}
+            db.run("INSERT OR REPLACE INTO plays(who,match_id,ts,data) VALUES(?,?,?,?)", who, row["match_id"], row["ts"], json.dumps(tale, ensure_ascii=False))
+
+
 # quem também aparece em outra rota, e o que faz nela: {campeão: {rota: (jeito, jogos)}}
 ALSO = {54: {"MIDDLE": ("mage", 11000)}, 122: {"JUNGLE": ("bruiser", 13000)}, 112: {"BOTTOM": ("mage", 9000)}}
 

@@ -12,7 +12,7 @@ const boardRow = g => `<a class="game ${g.early ? "void" : g.win ? "win" : "loss
     <span class="num"><b>${g.kda.join(" / ")}</b><small>${kdaOf(g.kda)} de KDA</small></span>
     <span class="num farm"><b>${g.cs}</b><small>${perMin(g)} por min</small></span>
     <span class="bag">${bagOf(g.items)}</span>
-    <span class="err"><span class="dim">${clock(g.duration)} de jogo${g.dmg ? `, ${nf(g.dmg)} de dano` : ""}</span>${handOf(g.cards)}</span>
+    <span class="err"><span class="dim">${clock(g.duration)} de jogo${g.dmg ? `, ${nf(g.dmg)} de dano` : ""}</span>${handOf(g.cards)}${g.high ? `<small class="best">${g.high === 1 ? "1 highlight" : `${g.high} highlights`}</small>` : ""}</span>
     <span class="dim ago">${ago(g.ts)}<small>${esc(g.name)}</small></span></a>`;
 async function viewGames() {
   boardOf.seen = S.board; boardOf.reading = !!S.jobs.climb?.running; boardOf.drawn = false;
@@ -41,9 +41,10 @@ async function viewGames() {
 async function viewScore(id) {
   main.innerHTML = '<p class="dim">Buscando o placar no cliente do LoL.</p>';
   let g; const back = '<p><a href="#partidas">Voltar para as partidas</a></p>';
-  try { g = await api("/api/board/game?id=" + encodeURIComponent(id)); } catch (e) { main.innerHTML = `<div class="empty"><h2>O placar completo não veio</h2><p>${esc(e.message)}</p>${back}</div>`; return; }
+  try { [g] = await Promise.all([api("/api/board/game?id=" + encodeURIComponent(id)), loadFilm()]); } catch (e) { main.innerHTML = `<div class="empty"><h2>O placar completo não veio</h2><p>${esc(e.message)}</p>${back}</div>`; return; }
   if (!location.hash.endsWith(id)) return;
   const top = Math.max(1, ...g.teams.flatMap(t => t.players.map(p => p.dmg))), farm = g.teams.some(t => t.players.some(p => p.cs)), many = g.teams.length > 2;
+  const highs = (g.high || []).filter(h => filmOf(boardClip({ ...h, match: g.id, deep: false }))).map(h => ({ ...h, match: g.id, deep: false }));
   const row = p => `<tr class="${p.me ? "me" : ""}"><td><span class="pname">${champ(p.champ, 34)}<span><b>${esc(cname(p.champ))}</b><small>${p.me ? "você" : esc(p.who)}</small></span></span><td class="num kdacol">${p.kda.join(" / ")}<small>${kdaOf(p.kda)}</small>
       <td class="dmgcol num">${nf(p.dmg)}<i style="width:${(p.dmg / top * 100).toFixed(1)}%"></i><td class="num gold2 right">${nf(p.gold)}${farm ? `<td class="num gold2 right">${p.cs}` : ""}<td class="bagcol"><span class="bag">${bagOf(p.items)}</span>${handOf(p.cards)}</tr>`;
   const sums = t => `<span class="dim num">${nf(t.kills)} ${t.kills === 1 ? "abate" : "abates"}, ${nf(t.gold)} de ouro</span>`;
@@ -51,8 +52,10 @@ async function viewScore(id) {
   main.innerHTML = `<div class="head"><span class="vs">${champ(g.champ, 64)}</span><div><h1>${ended(g)} com ${esc(cname(g.champ))}</h1><p class="dim">${esc(g.name)}, ${ago(g.ts)}, ${clock(g.duration)} de jogo</p></div>
       <div class="kda num"><b>${g.kda.join(" / ")}</b>${g.dmg ? `<p class="dim">${nf(g.dmg)} de dano</p>` : ""}</div></div>
     ${g.cards.length ? `<section class="panel" style="margin-top:16px"><h2>Suas cartas</h2><ul class="mycards">${g.cards.map(c => `<li>${c.tier ? seal(c.tier, 30) : ""}${pic(c.icon, c.name, 30)}<span>${esc(c.name)}</span></li>`).join("")}</ul></section>` : ""}
+    ${highs.length ? `<section style="margin-top:18px"><h2>Highlights</h2><div class="highgrid" style="margin-top:12px">${highs.map(h => highCard(h, boardClip(h), "")).join("")}</div></section>` : ""}
     ${many ? `<section class="panel squad" style="margin-top:16px"><h2>Todos os times</h2>${table(g.teams.map(t => `<tbody><tr class="rank"><td colspan="6"><b class="${t.ours ? "up" : ""}">${t.place ? `${t.place}º lugar` : "Time"}${t.ours ? ", o seu time" : ""}</b> ${sums(t)}</tr>${t.players.map(row).join("")}</tbody>`).join(""))}</section>`
     : g.teams.map(t => `<section class="panel squad" style="margin-top:16px"><h2 class="${t.ours ? "up" : "down"}">${t.ours ? "Seu time" : "Eles"}${sums(t)}</h2>${table(`<tbody>${t.players.map(row).join("")}</tbody>`)}</section>`).join("")}
     ${g.why ? `<div class="note"><p>${esc(g.why)}</p></div>` : ""}
     ${g.deep ? `<p style="margin-top:14px"><a href="#partida/${esc(g.id)}">Ver a análise do coach</a></p>` : `<p class="help" style="margin-top:14px">Este é o placar do próprio cliente do LoL. O coach só analisa Summoner's Rift, nas filas marcadas em Ajustes.</p>`}${back}`;
+  wireClips();
 }

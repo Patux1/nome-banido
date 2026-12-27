@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS games(
 CREATE TABLE IF NOT EXISTS board(
   who TEXT, match_id TEXT, queue INTEGER, mode TEXT, ts INTEGER, duration INTEGER, champ INTEGER, win INTEGER, early INTEGER, k INTEGER, d INTEGER, a INTEGER,
   cs INTEGER, gold INTEGER, dmg INTEGER, level INTEGER, place INTEGER, items TEXT, spells TEXT, cards TEXT, more BLOB, PRIMARY KEY(who, match_id));
+CREATE TABLE IF NOT EXISTS plays(who TEXT, match_id TEXT, ts INTEGER, data TEXT, PRIMARY KEY(who, match_id));
 CREATE TABLE IF NOT EXISTS notes(champ INTEGER PRIMARY KEY, text TEXT, at INTEGER);
 CREATE TABLE IF NOT EXISTS guesses(
   at INTEGER PRIMARY KEY, champ INTEGER, role TEXT, foe INTEGER, p REAL, margin REAL, match_id TEXT, win INTEGER, who TEXT);

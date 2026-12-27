@@ -190,13 +190,14 @@ const loud = {
 };
 
 function openClip(c) {
+  if (c.g?.flat) return openPlain(c);                       // fora das partidas que o coach analisa, o jogo não diz onde cada um estava: só tem o vídeo
   const box = $("#stage"), v = filmOf(c), len = c.cuts.reduce((a, [x, y]) => a + y - x, 0), fresh = c.match && c.patch && samePatch(c.patch);
   box.innerHTML = `<div class="stagebox"><div class="screen">${v ? `<video src="${esc(v.url)}" controls loop playsinline></video>` : ""}<canvas ${v ? "hidden" : ""} aria-label="Minimapa com a jogada animada"></canvas>
       <div class="deck" ${v ? "hidden" : ""}><button class="btn" data-k="play" aria-label="Pausar">Pausar</button><input type="range" min="0" max="1000" value="0" aria-label="Posição no clipe"><div class="seg" role="group" aria-label="Velocidade">${[["1", "1x"], ["3", "3x"], ["6", "6x"]].map(([k, t]) => `<button type="button" data-rate="${k}">${t}</button>`).join("")}</div></div></div>
     <div class="about"><div class="headline"><h2>${esc(c.title)}</h2><button class="btn" data-k="close">Fechar</button></div>
       ${c.tags?.length ? `<p class="row" style="gap:6px;margin-bottom:10px">${c.tags.map(t => `<span class="tag">${esc(t)}</span>`).join("")}</p>` : ""}<p>${esc(c.text || "")}</p>${c.drill ? `<p class="do">${esc(c.drill)}</p>` : ""}
       <ol class="beats">${beats(c).map(b => `<li><button type="button" data-t="${b.t}"><b class="num">${clock(b.t)}</b><span>${b.html}</span></button></li>`).join("")}</ol>
-      <div class="row acts">${v ? '<button class="btn" data-k="swap">Ver no mapa</button>' : ""}${fresh && !v && !c.many ? '<button class="btn main" data-k="film">Gravar em vídeo</button>' : ""}${fresh ? '<button class="btn" data-k="watch">Assistir no replay</button>' : ""}${c.link ? `<a class="btn" href="#partida/${esc(c.match)}">Abrir a partida</a>` : ""}</div>
+      <div class="row acts">${v ? '<button class="btn" data-k="swap">Ver no mapa</button>' : ""}${fresh && !v && !c.many ? '<button class="btn main" data-k="film">Gravar em vídeo</button>' : ""}${fresh ? '<button class="btn" data-k="watch">Assistir no replay</button>' : ""}${c.link ? `<a class="btn" href="${esc(c.link)}">Abrir a partida</a>` : ""}</div>
       <p class="help" id="filmsay">${v ? "" : c.match && film.state && !fresh ? "Esta partida não foi filmada, e o LoL só abre o replay no patch em que ela foi jogada. " : ""}${v ? "" : "Abates, torres e objetivos estão no lugar e na hora exatos. O caminho de cada um é estimado, porque o LoL só guarda a posição uma vez por minuto."}</p></div></div>`;
   box.showModal();
   const cv = $("canvas", box), bar = $("input[type=range]", box), btn = $('[data-k="play"]', box), s = new Stage.Scene(cv, c.g, { cuts: c.cuts, zoom: c.zoom, reach: c.reach, focus: c.focus, at: c.cuts[0][0], speed: 3, onpaint: t => {
@@ -219,6 +220,25 @@ function openClip(c) {
     if (k === "watch") watchReplay(c);
   };
   box.onclose = () => { s.stop(); box.innerHTML = ""; };
+}
+/** O clipe de um modo sem análise: o vídeo, o que aconteceu nele e o placar da partida. */
+function openPlain(c) {
+  const box = $("#stage"), v = filmOf(c); if (!v) return;
+  box.innerHTML = `<div class="stagebox"><div class="screen"><video src="${esc(v.url)}" controls loop playsinline></video></div>
+    <div class="about"><div class="headline"><h2>${esc(c.title)}</h2><button class="btn" data-k="close">Fechar</button></div>
+      ${c.tags?.length ? `<p class="row" style="gap:6px;margin-bottom:10px">${c.tags.map(t => `<span class="tag">${esc(t)}</span>`).join("")}</p>` : ""}<p>${esc(c.text || "")}</p>
+      <ol class="beats">${beats(c).map(b => `<li><button type="button" data-t="${b.t}"><b class="num">${clock(b.t)}</b><span>${b.html}</span></button></li>`).join("")}</ol>
+      ${c.link ? `<div class="row acts"><a class="btn" href="${esc(c.link)}">Abrir a partida</a></div>` : ""}</div></div>`;
+  box.showModal();
+  const vid = loud.set($("video", box)), from = inFilm(v, c.cuts[0][0]) ?? 0; loud.play(vid);
+  vid.onloadedmetadata = () => { if (from > 2) vid.currentTime = from; };
+  vid.ontimeupdate = () => box.querySelectorAll(".beats button").forEach(b => { const at = inFilm(v, +b.dataset.t); b.classList.toggle("now", at != null && Math.abs(at - vid.currentTime) < 1.6); });
+  box.onclick = e => {
+    const b = e.target.closest(".beats button");
+    if (b) { vid.currentTime = Math.max(0, (inFilm(v, +b.dataset.t) ?? 0) - 1.5); return vid.play(); }
+    if (e.target === box || e.target.closest('[data-k="close"], a')) box.close();
+  };
+  box.onclose = () => { box.innerHTML = ""; };
 }
 /** Os lances de um clipe, em ordem: abates, objetivos e torres. */
 function beats(c) {

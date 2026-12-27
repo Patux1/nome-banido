@@ -354,7 +354,7 @@ dialog::backdrop{background:rgba(5,8,10,.78)}dialog form{margin:0;max-width:none
 .pres{margin-bottom:12px}.pres p{display:flex;justify-content:space-between;font-size:14.5px;margin-bottom:5px;max-width:none}.pres b{font-weight:400}.bars{display:flex;gap:2px;height:22px}.bars i{display:grid;place-items:center;min-width:5px;font:600 13.5px/1 "Source Sans 3",sans-serif;color:#fff}
 .bars .up,.legend .up{background:var(--up)}.bars .down,.legend .down{background:var(--down)}.bars .dim,.legend .dim{background:#4B575F}.bars .dead,.legend .dead{background:repeating-linear-gradient(135deg,#66727A 0 4px,#47535B 4px 8px)}
 .legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;color:var(--dim);margin-bottom:8px}.legend span{display:inline-flex;align-items:center;gap:6px}.legend i{width:10px;height:10px}
-.game small.best{color:var(--gold)}.lastbest{display:grid;gap:12px}
+.game small.best{color:var(--gold)}.game .hand+.best{margin-top:8px}.lastbest{display:grid;gap:12px}
 /* o gráfico de elo: um cartão no topo da coluna da direita, e a primeira coisa quando a janela é estreita */
 .cols.home{grid-template-areas:"jogos elo" "jogos resto";grid-template-rows:auto 1fr}.cols.home>.elo{grid-area:elo}.cols.home>.stack{grid-area:jogos}.cols.home>.stack~.stack{grid-area:resto}
 .cols.home:has(>.elo[hidden]){grid-template-areas:"jogos resto";grid-template-rows:auto}.elo[hidden]{display:none}
