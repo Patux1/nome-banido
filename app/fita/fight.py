@@ -46,6 +46,10 @@ class Fight:
         """Quem aguenta na frente."""
         return [c for c in team if self.cls(c) == "Tank" or self.cls(c) == "Fighter" and self.st.champs[c]["id"] not in kits.CRIT]
 
+    def leaps(self, team):
+        """Quem vive de pular em alguém e apagar."""
+        return [c for c in team if self.cls(c) == "Assassin" or self.st.champs[c]["id"] in kits.DIVE & kits.BURST]
+
     def seat(self, c):
         """O lugar de um campeão na luta."""
         cid, cls = self.st.champs[c]["id"], self.cls(c)
@@ -75,6 +79,9 @@ class Fight:
         """(postura, título, frase): quem quer entrar, quem quer distância, e o que isso pede de vocês."""
         a, b, far, away = (self.has(t, k) for t, k in ((ours, kits.ENGAGE), (foes, kits.ENGAGE), (ours, kits.POKE), (foes, kits.POKE)))
         many = lambda l, one, more: one if len(set(l)) == 1 else more
+        jump, ours_jump = self.leaps(foes), self.leaps(ours)
+        if len(jump) >= 3:
+            return "recuado", "Fiquem juntos", f"{self.names(jump)} {many(jump, 'vive', 'vivem')} de pegar quem está sozinho. Andem colados e guardem o controle para quem pular."
         if len(away) >= 2 and len(away) > len(far) and a:
             return "avancado", "Entrem cedo", f"{self.names(away)} {many(away, 'desgasta', 'desgastam')} de longe: quanto mais a luta demora, pior para vocês. Quem começa é {self.names(a, 2)}."
         if len(b) >= 2 and len(b) > len(a):
@@ -83,6 +90,8 @@ class Fight:
             return "avancado", "Desgastem antes de lutar", f"{self.names(far)} {many(far, 'bate', 'batem')} de mais longe que eles. Só entrem de vez quando alguém deles estiver com pouca vida."
         if len(a) >= 2 and len(a) > len(b):
             return "avancado", "A luta é de vocês", f"{self.names(a)} {many(a, 'pode', 'podem')} começar, e eles quase não têm quem comece. Esperem os cinco estarem vivos e entrem juntos."
+        if len(ours_jump) >= 3:
+            return "avancado", "Um alvo por vez", f"{self.names(ours_jump)} {many(ours_jump, 'apaga', 'apagam')} alguém em um combo. Escolham um alvo só, entrem juntos e saiam."
         return "parelho", "Luta parelha", "Nenhum dos lados manda na distância. Ganha quem acertar o primeiro controle com o time por perto."
 
     def role(self, champ, mates, foes):
@@ -136,19 +145,21 @@ class Fight:
         core = [i for i in (aram["builds"][0]["items"] if aram and aram.get("builds") else []) if fits(i)]
         svc.foes.warm(theirs)
         svc.gg.many([lambda c=c: svc.foes.usual(c) for c in mates if c in svc.st.champs])
-        o = svc.tailor.build(champ, self.home(champ), None, theirs, have=core, ours=[(None, c) for c in mates if c in svc.st.champs])
+        how = svc.tailor.faces(champ)(core) if len(core) == 3 else None           # o jeito é o do ARAM: Malphite lá é mago, e no topo do Rift é tanque
+        o = svc.tailor.build(champ, self.home(champ), None, theirs, have=core, how=how, ours=[(None, c) for c in mates if c in svc.st.champs])
         if not o:
             return None
-        full = [i for i in o["full"] if fits(i)]
+        full = [*core, *(i for i in o["full"] if fits(i) and i not in core)] if core else [i for i in o["full"] if fits(i)]           # a base, na ordem em que as pessoas fazem
         base = "é a base do que mais se joga com ele no ARAM"
         return dict(o, full=full, items=full[:3], why={i: base if i in core else w for i, w in o["why"].items()}, core=core)
 
     def sheet(self, champ, mates, theirs, mode, tell):
         """Tudo de uma partida sem rota. Vai chamando `tell` conforme cada pedaço fica pronto, porque o resumo não precisa esperar a conta da build."""
-        svc = self.svc
+        svc, old = self.svc, mode.key == ROOTS                         # a loja do Desordem Raiz é a do Clássico: os itens de hoje não existem lá
+        info = {"mode": mode.kind, "champ": champ, "name": mode.name, "aram": None, "brief": self.view(champ, mates, theirs)}
+        tell(info, None)
         aram = svc.aram.build(champ) if mode.kind == "aram" else None
-        info = {"mode": mode.kind, "champ": champ, "name": mode.name, "aram": aram, "brief": self.view(champ, mates, theirs)}
-        old = mode.key == ROOTS                                        # a loja do Desordem Raiz é a do Clássico: os itens de hoje não existem lá
+        info = dict(info, aram=aram)
         tell(info, self.follow(None, aram, old))
         foes = [c for c in theirs if c in svc.st.champs]
         lay = lambda l: svc.teams.mix([(c, None) for c in l])
