@@ -242,14 +242,14 @@ Na hora de escolher, cada carta ganha um selo com o tier dela **para o seu campe
 - **De onde vem o tier.** Dos números do AramHex, que soma dezenas de milhões de partidas do modo no servidor chinês. A conta é do app e é feita campeão por campeão, para os 173. As suas escolhas não entram nela.
 - **Como a conta é feita.** O ganho da carta é a vitória com ela menos a vitória de costume daquele campeão, separado por faixa de habilidade, para a carta não parecer boa só porque quem joga bem gosta dela. Os 5% melhores pesam mais. Com pouco jogo, a conta se apoia no que a carta faz em geral e no quanto quem joga com o campeão a escolhe. E o que a carta faz em qualquer um vale um pouco menos do que o que ela faz nele. Está tudo em `fita/grades.py`.
 - **Como ela foi conferida.** Escondendo os jogos dos 5% melhores e deixando a conta escolher entre três cartas sorteadas da mesma cor. Ela pegou 95% do que daria para ganhar acertando sempre. Escolher pela mais popular pega menos de um terço. Com os números que o OP.GG publica dos outros servidores, a concordância é de 0,8, em uma escala em que 1 é igual.
-- **O que a letra compara.** A carta com as outras da mesma cor naquele campeão, porque é entre elas que você escolhe. Uma prata S é a melhor entre as pratas, e não melhor que uma prismática B. Carta que quase nunca é oferecida ao campeão aparece com ?.
+- **O que a letra compara.** A carta com as outras da mesma cor naquele campeão, porque é entre elas que você escolhe. Uma prata S é a melhor entre as pratas, e não melhor que uma prismática B. Carta que quase nunca é oferecida ao campeão fica com ? na lista do app e sem selo no jogo.
 - **Por que não tem a taxa de vitória.** A Riot não permite que apps mostrem a taxa de aprimoramento. Ela entra na conta e é descartada: não fica nem no banco.
 - **Como ele sabe quais cartas apareceram.** O jogo não informa isso a programa nenhum. Então o app faz o que você faz, olha: fotografa a faixa da tela onde ficam os títulos e lê com o leitor de texto que já vem no Windows. Só nesse modo, só com o jogo na frente, em um processo separado e de prioridade baixa. A foto é descartada na hora e nada sai do PC.
 - **Quando pode falhar.** Se o Windows não tiver leitor de texto instalado, se o LoL estiver em tela cheia exclusiva, ou se a Riot mudar o desenho da tela de cartas. Sem ter certeza do nome, ele não põe selo nenhum.
 
 O desenho do selo também é seu: losango nas cartas e anel nas listas do app, ou um dos dois em tudo. Se preferir jogar sem isso, é só desligar em Ajustes. A escolha continua sua: o app não clica em carta nenhuma.
 
-No **ARAM: Desordem Raiz** aparece o tier das cartas que ele tem em comum com o Desordem. As que só existem lá ficam com ?.
+No **ARAM: Desordem Raiz** aparece o tier das cartas que ele tem em comum com o Desordem. As que só existem lá ficam com ? na lista do app e sem selo no jogo.
 
 ### Arena
 
