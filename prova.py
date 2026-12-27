@@ -31,17 +31,8 @@ def save(name, data):
     open("saida/" + name + ".gz", "wb").write(gzip.compress(data, 9)); print(name, len(data), "bytes")
 
 CD = "https://raw.communitydragon.org/latest/"
-for name, url in {"arena_en.json": CD + "cdragon/arena/en_us.json", "arena_pt.json": CD + "cdragon/arena/pt_br.json", "listas.json": CD + "plugins/rcp-be-lol-game-data/global/default/v1/augment-lists.json",
-                  "cartas_en.json": CD + "plugins/rcp-be-lol-game-data/global/default/v1/cherry-augments.json", "cartas_pt.json": CD + "plugins/rcp-be-lol-game-data/global/pt_br/v1/cherry-augments.json",
-                  "itens_en.json": CD + "plugins/rcp-be-lol-game-data/global/default/v1/items.json", "itens_pt.json": CD + "plugins/rcp-be-lol-game-data/global/pt_br/v1/items.json",
-                  "filas_pt.json": CD + "plugins/rcp-be-lol-game-data/global/pt_br/v1/queues.json", "resumo.json": CD + "plugins/rcp-be-lol-game-data/global/default/v1/champion-summary.json"}.items():
+for name, url in {"arena_zh.json": CD + "cdragon/arena/zh_cn.json", "cartas_zh.json": CD + "plugins/rcp-be-lol-game-data/global/zh_cn/v1/cherry-augments.json"}.items():
     save(name, get(url))
 v = json.loads(get("https://ddragon.leagueoflegends.com/api/versions.json"))[0]; print("ddragon", v)
-for lang in ("pt_BR", "en_US"): save(f"dd_{lang}.json", get(f"https://ddragon.leagueoflegends.com/cdn/{v}/data/{lang}/item.json"))
-save("dd_campeoes.json", get(f"https://ddragon.leagueoflegends.com/cdn/{v}/data/en_US/championFull.json"))
-save("opgg_itens_arena.txt", tool("lol_list_items", lang="pt_BR", map="ARENA_MAP_1"))
-ids = sorted(int(i) for i in json.loads(get("https://raw.githubusercontent.com/czgreat/aramhex-data/main/patches/16.24/normal/heroes.json")))
-F = ["champion_id", "data.augments[].{id,performance,popular,tier}"]
-first = tool("lol_list_aram_augments", champion_id=104, lang="en_US", desired_output_fields=F); print("Graves:", first[:1500])
-with ThreadPoolExecutor(3) as p: out = dict(zip(ids, p.map(lambda i: tool("lol_list_aram_augments", champion_id=i, lang="en_US", desired_output_fields=F), ids)))
-save("opgg_cartas.json", json.dumps(out)); print(len(out), "campeões,", sum("performance" in t or "(" in t for t in out.values()), "com resposta")
+save("dd_zh.json", get(f"https://ddragon.leagueoflegends.com/cdn/{v}/data/zh_CN/item.json"))
+save("dd_runas_pt.json", get(f"https://ddragon.leagueoflegends.com/cdn/{v}/data/pt_BR/runesReforged.json"))
