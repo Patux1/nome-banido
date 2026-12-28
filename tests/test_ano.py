@@ -210,22 +210,94 @@ class Busca(Base):
             board.fill(self.s, self.job(), ids, 0)
         self.assertEqual(len(year.missing(self.db, "eu")), 2)
 
-    def test_cliente_fechado_e_partida_que_nao_abre(self):
-        ids = [self.add(ago=a, full=False) for a in (1, 2, 3)]
-        errs = iter((ClientError("404"), ClientClosed()))
+    def fill(self, answer, ids=None):
+        """Roda uma busca em que `answer(número da partida)` devolve a partida ou levanta o erro."""
+        job = self.job()
+        with mock.patch.object(self.s.client, "get", lambda path: answer(int(path.rsplit("/", 1)[1]))), mock.patch.object(self.s, "free", lambda: True), mock.patch("builtins.print"):
+            board.fill(self.s, job, ids or year.missing(self.db, "eu"), 0)
+        return job
 
-        def get(path):
-            raise next(errs)
-        with mock.patch.object(self.s.client, "get", get), mock.patch.object(self.s, "free", lambda: True), mock.patch("builtins.print"):
-            board.fill(self.s, self.job(), ids, 0)
-        self.assertEqual(year.missing(self.db, "eu"), ids[1:])                 # a que não abre não trava a fila, e a de cliente fechado fica para depois
-        self.assertEqual(self.mates()["read"], [0, 3])
+    def test_cliente_fechado_deixa_o_resto_para_depois(self):
+        ids = [self.add(ago=a, full=False) for a in (1, 2, 3)]
+        seen = []
+
+        def answer(gid):
+            seen.append(gid)
+            if len(seen) > 1:
+                raise ClientClosed
+            return demo.scoreboard(gid, 420, "CLASSIC", 1, 103, True)
+        self.assertIsNone(self.fill(answer).error)
+        self.assertEqual((len(seen), year.missing(self.db, "eu")), (2, ids[1:]))
+
+    def test_partida_que_nunca_vem_sai_da_fila_na_segunda_vez(self):
+        ids = [self.add(ago=a, full=False) for a in (1, 2, 3)]
+
+        def answer(gid):
+            if gid == int(ids[1].split("_")[1]):
+                raise ClientError("404")
+            return demo.scoreboard(gid, 420, "CLASSIC", 1, 103, True)
+        self.fill(answer)
+        self.assertEqual(year.missing(self.db, "eu"), [ids[1]])
+        self.add(ago=9, full=False)
+        self.fill(answer)
+        self.assertEqual(year.missing(self.db, "eu"), [])
+        self.assertEqual((self.db.get("crew_bad"), self.mates()["read"]), ({}, [3, 4]))
+
+    def test_riot_fora_do_ar_nao_apaga_nada(self):
+        """O histórico da Riot cai de vez em quando. Nenhuma partida pode ser dada como perdida por causa disso, nem se cair no meio."""
+        ids = [self.add(ago=a, full=False) for a in range(1, 9)]
+
+        def off(gid):
+            raise ClientError("erro 500")
+        for _ in range(5):
+            self.assertIn("não está respondendo", self.fill(off).error)
+        self.assertEqual(year.missing(self.db, "eu"), ids)
+        seen = []
+
+        def half(gid):
+            seen.append(gid)
+            return demo.scoreboard(gid, 420, "CLASSIC", 1, 103, True) if len(seen) < 3 else off(gid)
+        for _ in range(4):
+            self.fill(half)
+        self.assertEqual(year.missing(self.db, "eu"), ids[2:])
+
+    def test_dali_para_tras_o_cliente_nao_entrega(self):
+        """As mais velhas nunca vêm. Ele para na terceira, e um dia depois desiste do resto de uma vez, sem perguntar uma por uma."""
+        ids = [self.add(ago=a, full=False) for a in range(1, 13)]
+        asked = []
+
+        def answer(gid):
+            asked.append(gid)
+            if gid in [int(i.split("_")[1]) for i in ids[:4]]:
+                return demo.scoreboard(gid, 420, "CLASSIC", 1, 103, True)
+            raise ClientError("404")
+        self.fill(answer)
+        self.assertEqual((len(asked), year.missing(self.db, "eu")), (7, ids[4:]))
+        for _ in range(3):
+            self.fill(answer)
+        self.assertEqual((len(asked), year.missing(self.db, "eu")), (16, ids[4:]))
+        later = time.time() + 90000
+        with mock.patch.object(board.time, "time", lambda: later):
+            self.fill(answer)
+        self.assertEqual((len(asked), year.missing(self.db, "eu"), self.db.get("crew_bad")), (19, [], {}))
 
     def test_uma_resposta_torta_nao_derruba(self):
-        ids = [self.add(ago=1, full=False)]
-        with mock.patch.object(self.s.client, "get", lambda path: {"participants": [None]}), mock.patch.object(self.s, "free", lambda: True), mock.patch("builtins.print"):
-            board.fill(self.s, self.job(), ids, 0)
-        self.assertEqual(year.missing(self.db, "eu"), [])
+        ids = [self.add(ago=a, full=False) for a in (1, 2)]
+        odd = iter(({"participants": [None]}, {}, {"participants": [], "participantIdentities": []}, {"participants": [{"participantId": 1}]}))
+        for _ in range(2):                                                    # nenhuma veio: pode ser a Riot, então espera mais antes da próxima
+            self.assertIn("não está respondendo", self.fill(lambda gid: next(odd)).error)
+        self.assertEqual(year.missing(self.db, "eu"), ids)
+        for _ in range(4):
+            self.fill(lambda gid: {})
+        self.assertEqual((year.missing(self.db, "eu"), self.db.get("crew_bad")), ([], {}))      # mas ele não fica perguntando para sempre
+
+    def test_o_que_a_versao_anterior_deixou_vazio_volta(self):
+        ids = [self.add(ago=a) for a in (1, 2)]
+        self.db.run("UPDATE board SET more=? WHERE match_id=?", pack([]), ids[0])
+        with mock.patch.object(self.s.client, "get", lambda path: demo.scoreboard(int(path.rsplit("/", 1)[1]), 420, "CLASSIC", 1, 103, True)), mock.patch.object(self.s, "free", lambda: True), \
+                mock.patch.object(board.time, "sleep"):
+            self.assertIsNone(self.s.run_now("crew"))
+        self.assertEqual((year.missing(self.db, "eu"), self.mates()["read"], self.db.get("crew_ver")), ([], [2, 2], 2))
 
 
 class Tela(unittest.TestCase):

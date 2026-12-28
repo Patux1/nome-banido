@@ -2,6 +2,13 @@
 
 O que está aqui aparece no aviso de versão nova, dentro do app. Uma linha por item, na linguagem de quem joga.
 
+## 1.1.28
+
+- Na análise da partida, cada aba abre direto no que o nome dela diz: **Seus erros** mostra os erros. O mapa, o parecer e a linha do tempo ficam embaixo, em todas. Trocar de aba no meio da rolagem volta para o começo dela.
+- **Com quem você ganha:** se o histórico da Riot cair no meio da leitura, o app espera e continua depois, em vez de dar as partidas por perdidas. E o quadro diz quando ninguém se repete no seu time.
+- **Início:** a tela não pula mais quando a arte do campeão chega. Quem só joga ARAM ou normal também vê o ano e as duplas.
+- **Me xinga** e **Me elogia:** texto comprido demais da IA termina numa frase inteira, em vez de cortado no meio.
+
 ## 1.1.27
 
 - **Início novo**, com a arte do campeão que você mais joga atrás do seu nome, a sua nota média e a nota de cada uma das últimas partidas.

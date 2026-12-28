@@ -408,7 +408,10 @@ const wirePull = () => { if ($("#pull")) $("#pull").onclick = async () => { awai
 // ---------- início ----------
 async function viewHome() {
   const [l, v, k, hs, y] = await Promise.all([api("/api/matches"), api("/api/style"), api("/api/macro"), api("/api/highlights?last=10"), api("/api/year").catch(() => null), loadFilm()]), top = hs.find(h => filmOf(boardClip(h))) || hs[0]; main.onclick = null;
-  if (!l.length) { main.innerHTML = `<h1>Início</h1>${noGames()}`; wirePull(); return; }
+  if (!l.length) {                                            // quem só joga ARAM ou normal ainda tem ano e duplas para ver
+    main.innerHTML = `<h1>Início</h1>${y?.n ? '<div class="note" style="margin-top:16px"><p>Nenhuma ranqueada para o coach analisar ainda. As partidas dos outros modos estão em <a href="#partidas">Partidas</a>, e já contam aqui embaixo.</p></div>' : noGames()}${y?.n ? `<div class="pair">${yearBox(y)}${matesBox(y)}</div>` : ""}`;
+    if (!y?.n) wirePull(); return;
+  }
   const rank = S.rank.find(r => r.queueType === "RANKED_SOLO_5x5"), by = {}, e = v.errors[0], n = v.reviewed;
   l.forEach(g => { const c = by[g.champ] ||= { id: g.champ, n: 0, w: 0, k: [0, 0, 0] }; c.n++; c.w += g.win; g.kda.forEach((x, i) => c.k[i] += x); });
   const pool = Object.values(by).sort((a, b) => b.n - a.n).slice(0, 5), kda = k => nf((k[0] + k[2]) / Math.max(1, k[1]), 1);

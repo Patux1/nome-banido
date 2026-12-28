@@ -279,6 +279,12 @@ class Xinga(Base):
             self.s.ai.talk = mock.Mock(side_effect=err)
             self.assertFalse(roast.write(self.s, "BR1_1", "elogia")["ai"])
 
+    def test_texto_comprido_acaba_numa_frase(self):
+        long = "Primeira frase com 10 mortes. " * 60
+        got = roast.clean(long)
+        self.assertTrue(len(got) <= 901 and got.endswith("10 mortes."), got[-40:])
+        self.assertEqual(roast.clean("Um texto normal, com 3 mortes e 2 abates."), "Um texto normal, com 3 mortes e 2 abates.")
+
     def test_sem_chave_nem_pergunta(self):
         self.add()
         self.s.ai.talk = mock.Mock(side_effect=AssertionError("não era para perguntar"))

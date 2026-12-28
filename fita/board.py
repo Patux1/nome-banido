@@ -156,22 +156,46 @@ def whole(client, mid, who):
 
 
 def fill(svc, job, todo, slow=1.):
-    """Busca com calma o placar inteiro das partidas que ainda só têm a sua linha. Para assim que você entra na fila ou fecha o cliente, e continua de onde parou."""
-    who = svc.db.get("owner")
+    """Busca com calma o placar inteiro das partidas que ainda só têm a sua linha, da mais nova para a mais velha. Para assim que você entra na fila ou fecha o cliente, e continua de onde parou.
+
+    Três erros seguidos param a busca: ou o serviço da Riot caiu, ou dali para trás o cliente não entrega mais. Ele tenta de novo mais tarde, e só desiste de uma partida quando a culpa é dela: ela
+    falhou em duas buscas em que outras vieram, ou está falhando há um dia inteiro. Abrir o placar dela na mão sempre tenta outra vez."""
+    db, who, down, came, now = svc.db, svc.db.get("owner"), [], 0, time.time()
+    save = lambda mid, l: db.run("UPDATE board SET more=? WHERE who=? AND match_id=?", pack(l), who, mid)
+    was, fell, at = db.get("crew_bad") or {}, [], 0                     # was: {partida: [desde quando falha, quanto já pesa contra ela]}
     job.total = len(todo)
-    for n, mid in enumerate(todo):
-        if not svc.free() or svc.db.get("owner") != who:
+    for at, mid in enumerate(todo):
+        if len(down) == 3 or not svc.free() or db.get("owner") != who:
             break
-        job.done, job.text = n, f"Lendo quem jogou com você ({n + 1} de {len(todo)})"
+        job.done, job.text = at, f"Lendo quem jogou com você ({at + 1} de {len(todo)})"
         try:
             l = whole(svc.client, mid, who)
+            if not any(p["me"] for p in l):
+                raise ValueError("veio sem você")
         except ClientClosed:
             break
-        except (ClientError, KeyError, TypeError, ValueError, AttributeError) as e:          # antiga demais, ou veio torta: fica marcada como vista, e abrir o placar tenta de novo
+        except (ClientError, KeyError, TypeError, ValueError, AttributeError) as e:
             print(f"! o placar de {mid} não veio: {e!r}")
-            l = []
-        svc.db.run("UPDATE board SET more=? WHERE who=? AND match_id=?", pack(l), who, mid)
+            down.append(mid)
+            fell.append(mid)
+        else:
+            save(mid, l)
+            was.pop(mid, None)
+            down, came = [], came + 1
         time.sleep(slow)
+    for mid in fell:
+        since, weight = was.get(mid) or (now, 0)
+        was[mid] = [since, weight + (3 if came else 0 if len(down) == 3 else 1)]
+    old = lambda mid: now - was[mid][0] >= 86400
+    gone = [mid for mid in fell if was[mid][1] >= 6 or old(mid)]
+    if len(down) == 3 and all(map(old, down)):                          # um dia inteiro batendo na mesma parede: o que vem depois dela é mais velho ainda
+        gone += todo[todo.index(down[-1]) + 1:]
+    for mid in gone:
+        save(mid, [])
+        was.pop(mid, None)
+    db.set("crew_bad", was)
+    if len(down) == 3 or down and not came:
+        job.error = "O histórico da Riot não está respondendo. O app tenta de novo daqui a pouco."
 
 
 def notes(svc, mid, l, teams, ours):

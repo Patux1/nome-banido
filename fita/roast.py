@@ -57,7 +57,9 @@ def facts(rep, name):
 def clean(text):
     """O texto da IA num parágrafo só, ou None se ele passou do ponto."""
     text = re.sub(r"\s+", " ", re.sub(r"[*_#`]+", "", text or "")).replace(" — ", ", ").replace("—", ", ").strip().strip('"')
-    return text[:900] if len(text) > 30 and not BARRED.search(text) else None
+    if len(text) > 900:                                         # falou demais: corta no fim de uma frase
+        text = text[:900].rsplit(". ", 1)[0].rstrip(".") + "."
+    return text if len(text) > 30 and not BARRED.search(text) else None
 
 
 def local(rep, how, name, turn=0):

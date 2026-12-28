@@ -415,6 +415,11 @@ class Service:
 
     def _crew(self, job):
         """Quem jogou com você em cada partida, para o Início dizer com quem você ganha."""
+        if self.db.get("crew_ver") != 2:                 # a 1.1.27 desistia na primeira falha: o que ela deixou vazio volta para a fila
+            for r in self.db.all("SELECT who, match_id, more FROM board WHERE more IS NOT NULL"):
+                if not unpack(r["more"]):
+                    self.db.run("UPDATE board SET more=NULL WHERE who=? AND match_id=?", r["who"], r["match_id"])
+            self.db.set("crew_ver", 2)
         board.fill(self, job, missing(self.db, self.db.get("owner")))
 
     # --- meta ---------------------------------------------------------------------
@@ -494,7 +499,7 @@ class Service:
                         and not ladder.read(self.db, self.db.get("owner"), near=True) and not (climb.ended and now - climb.ended < 1800):
                     self.start("climb")
                 crew = self.jobs["crew"]
-                if self.client_open and sync.ended and not sync.running and not self.cfg.demo and not climb.running and not crew.running and self.free() and not (crew.ended and now - crew.ended < 120) \
+                if self.client_open and sync.ended and not sync.running and not self.cfg.demo and not climb.running and not crew.running and self.free() and not (crew.ended and now - crew.ended < (900 if crew.error else 120)) \
                         and missing(self.db, self.db.get("owner")):
                     self.start("crew")
                 elo = self.jobs["elo"]

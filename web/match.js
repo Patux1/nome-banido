@@ -20,7 +20,7 @@ async function viewGame(id) {
       <p class="dim">${ago(g.ts)}, ${clock(g.duration)} de jogo, patch ${esc(patchName(g.patch))}${g.said ? `, o draft dava ${nf(g.said * 100)}%` : ""}${reel.length ? ", com vídeo" : g.live ? ", acompanhada ao vivo" : ""}. <a href="#placar/${esc(g.id)}" style="white-space:nowrap">Ver o placar</a></p>${myNote(g)}</div>
       <div class="kda num"><b>${g.kda.join(" / ")}</b><p class="dim">${g.cs} de farm</p></div>${roastButtons()}</div>
     <section class="panel roast" id="roast" ${g.roast?.last ? "" : "hidden"}>${roastBox(g.roast)}</section>${tiltLine(g.tilt)}${g.focus ? `<section class="panel focusbox" style="margin-top:16px"><div><h2>${g.focus.ok ? "Bateu a meta do treino" : "Ficou fora da meta do treino"}</h2><p class="dim">${esc(g.focus.title)}: ${num(g.focus.value, g.focus)} de ${esc(g.focus.label.toLowerCase())}, com meta de ${g.focus.up ? "pelo menos" : "no máximo"} ${num(g.focus.goal, g.focus)}.</p></div></section>` : ""}
-    <div class="tabs gametabs" role="group" aria-label="Partes da análise">${Object.entries(tabs).map(([k, [t, n]]) => `<button type="button" data-tab="${k}" aria-pressed="${k === gameTab}">${t}${n ? ` <small class="num">${n}</small>` : ""}</button>`).join("")}</div>
+    <span id="tabtop"></span><div class="tabs gametabs" role="group" aria-label="Partes da análise">${Object.entries(tabs).map(([k, [t, n]]) => `<button type="button" data-tab="${k}" aria-pressed="${k === gameTab}">${t}${n ? ` <small class="num">${n}</small>` : ""}</button>`).join("")}</div>
     ${m ? `<div class="dial" id="dial"><span>Quão minucioso é o coach</span>${seg("level", LEVEL, String(S.config.coach_level))}<span class="dim" id="levelsay">${LEVEL_SAY[level()]}</span></div>` : ""}
     <div id="part"></div>
     <div id="field"><section class="theatre ${m ? "" : "nomap"} ${reel.length ? "cine" : ""}">${m ? `<div>${reel.length ? `<div class="cinehead"><p id="cinesay"></p><div class="seg" role="group" aria-label="O que mostrar"><button type="button" data-view="video" aria-pressed="true">Vídeo</button><button type="button" data-view="mapa" aria-pressed="false">Mapa</button></div></div>
@@ -73,8 +73,7 @@ function showStory() {
   box.innerHTML = G.map.story.filter(p => p.lvl <= Math.max(1, level())).map(p => `<article><h3>${esc(p.title)}</h3><p>${esc(p.text)}${p.t != null ? ` <button class="linkish num" data-t="${p.t}">Ver aos ${clock(p.t)}</button>` : ""}</p></article>`).join("");
 }
 function showPart() {
-  const box = $("#part"), field = $("#field"); if (!box) return;
-  gameTab === "fim" ? field.before(box) : field.after(box);      // no Como foi, o resumo vem antes do mapa. Nas outras, o mapa é que dá o contexto da lista
+  const box = $("#part"); if (!box) return;
   if ($("#dial")) $("#dial").hidden = !["erros", "rotas", "lances"].includes(gameTab);
   document.querySelectorAll("[data-tab]").forEach(b => b.setAttribute("aria-pressed", b.dataset.tab === gameTab));
   box.innerHTML = ({ fim: partAfter, erros: partMine, rotas: partRoles, lances: partPlays, highs: partHighs, numeros: partNumbers, ia: partAsk }[gameTab])();
@@ -197,7 +196,7 @@ async function setLevel(v) {
 function gameClick(e) {
   const roast = e.target.closest("[data-roast]"); if (roast) return askRoast(roast.dataset.roast);
   const q = s => e.target.closest(s), t = q("[data-tab]"), l = q('[data-seg="level"] button'), chip = q(".times button"), obj = q("[data-obj]"), fight = q("[data-fight]");
-  if (t) { gameTab = t.dataset.tab; showPart(); if (t.classList.contains("linkish")) $("#part").scrollIntoView({ block: "start" }); else if (scrollY > $(".gametabs").offsetTop) $(".gametabs").scrollIntoView({ block: "start" }); return; }
+  if (t) { gameTab = t.dataset.tab; showPart(); const top = $("#tabtop"); if (top.getBoundingClientRect().top < 40) top.scrollIntoView({ block: "start" }); return; }          // as abas ficam presas no alto: a que você abriu começa do começo
   if (l) return setLevel(+l.dataset.v);
   if (q("[data-deeper]")) return setLevel(Math.min(4, gameTab === "lances" ? Math.max(3, level() + 1) : level() + 1));
   if (q("[data-filmall]")) return askFilm(wantFilm());
