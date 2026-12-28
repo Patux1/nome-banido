@@ -204,7 +204,7 @@ class NoCarregamento(Base):
     def test_nao_insiste_para_sempre(self):
         d = self.s.draft
         d.now, d.kind, d.asked = {"locked": self.ours[1]}, "rift", 0
-        self.s.client = SimpleNamespace(phase=lambda: "InProgress", lineup=mock.Mock(return_value=[]), playing=lambda: 0)
+        self.s.client = SimpleNamespace(phase=lambda: "InProgress", lineup=mock.Mock(return_value=[]), playing=lambda: 0, mode=lambda: None)
         for _ in range(30):
             d.step()
         self.assertEqual(self.s.client.lineup.call_count, 12)

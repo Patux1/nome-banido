@@ -208,14 +208,33 @@ Em **Campeões**, a aba **Tier list** traz as cinco rotas lado a lado, do S+ ao 
 | Tier das cartas | no ARAM: Desordem e na Arena, um selo de S+ a D em cima de cada carta ou item oferecido | na hora de escolher |
 | Farm | quanto você está acima ou abaixo da meta, com a barra e o risco da meta. O til (~) é estimativa, porque o jogo só informa de 10 em 10 | só quando sai do normal |
 | Ouro | a diferença em itens entre os times e contra o seu rival, com a barra | só quando sai do normal |
-| Próximo passo | o próximo ponto de habilidade e quanto falta de ouro para o próximo item da build | sempre |
+| Próximo passo | o próximo ponto de habilidade e quanto falta de ouro para o próximo item da build, os dois juntos | com Tab |
 | Sua build | a build inteira na ordem, com o que você já comprou marcado, e as [respostas prontas](#respostas-prontas) | com Tab |
 | Objetivos | dragão, vastilarvas, Arauto, Barão, inibidor e torre do nexus, e quantos ainda têm o bônus do Barão ou do Ancião. Os horários são os do modo | sempre |
 | Sua rota | você contra o rival: farm, ouro em itens, nível e abates | com Tab |
-| Rota por rota | a diferença de ouro em itens de cada dupla | com Tab |
+| Rota por rota | a diferença de ouro em itens de cada dupla, num painel à parte | desligado, porque o placar do Tab já mostra |
+| Seu ritmo | o seu farm, ouro, participação e visão do lado da média do seu elo nesta altura da partida | com Tab |
+| Cura deles | quem se cura do lado de lá, os itens com roubo de vida que eles já têm, e se alguém do seu time tem corta-cura | com Tab |
 | Dano deles | quanto é físico, mágico e verdadeiro, e quanto você reduz dos dois primeiros | com Tab |
 | Feitiços deles | os dois feitiços e a ultimate de cada inimigo, com o tempo de recarga de tabela | com Tab |
 | Seu treino | o que você escolheu treinar no Coach e a meta | com Tab |
+
+### Encaixadas na tela do jogo
+
+Quatro peças não são painel: ficam em cima do que o próprio LoL desenha, e o clique passa por elas.
+
+| Peça | Onde fica | Quando aparece |
+|---|---|---|
+| Habilidade a subir | uma moldura no botão que a ordem manda subir, com o nome do lado | quando você tem ponto sobrando |
+| Falta para o item | em cima do seu ouro: quanto falta e a barra do que você já tem | a partida inteira |
+| Ouro no placar | dentro do placar do Tab, a diferença de cada rota na linha dela. A seta aponta para quem está na frente: uma, duas a partir de 400 e três a partir de 800 | com Tab |
+| Raio-X | na carta de cada jogador, com os dois times no vão entre as fileiras | na tela de carregamento |
+
+O lugar sai das medidas do próprio jogo: a altura da janela e a **Escala da interface** que você usa nas opções dele. Foi conferido em cima de uma partida de verdade em 1920 por 1080. Cada uma se desliga na lista **Painéis** ou em Ajustes.
+
+**Seu ritmo.** A média é a dos outros jogadores da sua rota nas partidas que o app já leu, que o LoL juntou pelo nível, neste mesmo minuto de jogo. São números de partidas que já acabaram. O LoL não diz ao vivo quanto ouro você ganhou, então o app soma o que entra, e na conferência com partidas de verdade errou no máximo 7%. A média de visão é a menos exata: o LoL só conta a visão no fim, e o app deduz como ela cresce olhando partidas de tamanhos diferentes.
+
+### Arrumar os painéis
 
 **Segure Tab** para arrumar: os painéis se soltam, você arrasta para mover, passa o mouse e clica no × para tirar. O botão **Painéis**, que aparece no alto da tela, abre a lista para colocar de volta. Ele também sai do lugar, e fechado ocupa quase nada. A posição e a escolha ficam guardadas. Em Ajustes dá para dizer se cada um fica sempre na tela, só com Tab ou desligado, e para posicionar tudo fora da partida em **Escolher onde ficam**.
 
@@ -229,7 +248,7 @@ Em **Campeões**, a aba **Tier list** traz as cinco rotas lado a lado, do S+ ao 
 
 **Aviso de tilt.** Aparece quando você morre com 5 mortes ou mais, pelo menos 4 a mais que abates, e menos participações do que mortes. Some quando você volta, e só repete se vierem mais 3 mortes sem melhorar. No ARAM, começa em 9.
 
-O LoL precisa estar em **Sem borda** ou **Janela**. Os painéis são janelas comuns do Windows, sem injetar nada no jogo, e tudo sai do placar, da sua própria barra e dos avisos que o jogo dá para todo mundo. A única exceção são as cartas do [ARAM: Desordem](#cartas-do-aram-desordem) e da [Arena](#arena), que ele lê na tela.
+O LoL precisa estar em **Sem borda** ou **Janela**. Os painéis são janelas comuns do Windows, sem injetar nada no jogo, e tudo sai do placar, da sua própria barra e dos avisos que o jogo dá para todo mundo. As duas exceções ele lê na tela, como você: o título das cartas do [ARAM: Desordem](#cartas-do-aram-desordem) e da [Arena](#arena), e o nome dos campeões nas cartas do carregamento, para saber em qual delas escrever.
 
 **Por que não existe um cronômetro dos feitiços inimigos.** As regras da Riot proíbem ferramentas que acompanhem a recarga de feitiço ou ultimate do inimigo, inclusive quando é o jogador que clica. O que o app mostra é a tabela, igual para todo mundo antes da partida começar. O próprio jogo resolve o resto: segure Tab, clique no feitiço do inimigo logo depois que ele usar, e o chat avisa o time.
 
@@ -248,8 +267,6 @@ Na hora de escolher, cada carta ganha um selo com o tier dela **para o seu campe
 - **Quando pode falhar.** Se o Windows não tiver leitor de texto instalado, se o LoL estiver em tela cheia exclusiva, ou se a Riot mudar o desenho da tela de cartas. Sem ter certeza do nome, ele não põe selo nenhum.
 
 O desenho do selo também é seu: losango nas cartas e anel nas listas do app, ou um dos dois em tudo. Se preferir jogar sem isso, é só desligar em Ajustes. A escolha continua sua: o app não clica em carta nenhuma.
-
-No **ARAM: Desordem Raiz** aparece o tier das cartas que ele tem em comum com o Desordem. As que só existem lá ficam com ? na lista do app e sem selo no jogo.
 
 ### Arena
 
@@ -274,10 +291,9 @@ A conta está em `fita/arena.py`, e as etiquetas em `fita/arena.json`.
 | Personalizada | tudo. No um contra um, quem está do outro lado é o seu rival, seja qual for a rota dele |
 | Modo de Treino | build, runas, ordem das habilidades, meta de farm, objetivos e os **combos do campeão**, com o vídeo de cada um. Sem aviso de tilt, sem pausa e sem gastar a sua chave de IA |
 | ARAM, ARAM: Desordem e Rei Poro | build e runas do ARAM, tier das cartas no Desordem, **resumo da luta**, sob medida contra os cinco e respostas prontas |
-| ARAM: Desordem Raiz | resumo da luta, runas, ordem das habilidades e tier das cartas em comum. A loja é a do Clássico, então a build de itens fica de fora |
 | Arena | [veja acima](#arena) |
-| URF, Todos por Um, Lua Sangrenta, Blitz do Nexus e Treta | a build do Rift na rota em que o campeão mais joga, resumo da luta, sob medida contra o time inteiro, ouro e tipo de dano. Não há estatística pública desses modos |
-| Clássico | os números da partida: farm, ouro, rota e tipo de dano. Os itens, as runas e as habilidades são os de antigamente, e a Riot não divulga estatística nenhuma de lá |
+| URF, Todos por Um, Lua Sangrenta e Blitz do Nexus | a build do Rift na rota em que o campeão mais joga, resumo da luta, sob medida contra o time inteiro, ouro e tipo de dano. Não há estatística pública desses modos |
+| Treta, Clássico e ARAM: Desordem Raiz | nada. A Riot não aprova que aplicativo junte ou mostre dado da Treta nem do Clássico, e o Desordem Raiz é feito dele. O app fica quieto: sem build, painel, placar nem highlight. O que uma versão anterior guardou segue no seu PC, e só não aparece |
 | TFT e Enxame | nada: é outro jogo |
 
 Modo novo é reconhecido pelo mapa, então o app já abre com o que dá para saber dele. A tabela está em `fita/modes.py`.
@@ -378,7 +394,7 @@ O quadro junta as suas melhores jogadas de todas as partidas guardadas: abate du
 
 Roubo de objetivo é certeza quando o app acompanhou a partida ao vivo, porque o jogo avisa. Nas outras, ele deduz por quem estava no lugar, e o texto diz isso.
 
-**Nos modos que o coach não analisa** (ARAM, Desordem, Arena, URF, Jogo Dinâmico, Clássico, treino, personalizadas e contra bots), o histórico não traz a partida minuto a minuto. Lá as jogadas saem do que o próprio jogo conta ao vivo: a hora de cada abate, torre e objetivo e, a cada dois segundos, a sua vida e quantos de cada lado estão de pé. Por isso elas só existem para partida filmada, e nenhuma diz em que lugar do mapa foi. Cada modo tem as suas:
+**Nos modos que o coach não analisa** (ARAM, Desordem, Arena, URF, Jogo Dinâmico, treino, personalizadas e contra bots), o histórico não traz a partida minuto a minuto. Lá as jogadas saem do que o próprio jogo conta ao vivo: a hora de cada abate, torre e objetivo e, a cada dois segundos, a sua vida e quantos de cada lado estão de pé. Por isso elas só existem para partida filmada, e nenhuma diz em que lugar do mapa foi. Cada modo tem as suas:
 
 - **ARAM e Desordem:** de abate triplo para cima, último de pé contra vários, luta ganha com menos gente viva, estar em todos os abates da luta. Abate duplo sozinho não entra, porque lá sai toda hora.
 - **Arena:** virada depois de perder a dupla, a dupla inimiga inteira na sua conta e o lance do título.

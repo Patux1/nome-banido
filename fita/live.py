@@ -87,6 +87,7 @@ class Recorder:
     def __init__(self, db, on_end, idle=8, step=2, on_read=None):
         self.db, self.on_end, self.idle, self.step, self.on_read = db, on_end, idle, step, on_read
         self.odd = set()                                 # os erros de leitura que já foram para o fita.log: um aviso de cada basta
+        self.quick = None                                # quick() diz se vale olhar mais depressa agora, como quando você tem ponto de habilidade sobrando
         self.session, self.last, self.other, self.people = None, None, "", 0      # other: o modo da partida que a gente acompanha sem gravar. people: quantas pessoas estão nela
         self.faces, self.clock, self.kit = {}, 0, None    # quem é cada jogador nesta partida, a hora da última leitura, e as suas habilidades nela
 
@@ -97,7 +98,7 @@ class Recorder:
 
     def run(self, stop):
         misses = 0
-        while not stop.wait(self.step if self.session or self.other else self.idle):
+        while not stop.wait((min(self.step, .7) if self.quick and self.quick() else self.step) if self.session or self.other else self.idle):
             try:
                 g = call("/liveclientdata/allgamedata")
                 misses = 0

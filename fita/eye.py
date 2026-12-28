@@ -1,7 +1,7 @@
-"""O olho: lê na tela o título das cartas do ARAM: Desordem e da Arena, e o dos itens das bigornas da Arena.
+"""O olho: lê na tela o título das cartas do ARAM: Desordem e da Arena, o dos itens das bigornas da Arena, e o nome dos campeões nas cartas do carregamento.
 
-O jogo não conta para programa nenhum quais cartas ofereceu, então o jeito é o de quem está jogando: olhar. De tempos em tempos, só nesses modos e só com o jogo
-na frente, ele fotografa a faixa da tela onde ficam os títulos e passa para o leitor de texto que já vem no Windows, o mesmo da Ferramenta de Captura.
+O jogo não conta para programa nenhum quais cartas ofereceu, nem em que ordem põe os dez no carregamento, então o jeito é o de quem está jogando: olhar. De tempos em
+tempos, só nesses modos ou enquanto a partida carrega, e só com o jogo na frente, ele fotografa a faixa da tela onde ficam os títulos e passa para o leitor de texto que já vem no Windows, o mesmo da Ferramenta de Captura.
 Nada encosta no jogo nem na memória dele, nada sai do PC, e a foto é jogada fora na hora.
 
 Roda num processo à parte, em prioridade baixa, para nunca tirar quadros do jogo. Só devolve texto e posição: quem sabe que carta é aquela é o app.
@@ -17,8 +17,9 @@ import time
 import urllib.request
 from pathlib import Path
 
+from . import spots
 from .arena import MODE as ARENA
-from .cards import CHAOS
+from .cards import MODE as CHAOS
 from .sound import call, drop, finish, iid
 from .window import EXE, NO_CONSOLE
 
@@ -156,9 +157,12 @@ def split(text, box):
 
 
 # --- a foto ---------------------------------------------------------------------------------------------
-def band(w, h, most=MOST):
-    """[x, y, largura, altura, ampliação] da faixa dos títulos dentro de um jogo de `w` por `h`."""
+def band(w, h, most=MOST, what=None):
+    """[x, y, largura, altura, ampliação] da faixa dos títulos dentro de um jogo de `w` por `h`. "carga": das duas fileiras de nomes da tela de carregamento."""
     half, top, foot = min(w / 2, WIDE * h), BAND[0] * h, BAND[1] * h
+    if what == "carga":
+        at = spots.names(w, h)
+        half, top, foot = min(w / 2, 5 * at.half), at.rows[0] - 3 * at.slack, at.rows[1] + 2 * at.slack
     return [round(w / 2 - half), round(top), round(2 * half), round(foot - top), max(min(1., most / (2 * half)), min(2.5, SHARP / h, most / (2 * half)))]
 
 
@@ -199,9 +203,9 @@ def window():
     return [p.x, p.y, r.right, r.bottom] if r.right > 600 and r.bottom > 400 else None
 
 
-def glance(reader, box, snap=shot):
+def glance(reader, box, snap=shot, what=None):
     """Uma olhada: as linhas da faixa, com a posição já em pixels do jogo."""
-    x, y, w, h, zoom = band(box[2], box[3], getattr(reader, "most", MOST))
+    x, y, w, h, zoom = band(box[2], box[3], getattr(reader, "most", MOST), what)
     return [[text, round(x + a / zoom), round(x + b / zoom), round(y + c / zoom)] for text, a, b, c in reader.read(*snap(box[0] + x, box[1] + y, w, h, zoom))]
 
 
@@ -223,13 +227,17 @@ def watch(url, stop, make=Reader, where=window, snap=shot, say=tell):
         except (OSError, ValueError):
             pass
         return
-    lost = 0
+    lost, what = 0, "nada"                                                             # o que ler agora quem diz é o app: cartas, os nomes do carregamento, ou nada
     while not stop.is_set() and lost < 10:
         found, hot, box = 0, False, where()
         if box:
             try:
-                back = say(url, {"lines": glance(reader, box, snap), "box": box})
-                found, hot, lost = back.get("found") or 0, back.get("hot"), 0
+                back = say(url, {"lines": glance(reader, box, snap, what) if what != "nada" else [], "box": box, "what": what})
+                found, hot, lost, next_ = back.get("found") or 0, back.get("hot"), 0, back.get("look") or "cartas"
+                if next_ != what:
+                    what = next_
+                    if what != "nada":
+                        continue                                                           # mudou o que ler: olha já
             except (OSError, ValueError) as e:                                     # o app fechou, ou a tela não deixou fotografar agora
                 lost += 1
                 if lost in (1, 10):
@@ -258,10 +266,11 @@ def main(url):
 
 # --- do lado do app ------------------------------------------------------------------------------------------
 class Eye:
-    """Abre o olho quando uma partida de ARAM: Desordem ou de Arena está de pé, e fecha quando ela acaba."""
+    """Abre o olho quando uma partida de ARAM: Desordem ou de Arena está de pé, ou enquanto qualquer partida carrega, e fecha quando não há mais o que ler."""
     def __init__(self, svc):
         self.svc, self.url, self.proc, self.last, self.born, self.why, self.champ, self.hot, self.lock = svc, None, None, 0., [], None, None, False, threading.Lock()
         self.arena, self.gold, self.stir = False, None, 0.                         # na Arena: o seu ouro na última leitura e quando ele deu um pulo
+        self.what = "nada"                                                         # o que há para ler agora: cartas, carga (os nomes do carregamento) ou nada
 
     def command(self):
         """O lançador do Windows só conhece os ajudantes que já existiam quando ele foi montado, então o olho entra pela porta do som."""
@@ -270,14 +279,16 @@ class Eye:
     def feed(self, g, x):
         """Cada leitura ao vivo. É o jogo que diz o modo."""
         mode = (g.get("gameData") or {}).get("gameMode")
-        if mode not in (*CHAOS, ARENA) or self.svc.cfg["hud_cards"] == "nao":
+        self.what = "carga" if self.svc.xray.due() else "cartas" if mode in (CHAOS, ARENA) and self.svc.cfg["hud_cards"] != "nao" else "nada"
+        if self.what == "nada":
             return
         now, gold, self.arena = time.time(), float((g.get("activePlayer") or {}).get("currentGold") or 0), mode == ARENA
         if self.gold is None or abs(gold - self.gold) >= 300:                       # começou uma rodada, ou você comprou uma bigorna: é quando as escolhas aparecem
             self.stir = now
         self.gold = gold
         self.last, self.champ, self.hot = now, self.svc.hud.key(x["me"]), now - self.stir < 45 if self.arena else bool(x["me"].get("isDead")) or x["s"]["t"] < 150
-        self.svc.cards.refresh()
+        if self.what == "cartas":
+            self.svc.cards.refresh()
         with self.lock:
             if not WIN or not self.url or self.why or self.proc and self.proc.poll() is None:
                 return
@@ -293,9 +304,11 @@ class Eye:
         threading.Thread(target=self.guard, args=(self.proc,), daemon=True).start()
 
     def guard(self, proc):
-        """A partida acabou, ou você desligou o selo: fecha."""
-        while proc.poll() is None and time.time() - self.last < 10 and self.svc.cfg["hud_cards"] != "nao":
+        """A partida acabou, não há mais o que ler, ou você desligou: fecha."""
+        while proc.poll() is None and time.time() - self.last < 10 and (self.what != "cartas" or self.svc.cfg["hud_cards"] != "nao"):
             time.sleep(1)
+        if proc.poll() is None and self.born:                                      # fechei porque quis: não é queda, e não conta para desistir
+            self.born.pop()
         finish(proc)
         self.gold = None
         self.svc.cards.clear()
@@ -305,5 +318,9 @@ class Eye:
         if b.get("error"):
             self.why = str(b["error"])[:200]
             return {"found": 0}
-        lines = [[str(t)[:120], float(x0), float(x1), float(y)] for t, x0, x1, y in (b.get("lines") or [])[:60]]
-        return {"found": self.svc.cards.look(lines, [int(x) for x in b["box"]][:4], self.champ, self.arena) if self.champ else 0, "hot": self.hot}
+        lines, box, read = [[str(t)[:120], float(x0), float(x1), float(y)] for t, x0, x1, y in (b.get("lines") or [])[:60]], [int(x) for x in b.get("box") or []][:4], b.get("what") or "cartas"
+        if read == "carga":
+            self.svc.xray.look(lines, box)
+            self.what = "carga" if self.svc.xray.due() else "nada"                 # reconheceu todo mundo: para de olhar
+            return {"found": 0, "hot": True, "look": self.what}
+        return {"found": self.svc.cards.look(lines, box, self.champ, self.arena) if self.champ and read == "cartas" else 0, "hot": self.hot or self.what == "carga", "look": self.what}

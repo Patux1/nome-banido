@@ -4,7 +4,7 @@ import threading
 import time
 import traceback
 
-from . import board, coach, extract, ladder, macro, sevens, stage
+from . import board, coach, extract, ladder, macro, modes, sevens, stage
 from .ai import Ai
 from .aram import Aram
 from .arena import Arena
@@ -24,6 +24,7 @@ from .game import Game
 from .hud import Hud
 from .matchup import Matchup
 from .opgg import ELOS, Opgg
+from .pace import Pace
 from .picks import Picks
 from .pros import Pros
 from .radar import Radar
@@ -36,6 +37,7 @@ from .static import Static
 from .stats import DIM_NAMES, DIMS, Engine
 from .tailor import Tailor
 from .teams import Teams
+from .xray import Xray
 
 REPORT_VERSION = 8
 
@@ -66,6 +68,8 @@ class Service:
         self.hud.mix = self.teams.mix
         self.game, self.scout, self.clips, self.film = Game(self), Scout(self), Clips(self), Film(self)
         self.radar, self.rest, self.cards, self.eye = Radar(self), Rest(self), Cards(self), Eye(self)
+        self.xray, self.pace = Xray(self), Pace(self)
+        self.hud.pace = self.pace.view
         self.jobs = {"sync": Job(), "meta": Job(), "elo": Job(), "reread": Job(), "climb": Job()}
         self.lock, self.reading = threading.Lock(), threading.Lock()
         self.client_open = False
@@ -245,7 +249,7 @@ class Service:
         """Cada leitura da partida ao vivo também alimenta os painéis."""
         if self.draft.now and self.draft.now.get("role"):
             self.hud.hint = self.draft.now["role"]
-        for part in (self.hud, self.rest, self.eye, self.game, self.scout, self.film):
+        for part in (self.hud, self.rest, self.xray, self.eye, self.game, self.scout, self.film):
             try:
                 part.feed(g, x)
             except Exception as e:                       # um painel com problema não derruba os outros, nem a gravação
@@ -280,6 +284,8 @@ class Service:
             mid = r["match_id"]
             if data:
                 d = json.loads(data)
+                if modes.quiet(d["name"], d["kind"]):
+                    continue
                 more = dict(ts=ts, match=mid, champ=d["champ"], opp=None, role=None, win=d["win"], kda=d["kda"], patch="", place=d.get("place"), mode=d["kind"], mode_name=d["name"], deep=False)
                 out += [dict(h, id=f"{mid}:{n}", **more) for n, h in enumerate(d["high"])]
                 continue
@@ -499,6 +505,9 @@ class Service:
     def note_game(self):
         """Guarda o número da partida que está aberta, para buscar por ele quando ela acabar. Devolve True quando deu.
         Fica mais de uma: na Arena dá para cair, sair e já entrar em outra, com a anterior ainda rolando para os outros."""
+        mode = self.client.mode()
+        if mode and mode.kind == "fora":                 # TFT e os modos em que o app fica quieto: essa partida nunca vai entrar na lista
+            return True
         gid, was = self.client.playing(), self.opened()
         if gid and gid not in [g for g, *_ in was]:
             self.db.set("playing", [[gid, int(time.time()), self.db.get("owner")], *was][:5])

@@ -7,7 +7,6 @@ tela de carregamento e não muda com o que acontece na partida.
 import re
 
 from . import kits
-from .cards import ROOTS
 from .foes import join
 
 LANE = re.compile(r"\brotas?\b|\bonda\b|\btorres?\b|\brio\b|\bnível 1\b|antes do 6", re.I)          # o que só faz sentido em quem joga de rota fica fora do que respeitar
@@ -157,17 +156,17 @@ class Fight:
 
     def sheet(self, champ, mates, theirs, mode, tell):
         """Tudo de uma partida sem rota. Vai chamando `tell` conforme cada pedaço fica pronto, porque o resumo não precisa esperar a conta da build."""
-        svc, old = self.svc, mode.key == ROOTS                         # a loja do Desordem Raiz é a do Clássico: os itens de hoje não existem lá
+        svc = self.svc
         info = {"mode": mode.kind, "champ": champ, "name": mode.name, "aram": None, "brief": self.view(champ, mates, theirs)}
         tell(info, None)
         aram = svc.aram.build(champ) if mode.kind == "aram" else None
         info = dict(info, aram=aram)
-        tell(info, self.follow(None, aram, old))
+        tell(info, self.follow(None, aram))
         foes = [c for c in theirs if c in svc.st.champs]
         lay = lambda l: svc.teams.mix([(c, None) for c in l])
-        info = dict(info, old=old, teams={"ours": lay([champ, *mates]), "theirs": lay(foes), "pairs": [], "levels": []}, needs=svc.engine.lab.needs(foes))
-        if old or not foes:
-            tell(info, self.follow(None, aram, old))
+        info = dict(info, teams={"ours": lay([champ, *mates]), "theirs": lay(foes), "pairs": [], "levels": []}, needs=svc.engine.lab.needs(foes))
+        if not foes:
+            tell(info, self.follow(None, aram))
             return
         role = self.home(champ)
         d = svc.builds.data(champ, role, None)
@@ -175,14 +174,14 @@ class Fight:
         info["answers"] = {k: [here(i) for i in l] for k, l in svc.engine.lab.answers(champ, role, mode.kind == "aram" and svc.aram.guide(champ) or d and d["guide"], mode.shop).items()}
         made = self.made(champ, mates, foes, mode, aram)
         info["made"] = made and {k: made.get(k) for k in ("title", "sub", "full", "items", "why", "boots", "core")}
-        tell(info, self.follow(made, aram, old))
+        tell(info, self.follow(made, aram))
         spare = svc.tailor.spare(champ, role, None, foes, [svc.st.base(i) for i in (made or {}).get("full") or ()], **(made or {}).get("ask") or {"shop": mode.shop})
         spare = [dict(x, item=here(x["item"])) for x in spare]
-        tell(dict(info, spare=spare), self.follow(made, aram, old), spare)
+        tell(dict(info, spare=spare), self.follow(made, aram), spare)
 
-    def follow(self, made, aram, old=False):
+    def follow(self, made, aram):
         """O que os painéis acompanham: a ordem das habilidades é a do modo, e os itens são os da sob medida ou, sem ela, os mais jogados."""
-        b = self.svc.builds.follow(made) if made else {"cores": [{"items": x["items"]} for x in (aram or {}).get("builds") or [] if not old], "fourth": [] if old else (aram or {}).get("late") or []}
+        b = self.svc.builds.follow(made) if made else {"cores": [{"items": x["items"]} for x in (aram or {}).get("builds") or []], "fourth": (aram or {}).get("late") or []}
         if aram:
             b.update(order=aram.get("order"), skills=[{"id": aram.get("skills")}])
         return b

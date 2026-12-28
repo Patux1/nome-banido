@@ -12,14 +12,35 @@ def view(svc, edit=False):
     lane = info.get("brief") if h else svc.matchup.last if svc.draft.phase in LOADING else None
     out = {
         "brief": train(info, name) if info.get("combos") and (not lane or h.get("t", 0) >= FRESH) else brief(lane, h.get("level"), h.get("t")) if lane else None,
-        "tilt": h.get("tilt"), "cards": svc.cards.now() if h else None, "look": "anel" if svc.cfg["tier_look"] == "anel" else "losango", "chaos": h.get("mode") in (*cards.CHAOS, arena.MODE), "playing": bool(h), "t": h.get("t"), "farm": h.get("farm"), "gold": dict(gold, foe=name(gold["foe"]) if gold["foe"] else None) if gold else None,
+        "tilt": h.get("tilt"), "cards": svc.cards.now() if h else None, "look": "anel" if svc.cfg["tier_look"] == "anel" else "losango", "chaos": h.get("mode") in (cards.MODE, arena.MODE), "playing": bool(h), "t": h.get("t"), "farm": h.get("farm"), "gold": dict(gold, foe=name(gold["foe"]) if gold["foe"] else None) if gold else None,
         "lane": dict(duel, name=name(duel["foe"])) if duel else None, "plan": {"skill": h.get("skill"), "item": h.get("item")} if h.get("skill") or h.get("item") else None,
         "kit": kit(st, h["kit"]) if h.get("kit") else None, "focus": svc.focus() if h else None, "objs": h.get("objs"), "rows": [{"x": r["a"], "y": r["b"], "a": name(r["a"]), "b": name(r["b"]), "d": r["d"], "me": r["me"]} for r in h.get("rows") or []] or None, "dmg": {"mix": dmg["theirs"]["mix"], "hold": dmg["hold"]} if dmg else None,
         "foes": [{"champ": f["champ"], "name": name(f["champ"]), "spells": [[i, st.spells[i]["cd"]] for i in f["spells"]], "ult": ult(st, f["champ"])} for f in h.get("foes") or []] or None,
+        "pace": h.get("pace"), "heal": heal(h["heal"], name) if h.get("heal") else None, "load": bool(h.get("load")), "xray": svc.xray.view() if h.get("load") else None, "hud": svc.radar.hud,
+        "up": up(h.get("skill")), "goal": goal(h.get("item")), "board": {"rows": h["board"], "team": gold["team"], "blue": h["blue"]} if h.get("board") and gold else None,
         "picks": picks(st, d) if d else None, "builds": builds(svc, d) if d else None,
-        "rest": svc.rest.view(), "map": svc.radar.view(not h or h.get("wide", True)), "edit": edit, "menu": c["hud_menu"], "glass": c["hud_glass"], "size": c["hud_size"], "pos": c["hud_pos"], "usual": {k: c["hud_was"].get(k, config.DEFAULTS["hud_" + k]) for k in config.IN_GAME},
+        "rest": svc.rest.view(), "map": svc.radar.view(not h or h.get("wide", True), bool(h)), "edit": edit, "menu": c["hud_menu"], "glass": c["hud_glass"], "size": c["hud_size"], "pos": c["hud_pos"], "usual": {k: c["hud_was"].get(k, config.usual(k)) for k in config.IN_GAME},
         "opts": {**{k: c["hud_" + k] for k in config.IN_GAME}, "picks": "sempre" if c["hud_picks"] else "nao", "builds": "sempre" if c["hud_builds"] else "nao", "map": "sempre" if c["map_blink"] > 0 else "nao"}}
     return out
+
+
+def up(s):
+    """A tecla da habilidade para subir agora. None sem ponto sobrando."""
+    return s["key"] if s and s["free"] else None
+
+
+def goal(it):
+    """O próximo item, para a barra em cima do ouro: o nome, quanto falta e quanto você já tem, de 0 a 1."""
+    i = next(iter((it or {}).get("list") or []), None)
+    return {"name": i["name"], "miss": i["miss"], "share": round(1 - i["miss"] / (i["cost"] or 1), 2)} if i else None
+
+
+def heal(h, name):
+    """Quem se cura do lado de lá, e a última linha: quem do seu time já tem corta-cura."""
+    say = lambda r: "cura muito o time" if r["kit"] == 2 and r["help"] else "se cura muito" if r["kit"] == 2 else f"{r['vamp']}% de roubo de vida"
+    who = [name(c["champ"]) for c in h["cut"]]
+    cut = f"{' e '.join([', '.join(who[:-1]), who[-1]] if len(who) > 1 else who)} {'já têm' if len(who) > 1 else 'já tem'} corta-cura." if who else "Ninguém do seu time tem corta-cura."
+    return {"rows": [{"champ": r["champ"], "name": name(r["champ"]), "text": say(r), "items": r["items"]} for r in h["rows"]], "cut": cut, "ok": bool(who)}
 
 
 LOADING = ("GameStart", "InProgress", "Reconnect")          # a seleção fechou e o jogo ainda não responde: é a tela de carregamento

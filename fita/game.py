@@ -48,9 +48,6 @@ class Game:
         try:
             me = next(c for c, _, _, mine in champs if mine)
             foes = [c for c, t, _, _ in champs if t != team and c]
-            if mode.kind == "antigo":                                 # itens, runas e habilidades de outra época, e nenhuma estatística publicada: só os números da partida valem
-                self.info, foes = {"mode": "antigo", "champ": me, "name": mode.name}, []
-                return
             if mode.kind == "arena":                                  # aqui não há runa nem peça de item: a build é o que comprar com o ouro de cada rodada
                 foes, a = [], svc.arena.view(me)
                 b, aram = a["build"] or {"boots": [], "items": [], "late": []}, svc.aram.build(me)

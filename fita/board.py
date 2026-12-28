@@ -8,15 +8,16 @@ from collections import Counter
 
 from . import modes
 from .arena import MODE as ARENA
-from .cards import CHAOS
+from .cards import MODE as CHAOS
 from .client import ClientError
 from .db import pack, unpack
 from .modes import KINDS
 
 QUEUES = {420: "solo", 440: "flex", 400: "normal", 430: "normal", 490: "normal", 480: "normal", 700: "clash", 720: "clash"}
-MODES = {"ARAM": "aram", **{m: "caos" for m in CHAOS}, ARENA: "arena", "URF": "urf", "ARURF": "urf", "SNOWURF": "urf", "JADE": "classico", "PRACTICETOOL": "treino", "SWIFTPLAY": "normal"}
-NAMES = {430: "Escolha às Cegas", 480: "Jogo Dinâmico", 490: "Jogo Rápido", 720: "Clash no ARAM", 2450: "ARAM: Desordem Raiz", 3280: "ARAM: Desordem Raiz", 0: "Personalizada"}          # os nomes que o cliente usa em português
+MODES = {"ARAM": "aram", CHAOS: "caos", ARENA: "arena", "URF": "urf", "ARURF": "urf", "SNOWURF": "urf", "PRACTICETOOL": "treino", "SWIFTPLAY": "normal"}
+NAMES = {430: "Escolha às Cegas", 480: "Jogo Dinâmico", 490: "Jogo Rápido", 720: "Clash no ARAM", 0: "Personalizada"}          # os nomes que o cliente usa em português
 BOTS = (*range(830, 860), *range(870, 900), 31, 32, 33, 52)
+OPEN = f"mode NOT IN ({','.join(repr(m) for m in modes.BARRED)})"          # a Riot não quer estes em aplicativo: o que já estava guardado fica no banco e não aparece
 COLS = "who,match_id,queue,mode,ts,duration,champ,win,early,k,d,a,cs,gold,dmg,level,place,items,spells,cards"
 
 
@@ -35,7 +36,7 @@ def title(queue, mode, named={}):
 def learn(svc):
     """Modo de evento vem e vai, com número novo a cada vez: o nome dele sai do próprio cliente, no idioma do jogo, e fica guardado."""
     named = svc.db.get("queue_names") or {}
-    seen = [(r["queue"], r["mode"]) for r in svc.db.all("SELECT DISTINCT queue, mode FROM board")]
+    seen = [(r["queue"], r["mode"]) for r in svc.db.all(f"SELECT DISTINCT queue, mode FROM board WHERE {OPEN}")]
     want = {str(q) for q, m in seen if q not in NAMES and kind(q, m) == "outros"} - set(named)
     if any(kind(q, m) in ("caos", "arena") for q, m in seen):
         svc.cards.refresh()                                       # as cartas que você escolheu aparecem com nome e ícone
@@ -68,6 +69,8 @@ def keep(db, who, games):
     """Guarda o placar de cada partida de um bloco do histórico. Uma partida não muda depois que acaba: a que já está aqui fica como está."""
     rows = []
     for g in games:
+        if g.get("gameMode") in modes.BARRED:
+            continue
         try:
             rows.append(row(who, g))
         except (KeyError, TypeError, ValueError, AttributeError) as e:          # uma linha estranha não pode parar a sincronização
@@ -95,7 +98,7 @@ def line(svc, r, named={}):
     """Uma partida, do jeito que a tela desenha."""
     return {"id": r["match_id"], "ts": r["ts"], "kind": kind(r["queue"], r["mode"]), "name": title(r["queue"], r["mode"], named), "champ": r["champ"], "win": bool(r["win"]), "early": bool(r["early"]),
             "kda": [r["k"], r["d"], r["a"]], "cs": r["cs"], "gold": r["gold"], "dmg": r["dmg"], "duration": r["duration"], "place": r["place"] or None, "items": json.loads(r["items"] or "[]"),
-            "cards": svc.cards.hand(r["champ"], json.loads(r["cards"] or "[]"), r["mode"] in CHAOS, r["mode"] == ARENA)}
+            "cards": svc.cards.hand(r["champ"], json.loads(r["cards"] or "[]"), r["mode"] == CHAOS, r["mode"] == ARENA)}
 
 
 def told(svc, r):
@@ -109,7 +112,7 @@ def view(svc, want="", size=40):
     """{kinds: quantas de cada modo, rows: as mais novas do filtro, sum: o resumo dele}. As que o coach analisou vêm marcadas em `deep`."""
     db, who, named = svc.db, svc.db.get("owner"), svc.db.get("queue_names") or {}
     deep = {r["match_id"]: r for r in db.all("SELECT match_id, ts, queue, champ, win, duration FROM mine")}
-    l = [dict(r) for r in db.all(f"SELECT {COLS} FROM board WHERE who=?", who)]
+    l = [dict(r) for r in db.all(f"SELECT {COLS} FROM board WHERE who=? AND {OPEN}", who)]
     l += [told(svc, deep[mid]) for mid in deep.keys() - {r["match_id"] for r in l}]
     l.sort(key=lambda r: -r["ts"])
     count = Counter(kind(r["queue"], r["mode"]) for r in l)
@@ -135,7 +138,7 @@ def game(svc, mid):
     """O placar inteiro de uma partida, com todos os jogadores. Vem do cliente do LoL na primeira vez, e depois fica guardado. Com ele fechado, a analisada sai do que o coach guardou,
     só que sem os nomes, e das outras sobra a sua linha."""
     db, who, why = svc.db, svc.db.get("owner"), None
-    deep, row = db.one("SELECT match_id, ts, queue, champ, win, duration, raw FROM mine WHERE match_id=?", mid), db.one("SELECT * FROM board WHERE who=? AND match_id=?", who, mid)
+    deep, row = db.one("SELECT match_id, ts, queue, champ, win, duration, raw FROM mine WHERE match_id=?", mid), db.one(f"SELECT * FROM board WHERE who=? AND match_id=? AND {OPEN}", who, mid)
     if not row and not deep:
         raise KeyError("Essa partida não está no seu histórico.")
     row = dict(row) if row else dict(told(svc, deep), more=None)
@@ -163,7 +166,7 @@ def game(svc, mid):
     for k in sorted(teams, key=lambda k: teams[k][0]["place"] or 99 if pairs else k != ours):
         t = teams[k]
         rows = [dict({x: p[x] for x in ("champ", "who", "me", "cs", "gold", "dmg", "level", "items", "spells")}, kda=[p["k"], p["d"], p["a"]],
-                     cards=svc.cards.hand(p["champ"], p["cards"], row["mode"] in CHAOS, row["mode"] == ARENA)) for p in t]
+                     cards=svc.cards.hand(p["champ"], p["cards"], row["mode"] == CHAOS, row["mode"] == ARENA)) for p in t]
         out.append({"ours": k == ours, "win": t[0]["win"], "place": pairs and t[0]["place"] or None, "kills": sum(p["k"] for p in t), "gold": sum(p["gold"] for p in t), "players": rows})
     tale = None if deep else db.one("SELECT data FROM plays WHERE who=? AND match_id=?", who, mid)
     return dict(line(svc, row, db.get("queue_names") or {}), teams=out, why=why, deep=bool(deep), high=json.loads(tale["data"])["high"] if tale else [])

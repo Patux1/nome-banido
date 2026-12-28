@@ -686,7 +686,7 @@ class FakeClient(Client):
         if path.endswith("/lol-lobby/v2/lobby"):
             return {}
         if path.endswith("game-settings"):
-            return {"HUD": {"MinimapScale": 1.0, "FlipMiniMap": False}}
+            return {"HUD": {"MinimapScale": 1.0, "FlipMiniMap": False, "GlobalScale": 0.}}
         if path.endswith("/perks/v1/pages") or path.endswith("/lol-perks/v1/pages"):
             return list(self.pages)
         if "perks/v1/inventory" in path:
@@ -704,6 +704,7 @@ class FakeClient(Client):
                                      "teamOne": [{"puuid": p, "championId": c} for p, c in who], "teamTwo": []}, "map": {"id": 30}}
             key, place, name = self.special or (("ARAM", 12, "ARAM") if self.aram else ("CLASSIC", 11, "Ranqueada Solo/Duo"))
             return {"map": {"id": place}, "gameData": {"queue": {"gameMode": key, "description": name}, **{k: [{"puuid": "eu" if c == LIVE[0][2] and not t else f"x-{t}-{c}", "championId": c} for c in LIVE[t]] for t, k in enumerate(("teamOne", "teamTwo"))}}}
+        path = path.replace("ranked-stats/eu", f"ranked-stats/x-0-{LIVE[0][2]}").replace("/lol/eu/", f"/lol/x-0-{LIVE[0][2]}/")          # o seu perfil, no raio-x
         if "ranked-stats/x-" in path:
             r = random.Random(path)
             return {"queueMap": {"RANKED_SOLO_5x5": {"tier": r.choice(("SILVER", "GOLD", "GOLD", "PLATINUM")), "division": r.choice(("I", "II", "III", "IV")), "leaguePoints": r.randint(0, 99)}}}

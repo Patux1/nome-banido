@@ -58,13 +58,31 @@ class Lista(Base):
         for queue, mode, kind, name in ((420, "CLASSIC", "solo", "Solo/duo"), (440, "CLASSIC", "flex", "Flex"), (400, "CLASSIC", "normal", "Normal"), (430, "CLASSIC", "normal", "Escolha às Cegas"),
                                         (480, "SWIFTPLAY", "normal", "Jogo Dinâmico"), (490, "CLASSIC", "normal", "Jogo Rápido"), (700, "CLASSIC", "clash", "Clash"), (450, "ARAM", "aram", "ARAM"), (100, "ARAM", "aram", "ARAM"),
                                         (2400, "KIWI", "caos", "ARAM: Desordem"), (1700, "CHERRY", "arena", "Arena"), (900, "URF", "urf", "URF"), (890, "CLASSIC", "bots", "Contra bots"), (0, "CLASSIC", "outros", "Personalizada"),
-                                        (1300, "NEXUSBLITZ", "outros", "Blitz do Nexus"), (2450, "KIWI_JADE", "caos", "ARAM: Desordem Raiz"),
-                                        (3140, "PRACTICETOOL", "treino", "Modo de Treino"), (4300, "JADE", "classico", "Clássico"), (3100, "CLASSIC", "outros", "Outro modo"), (9999, "INVENTADO", "outros", "Outro modo")):
+                                        (1300, "NEXUSBLITZ", "outros", "Blitz do Nexus"),
+                                        (3140, "PRACTICETOOL", "treino", "Modo de Treino"), (3100, "CLASSIC", "outros", "Outro modo"), (9999, "INVENTADO", "outros", "Outro modo")):
             self.assertEqual((board.kind(queue, mode), board.title(queue, mode)), (kind, name), queue)
         self.assertEqual(board.title(9999, "INVENTADO", {"9999": "Festa do Poro"}), "Festa do Poro")            # o nome que o cliente dá vale mais que nada
 
     def test_campeao_do_classico_e_o_mesmo_de_sempre(self):
         self.assertEqual([board.score({"championId": c, "stats": {}})["champ"] for c in (60103, 103, None)], [103, 103, 0])
+
+    def test_o_que_a_riot_nao_quer_em_app_nao_aparece(self):
+        """Treta e Clássico: partida nova não entra, e a que a versão anterior guardou segue no banco, sem aparecer na lista, no filtro, nas contas nem no placar."""
+        a, b, c = whole(450, "ARAM", 1), whole(4300, "JADE", 2), whole(2300, "BRAWL", 3)
+        self.keep(a, b, c)
+        self.assertEqual(self.db.one("SELECT COUNT(*) n FROM board")["n"], 1)
+        old = whole(2450, "KIWI_JADE", 4)
+        with mock.patch.object(board.modes, "BARRED", ()):
+            self.keep(old, b)
+        self.assertEqual(self.db.one("SELECT COUNT(*) n FROM board")["n"], 3)
+        v = board.view(self.s)
+        self.assertEqual(([r["id"] for r in v["rows"]], v["total"], v["sum"]["n"], [k for k, _, _ in v["kinds"]]), ([f"BR1_{a['gameId']}"], 1, 1, ["aram"]))
+        with self.assertRaises(KeyError):
+            board.game(self.s, f"BR1_{old['gameId']}")
+        tale = {"champ": 103, "kind": "outros", "name": "Treta", "win": True, "place": None, "kda": [9, 1, 3], "high": [{"score": 80, "at": [60], "t": 60, "title": "Abate triplo", "text": "", "grade": "S"}]}
+        for n, (kind, name) in enumerate((("outros", "Treta"), ("classico", "5v5"), ("caos", "ARAM: Desordem Raiz"), ("caos", "ARAM: Desordem"))):
+            self.db.run("INSERT INTO plays(who,match_id,ts,data) VALUES(?,?,?,?)", "eu", f"BR1_{n}", 1000 + n, json.dumps(dict(tale, kind=kind, name=name)))
+        self.assertEqual([h["match"] for h in self.s.highlights()], ["BR1_3"])
 
     def test_o_modo_do_desordem(self):
         self.assertEqual(cards.MODE, "KIWI")

@@ -410,7 +410,7 @@ class Olho(unittest.TestCase):
         self.assertEqual(say.call_args[0][1], {"error": "este Windows não tem leitor"})
 
     def eye(self, **cfg):
-        svc = SimpleNamespace(cfg=dict({"hud_cards": "sempre"}, **cfg), cards=mock.Mock(), hud=SimpleNamespace(key=lambda p: 103))
+        svc = SimpleNamespace(cfg=dict({"hud_cards": "sempre"}, **cfg), cards=mock.Mock(), hud=SimpleNamespace(key=lambda p: 103), xray=SimpleNamespace(due=lambda: False))
         e = eye.Eye(svc)
         e.url = "http://127.0.0.1:1"
         return e
@@ -474,7 +474,7 @@ class PelaTela(unittest.TestCase):
         s.eye.champ = 103
         seen = {"lines": [at("Eureca", MID[0], 440), at("Omnialma", MID[1], 440), at("Possuído", MID[2], 440)], "box": [0, 0, W, H]}
         self.assertEqual(self.call("/api/olho", seen)[0], 403)                               # sem a senha do app, ninguém fala por ele
-        self.assertEqual(self.go("/api/olho", seen), (200, {"found": 3, "hot": False}))
+        self.assertEqual(self.go("/api/olho", seen), (200, {"found": 3, "hot": False, "look": "nada"}))
         with mock.patch.object(s.hud, "view", lambda: {"t": 400, "mode": "KIWI", "rift": False}):
             v = self.go("/api/overlay")[1]
             self.assertEqual(([c["name"] for c in v["cards"]], v["chaos"], v["opts"]["cards"]), (["Eureca", "Omnialma", "Possuído"], True, "sempre"))

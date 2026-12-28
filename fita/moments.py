@@ -1,4 +1,4 @@
-"""Highlights dos modos que o coach não analisa: ARAM, Desordem, Arena, URF, Clássico, treino, personalizadas e o que mais aparecer.
+"""Highlights dos modos que o coach não analisa: ARAM, Desordem, Arena, URF, treino, personalizadas e o que mais aparecer.
 
 O histórico desses modos não traz a partida minuto a minuto, então quem conta é o próprio jogo, ao vivo: cada abate, torre e objetivo com a hora exata e, a cada dois segundos, a sua
 vida e quantos de cada lado estão de pé. Lugar no mapa ele não informa. Por isso nada daqui diz onde foi, e luta com menos gente só vale na ponte do ARAM, onde quem está vivo está nela.
@@ -122,7 +122,7 @@ def find(log, name=lambda c: str(c), place=None):
             add("shut", "Acabou com a sequência", min(36, 13 + 3 * run_of - (6 if kind in ("aram", "solto") else 0)), [t], f"{champ(victim)} vinha de {run_of} abates sem morrer.", [victim])
         if duel:
             add("solo", "Ganhou o mano a mano", 26, [t], f"{champ(victim)} caiu no um contra um.", [victim])
-        elif kind in ("rift", "antigo") and not helped and lived(t, 14) and not any(x is not k and abs(x[0] - t) < 14 for x in kills):
+        elif kind == "rift" and not helped and lived(t, 14) and not any(x is not k and abs(x[0] - t) < 14 for x in kills):
             add("solo", "Abate solo", 17, [t], f"{champ(victim)} caiu no mano a mano.", [victim])
 
     # --- lutas ---------------------------------------------------------------------------------------------------

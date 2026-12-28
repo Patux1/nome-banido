@@ -380,7 +380,8 @@ class TamanhoDosPaineis(unittest.TestCase):
         self.assertEqual(set(overlay.NAMES) - {"map"}, set(config.IN_GAME))         # o pisca do minimapa tem o próprio relógio
         self.assertGreaterEqual(overlay.Menu.LIST, 30 * -(-len(overlay.NAMES) // 2))
         self.assertGreater(overlay.Menu.TALL, overlay.Menu.HEAD + overlay.Menu.LIST)
-        for k in config.IN_GAME:
+        self.assertEqual(overlay.DOCKS, config.DOCKS)
+        for k in set(config.IN_GAME) - set(config.DOCKS):                           # as peças encaixadas precisam da tela do jogo: fora dela não há o que mostrar
             self.assertIn(k, overlay.SAMPLE)
 
 

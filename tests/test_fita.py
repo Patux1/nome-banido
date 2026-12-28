@@ -377,21 +377,21 @@ class ClienteDoLol(unittest.TestCase):
         s.draft.step()
         self.assertFalse(s.draft.view()["draft"]["to_ban"])
 
-    def test_classico_nao_recebe_build_de_hoje(self):
+    def test_no_classico_o_app_fica_quieto(self):
         good = self.fake.get
         self.fake.get = lambda p: {"map": {"id": 453, "gameMode": "JADE"}} if "gameflow/v1/session" in p else good(p)
         s = self.service("especial", auto_build=True)
         s.st.refresh()
         self.fake.locked = 103
         s.draft.step()
-        self.assertEqual(s.draft.view()["draft"], {"other": True, "mode": "Clássico", "old": True})
-        self.assertFalse([p for m, p in self.paths if m != "GET"])                         # lá os itens e as runas são outros
+        self.assertEqual(s.draft.view()["draft"], {"other": True, "mode": "Clássico", "barred": True})
+        self.assertFalse([p for m, p in self.paths if m != "GET"])                         # nem build, nem runa, nem feitiço
 
     def test_modo_da_partida(self):
         c, good = self.fake, self.fake.get
         for s, want in (({"map": {"id": 11, "gameMode": "CLASSIC"}}, "rift"), ({"map": {"id": 11}, "gameData": {"queue": {"gameMode": "SWIFTPLAY"}}}, "rift"),
                         ({"map": {"id": 12, "gameMode": "ARAM"}}, "aram"), ({"map": {"id": 12, "gameMode": "KIWI"}}, "aram"),
-                        ({"map": {"id": 11, "gameMode": "ARURF"}}, "solto"), ({"map": {"id": 21}}, "solto"), ({"map": {"id": 30, "gameMode": "CHERRY"}}, "arena"), ({"map": {"id": 30}}, "arena"), ({"map": {"id": 12, "gameMode": "KIWI_JADE"}}, "aram"),
+                        ({"map": {"id": 11, "gameMode": "ARURF"}}, "solto"), ({"map": {"id": 21}}, "solto"), ({"map": {"id": 30, "gameMode": "CHERRY"}}, "arena"), ({"map": {"id": 30}}, "arena"), ({"map": {"id": 12, "gameMode": "KIWI_JADE"}}, "fora"), ({"map": {"id": 453}}, "fora"), ({"map": {"id": 35, "gameMode": "BRAWL"}}, "fora"),
                         ({"map": {"id": 11}}, "rift"), ({"map": {"id": 12}}, "aram"), ({"map": None}, None), (None, None)):
             c.get = lambda p, s=s: s if "gameflow/v1/session" in p else good(p)
             self.assertEqual(c.mode() and c.mode().kind, want, s)
@@ -1130,7 +1130,7 @@ class PaineisNaTela(unittest.TestCase):
         self.assertEqual((self.sent[-1], self.o.unfolded()), ({"menu": True}, True))
         m.open = True
         m.settle(None)
-        self.assertEqual((m.pos, m.w, m.h), ([804, 12], 312, 294))       # aberto, cresce em volta do botão
+        self.assertEqual((m.pos, m.w, m.h), ([804, 12], 312, 384))       # aberto, cresce em volta do botão
         self.click(m, 30, 30 + 20)
         self.assertEqual(self.sent[-1], {"show": {"brief": False}})
         self.click(m, 30, 30 + 8 + 180 + 12)                             # os feitiços deles estavam desligados
@@ -1147,16 +1147,16 @@ class PaineisNaTela(unittest.TestCase):
         self.click(m, 60, 15, -300, 400)
         self.assertEqual(self.sent[-1], {"pos": {"menu": [601, 412]}})   # guarda o lugar do botão, não o da lista
         self.assertEqual(m.pos, [504, 412])
-        for spot, pos, up in (([900, 1040], [803, 776], True), ([1890, 500], [1608, 500], False), ([0, 0], [0, 0], False)):
+        for spot, pos, up in (([900, 1040], [803, 686], True), ([1890, 500], [1608, 500], False), ([0, 0], [0, 0], False)):
             m.settled = 0
             m.settle(spot)
             self.assertEqual((m.pos, m.up), (pos, up))                   # no pé da tela abre para cima, na beirada chega para dentro
-        self.click(m, 60, 294 - 15)                                      # e o cabeçalho segue onde o botão estava
+        self.click(m, 60, 384 - 15)                                      # e o cabeçalho segue onde o botão estava
         m.settled = 0
         m.settle([900, 1040])
         self.click(m, 30, 20)
         self.assertEqual(self.sent[-1], {"show": {"brief": False}})
-        self.click(m, 60, 294 - 15)
+        self.click(m, 60, 384 - 15)
         self.assertEqual(self.sent[-1], {"menu": False})
         m.settled = 0
         m.settle([2500, 300])                                            # segundo monitor: fica onde você pôs

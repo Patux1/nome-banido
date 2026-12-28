@@ -322,10 +322,10 @@ class Olho(unittest.TestCase):
         self.assertEqual((c.find(name)[0], c.find(name, True)[0]), (1134, mine))
 
     def test_abre_nos_modos_com_escolha(self):
-        svc = SimpleNamespace(cfg={"hud_cards": "sempre"}, hud=SimpleNamespace(key=lambda p: 222), cards=SimpleNamespace(refresh=mock.Mock(), clear=lambda: None))
+        svc = SimpleNamespace(cfg={"hud_cards": "sempre"}, xray=SimpleNamespace(due=lambda: False), hud=SimpleNamespace(key=lambda p: 222), cards=SimpleNamespace(refresh=mock.Mock(), clear=lambda: None))
         e = eye.Eye(svc)
         feed = lambda mode, gold=500, dead=False: e.feed({"gameData": {"gameMode": mode}, "activePlayer": {"currentGold": gold}}, {"me": {"isDead": dead}, "s": {"t": 900}})
-        for mode, looks in (("CHERRY", True), ("KIWI", True), ("KIWI_JADE", True), ("ARAM", False), ("CLASSIC", False)):
+        for mode, looks in (("CHERRY", True), ("KIWI", True), ("KIWI_JADE", False), ("ARAM", False), ("CLASSIC", False)):
             e.last = 0
             feed(mode)
             self.assertEqual(e.last > 0, looks, mode)
@@ -474,13 +474,6 @@ class Partida(unittest.TestCase):
         self.assertEqual(len(v["kit"]["items"]), arena.SLOTS)
         self.assertTrue(self.s.game.info["arena"]["prisma"] and self.s.hud.view()["arena"])
         self.assertEqual(self.s.hud.view()["foes"], [])
-
-    def test_desordem_raiz_tambem_abre(self):
-        g = demo.live_packet(600, True)
-        g["gameData"]["gameMode"] = cards.ROOTS
-        self.s.on_read(g, live.sample(g))
-        self.assertTrue(panels.view(self.s, False)["chaos"])
-        self.assertTrue(self.wait(lambda: (self.s.game.info or {}).get("aram")))
 
     def test_figurante_da_arena(self):
         """Os campeões que só fazem figuração entram na lista de jogadores, e no lugar dos itens e do placar deles o jogo manda um erro. O formato é o de uma partida de verdade."""

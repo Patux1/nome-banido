@@ -56,7 +56,7 @@ class Tabela(unittest.TestCase):
     def test_os_modos_do_cliente(self):
         for key, place, kind, shop, clock in (("CLASSIC", 11, "rift", 11, "rift"), ("SWIFTPLAY", 11, "rift", 11, "dinamico"), ("PRACTICETOOL", 11, "rift", 11, "rift"), ("RUBY_TRIAL_3", 11, "rift", 11, None),
                                               ("URF", 11, "solto", 11, None), ("ONEFORALL", 11, "solto", 11, None), ("ULTBOOK", 11, "rift", 11, None), ("NEXUSBLITZ", 21, "solto", 21, None), ("ARAM", 12, "aram", 12, "ponte"),
-                                              ("KIWI", 12, "aram", 12, "ponte"), ("KIWI_JADE", 12, "aram", 12, "ponte"), ("CHERRY", 30, "arena", 30, None), ("JADE", 453, "antigo", 453, None), ("TFT", 22, "fora", 22, None),
+                                              ("KIWI", 12, "aram", 12, "ponte"), ("KIWI_JADE", 12, "fora", 12, None), ("CHERRY", 30, "arena", 30, None), ("JADE", 453, "fora", 453, None), ("BRAWL", 35, "fora", 35, None), ("TFT", 22, "fora", 22, None),
                                               ("STRAWBERRY", 33, "fora", 33, None)):
             m = modes.of(key, place)
             self.assertEqual((m.key, m.kind, m.shop, m.clock), (key, kind, shop, clock), key)
@@ -64,7 +64,7 @@ class Tabela(unittest.TestCase):
         self.assertEqual([k for k, m in modes.TABLE.items() if m.drill], ["PRACTICETOOL", "TUTORIAL"])
 
     def test_modo_que_a_riot_ainda_vai_lancar(self):
-        for place, kind in ((11, "solto"), (12, "aram"), (30, "arena"), (453, "antigo"), (99, "solto"), (None, "solto")):
+        for place, kind in ((11, "solto"), (12, "aram"), (30, "arena"), (453, "fora"), (99, "solto"), (None, "solto")):
             m = modes.of("NOVIDADE", place, "Festa do Poro")
             self.assertEqual((m.name, m.kind, m.shop), ("Festa do Poro", kind, place or 11))
         self.assertEqual((modes.of(None, 11).key, modes.of("", 12).kind), ("CLASSIC", "aram"))                # o cliente só disse o mapa
@@ -80,7 +80,7 @@ class Tabela(unittest.TestCase):
 
     def test_so_outro_jogo_fica_de_fora(self):
         g = demo.live_packet(300)
-        for mode, place, ok in (("CLASSIC", 11, True), ("PRACTICETOOL", 11, True), ("URF", 11, True), ("QUALQUER", 50, True), ("KIWI", 12, True), ("JADE", 453, True), ("TFT", 22, False), ("STRAWBERRY", 33, False)):
+        for mode, place, ok in (("CLASSIC", 11, True), ("PRACTICETOOL", 11, True), ("URF", 11, True), ("QUALQUER", 50, True), ("KIWI", 12, True), ("JADE", 453, False), ("KIWI_JADE", 12, False), ("BRAWL", 35, False), ("TFT", 22, False), ("STRAWBERRY", 33, False)):
             g["gameData"].update(gameMode=mode, mapNumber=place)
             self.assertEqual(bool(live.sample(g)), ok, mode)
 
@@ -128,14 +128,16 @@ class Paineis(Base):
         self.assertEqual((h["farm"], h["rows"], h["duel"], h["objs"], h["rift"], h["wide"], h["name"]), (None, [], None, None, False, True, "URF"))
         self.assertTrue(h["gold"] and h["damage"] and len(h["foes"]) == 5)
 
-    def test_classico_so_tem_os_numeros(self):
-        h = self.read(self.packet("JADE", 600, 453))
-        self.assertTrue(h["farm"] and h["rows"] and h["gold"])
-        self.assertIsNone(h["objs"])                                                                    # os horários de lá ninguém confirmou
-        self.assertEqual(self.info("mode")["mode"], "antigo")
-        self.assertIsNone(self.s.hud.build)                                                             # item de hoje não existe lá
-        v = panels.view(self.s)
-        self.assertEqual((v["kit"], v["plan"]), (None, None))
+    def test_onde_a_riot_nao_quer_app_nada_acontece(self):
+        """A Riot não aprova que aplicativo mostre dado da Treta nem do Clássico. Então lá não há painel, plano, highlight nem número de partida guardado."""
+        for mode, place in (("JADE", 453), ("KIWI_JADE", 12), ("BRAWL", 35)):
+            rec = live.Recorder(self.s.db, lambda: None, on_read=self.s.on_read)
+            rec.feed(self.packet(mode, 600, place))
+            self.assertEqual((self.s.hud.view(), self.s.game.info, rec.other, rec.session, self.s.film.now), (None, None, "", None, None), mode)
+            self.c.special = (mode, place, "x")
+            with mock.patch.object(self.c, "playing", return_value=77):
+                self.assertTrue(self.s.note_game())                                                     # não fica perguntando
+            self.assertFalse(self.s.db.get("playing"))
 
     def test_um_contra_um(self):
         """Partida personalizada com um amigo: quem está do outro lado é o rival, mesmo que ele seja de outra rota."""
@@ -250,18 +252,6 @@ class Luta(Base):
             self.assertEqual(self.s.aram.build(AHRI)["builds"][0]["items"], [6655, 4645, 3089])
             self.assertEqual({k: [x["ids"] for x in l] for k, l in self.s.aram.guide(AHRI).items()}, {"core_items": [[6655, 4645, 3089]], "last_items": [[3135]]})
 
-    def test_desordem_raiz_nao_recebe_item_de_hoje(self):
-        """A loja de lá é a do Clássico."""
-        self.read(self.packet("KIWI_JADE", 60, 12))
-        self.info("teams")
-        self.assertTrue(self.s.game.info["old"] and self.s.game.info["brief"])
-        self.assertEqual((self.s.hud.build["cores"], self.s.hud.build["fourth"], bool(self.s.hud.build["order"])), ([], [], True))
-        self.c.special, self.c.aram = ("KIWI_JADE", 12, "x"), True
-        self.s.draft.play(self.c.mode())
-        with mock.patch.object(self.c, "send_items") as items, mock.patch.object(self.c, "send_runes") as runes:
-            out = self.s.draft.send(AHRI, "ARAM")
-        self.assertEqual((items.called, runes.called, out["errors"]), (False, True, []))
-
     def test_urf_usa_a_build_do_rift_contra_o_time_inteiro(self):
         self.read(self.packet("URF", 60))
         info = self.info("spare")
@@ -323,7 +313,8 @@ class Selecao(Base):
             self.assertTrue(go.called)
 
     def test_modo_que_nao_e_deste_jogo(self):
-        for special, says in ((("JADE", 453, "5v5 Clássico"), {"other": True, "mode": "Clássico", "old": True}), (("TFT", 22, "TFT"), {"other": True, "mode": "TFT", "old": False})):
+        for special, says in ((("JADE", 453, "5v5 Clássico"), {"other": True, "mode": "Clássico", "barred": True}), (("BRAWL", 35, "Treta"), {"other": True, "mode": "Treta", "barred": True}),
+                              (("KIWI_JADE", 12, "x"), {"other": True, "mode": "ARAM: Desordem Raiz", "barred": True}), (("TFT", 22, "TFT"), {"other": True, "mode": "TFT", "barred": False})):
             self.c.special, self.c.stage = special, "Lobby"
             self.s.draft.step()
             self.c.stage, self.c.locked = "ChampSelect", AHRI

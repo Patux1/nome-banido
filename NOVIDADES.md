@@ -2,6 +2,15 @@
 
 O que está aqui aparece no aviso de versão nova, dentro do app. Uma linha por item, na linguagem de quem joga.
 
+## 1.1.25
+
+- **Raio-X no carregamento:** na carta de cada jogador aparecem o elo, a vitória dele com aquele campeão nas últimas 20 partidas e o que chama atenção. Você sai com moldura dourada e o seu rival com moldura coral. No meio ficam o tipo de dano dos dois times e a chance pelo draft. Quem escondeu o nome fica de fora.
+- **Encaixado na tela do jogo:** uma moldura no botão da habilidade que é para subir, quanto falta para o próximo item em cima do seu ouro, e a diferença de ouro de cada rota dentro do placar do Tab. O tamanho segue a Escala da interface das opções do LoL.
+- **Seu ritmo**, com Tab: farm, ouro, participação e visão do lado da média do seu elo nessa altura da partida.
+- **Cura deles**, com Tab: quem se cura do lado de lá e se alguém do seu time já tem corta-cura.
+- O painel Próximo passo agora aparece só com Tab, e o Rota por rota vem desligado, porque os dois foram morar na tela do jogo. Se você já tinha mexido neles, ficou do seu jeito. O botão Painéis saiu de cima dos relógios do Tab.
+- Treta, Clássico e ARAM: Desordem Raiz: a Riot não aprova que aplicativo mostre dado desses modos. Neles o app agora fica quieto, sem painel, build, placar nem highlight. O que já estava gravado continua no seu PC.
+
 ## 1.1.24
 
 - Arena: se você cai e já entra em outra partida enquanto a anterior ainda rola para os outros, o app busca as duas. Antes ele só guardava o número da última, e a primeira demorava para aparecer na lista.

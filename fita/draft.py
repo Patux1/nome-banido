@@ -9,7 +9,7 @@ import time
 import traceback
 
 from .arena import BRAVE
-from .cards import ROOTS
+from .modes import BARRED
 from .client import BRAND, ClientClosed, ClientError
 from .config import DATA
 from .extract import ROLES
@@ -135,8 +135,6 @@ class Draft:
                 b = svc.aram.build(champ)
                 if not b.get("n") or not b["builds"]:
                     raise ClientError(f"O OP.GG não tem build de {name} no ARAM.")
-                if self.mode and self.mode.key == ROOTS:         # a loja de lá é a do Clássico: os itens de hoje não existem
-                    parts = [p for p in parts if p != "itens"]
                 p = b["pages"][0] if b["pages"] else {}
                 o = {"id": "aram", "title": "Mais popular", "group": "aram", "page": p.get("page"), "shards": p.get("shards"), "spells": b["spells"], "full": [i for x in b["builds"] for i in x["items"]], "boots": None}
                 blocks, title = svc.aram.blocks(b), f"{BRAND}: {name} no ARAM"
@@ -529,8 +527,8 @@ class Draft:
                 self.svc.ai.new_game()
                 self.svc.matchup.last = None
                 self.play(self.svc.client.mode())
-            if self.kind in ("antigo", "fora"):          # os itens e as runas são outros: a build de hoje só atrapalharia
-                self.now = {"other": True, "mode": self.mode.name, "old": self.kind == "antigo"}
+            if self.kind == "fora":
+                self.now = {"other": True, "mode": self.mode.name, "barred": self.mode.key in BARRED}
                 return 3
             s = self.svc.client.champ_select()
             if s and self.kind in ("arena", "solto"):

@@ -283,23 +283,26 @@ class PaineisDoJogo(unittest.TestCase):
         self.assertEqual((g["foe"], l["name"], [r[0] for r in l["rows"]]), ("Zed", "Zed", ["Farm", "Ouro em itens", "Nível", "Abates"]))
         self.assertEqual((len(v["rows"]), len(v["foes"])), (5, 5))
         self.assertTrue(all(len(x["spells"]) == 2 and all(cd >= 60 for _, cd in x["spells"]) for x in v["foes"]))
-        self.assertEqual(v["opts"], {"brief": "auto", "tilt": "auto", "cards": "sempre", "map": "sempre", "farm": "auto", "gold": "auto", "lane": "tab", "plan": "sempre", "kit": "tab", "objs": "sempre", "rows": "tab", "dmg": "tab", "foes": "tab", "focus": "tab", "picks": "sempre", "builds": "sempre"})
+        self.assertEqual(v["opts"], {"brief": "auto", "tilt": "auto", "cards": "sempre", "map": "sempre", "farm": "auto", "gold": "auto", "lane": "tab", "plan": "tab", "kit": "tab", "objs": "sempre", "rows": "nao", "dmg": "tab", "foes": "tab", "focus": "tab", "pace": "tab", "heal": "tab",
+                                     "up": "sempre", "goal": "sempre", "board": "sempre", "xray": "sempre", "picks": "sempre", "builds": "sempre"})
 
     def test_nada_que_o_jogo_nao_mostra(self):
         """A Riot proíbe contar recarga de feitiço ou ultimate do inimigo, até na mão. Só a tabela, que é a mesma antes da partida."""
         a, b = self.feed(1330)["foes"], self.feed(1500)["foes"]
         self.assertEqual(a, b)                                                                           # não anda com o relógio
-        text = json.dumps(self.feed(), ensure_ascii=False).lower()
+        v = self.feed()
+        self.assertEqual([r[0] for r in v.pop("pace")][-1], "Visão por minuto")                           # a única visão que aparece é a sua
+        text = json.dumps(v, ensure_ascii=False).lower()
         for word in ("vision", "ward", "visão", "cooldown", "posição"):
             self.assertNotIn(word, text)
 
     def test_config_antiga_vira_a_nova(self):
         up = Config.renew
-        self.assertEqual(up({"hud_farm": True, "hud_gold": "sempre", "auto_pick": "popular"}), {"hud_farm": "auto", "hud_gold": "auto", "auto_pick": "medida", "film_told": False, "ver": 4})
-        self.assertEqual(up({"hud_farm": False, "hud_gold": "nao", "auto_pick": "vence"}), {"hud_farm": "nao", "hud_gold": "nao", "auto_pick": "vence", "film_told": False, "ver": 4})
-        self.assertEqual(up({"hud_farm": "sempre", "auto_pick": "popular", "ver": 2}), {"hud_farm": "sempre", "auto_pick": "popular", "film_told": False, "ver": 4})      # os painéis já são da nova: ficam como estão
-        self.assertEqual(up({"film_told": True, "ver": 3}), {"film_told": False, "ver": 4})                   # topou filmar o Rift, e agora são todos os modos: o aviso volta
-        self.assertEqual(up({"film_told": True, "ver": 4}), {"film_told": True, "ver": 4})
+        self.assertEqual(up({"hud_farm": True, "hud_gold": "sempre", "auto_pick": "popular"}), {"hud_farm": "auto", "hud_gold": "auto", "auto_pick": "medida", "film_told": False, "ver": 5})
+        self.assertEqual(up({"hud_farm": False, "hud_gold": "nao", "auto_pick": "vence"}), {"hud_farm": "nao", "hud_gold": "nao", "auto_pick": "vence", "film_told": False, "ver": 5})
+        self.assertEqual(up({"hud_farm": "sempre", "auto_pick": "popular", "ver": 2}), {"hud_farm": "sempre", "auto_pick": "popular", "film_told": False, "ver": 5})      # os painéis já são da nova: ficam como estão
+        self.assertEqual(up({"film_told": True, "ver": 3}), {"film_told": False, "ver": 5})                   # topou filmar o Rift, e agora são todos os modos: o aviso volta
+        self.assertEqual(up({"film_told": True, "ver": 5}), {"film_told": True, "ver": 5})
 
     def test_config_recusa_o_que_nao_existe(self):
         c = Config(demo=True)

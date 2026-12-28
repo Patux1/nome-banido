@@ -7,7 +7,7 @@ escondida nem ordem do tipo "vai para tal rota": é o que a Riot proíbe em pain
 import re
 import time
 
-from . import modes
+from . import kits, modes
 from .extract import ROLES
 from .kits import FREE_R
 from .rest import feeding
@@ -18,6 +18,7 @@ OBJ = {"dragao": ("Dragão", 300, 300, 0), "larvas": ("Vastilarvas", 480, 0, 885
 # por modo (modes.py). No Jogo Dinâmico, a Riot só diz a hora do Barão e a do Ancião, então o dragão comum fica de fora. Na ponte do ARAM só o inibidor volta
 CLOCKS = {"rift": OBJ, "dinamico": {"barao": ("Barão", 720, 360, 0), "anciao": ("Dragão Ancião", 900, 360, 0)}, "ponte": {}}
 ELDER, INHIB, NEXUS = 360, 300, 180
+START = 500                                                # o ouro com que todo mundo começa no Rift
 BUFF = {"barao": ("Barão", 180), "anciao": ("Dragão Ancião", 150)}
 
 
@@ -40,6 +41,7 @@ class Hud:
     def __init__(self, st, cfg, curve, spots=plain_spots):
         self.st, self.cfg, self.curve = st, cfg, curve     # curve(rota) -> (de quem é, farm médio por minuto)
         self.mix = None                                    # quem estima o tipo de dano de um time (teams.py)
+        self.pace = None                                   # quem compara o seu ritmo com a média do elo (pace.py)
         self.spots = spots                                 # quem está em qual rota
         self.hint = None                                   # rota da seleção, se o jogo não disser
         self.build = None                                  # build que está valendo, para dizer o próximo passo
@@ -51,6 +53,7 @@ class Hud:
         self.seen, self.bag = {}, []                       # o que cada inimigo tem agora e o que está na sua mochila, para refazer a build no meio da partida
         self._curve, self.holders = {}, {}
         self.sore = None                                   # (mortes, qual conselho) do último aviso de tilt desta partida
+        self.purse = None                                  # (preço da mochila, ouro na mão, tudo que já entrou) na última leitura
 
     # --- ouro -------------------------------------------------------------------
     def price(self, it):
@@ -60,6 +63,22 @@ class Hud:
         if {"Consumable", "Trinket"} & set(item.get("tags", [])):
             return 0
         return item.get("gold", {}).get("total", 0) * max(1, it.get("count", 1))
+
+    def earned(self, items, gold):
+        """Quanto ouro já entrou na partida, sem contar o do começo. O jogo só diz quanto você tem na mão, então o app soma cada vez que ele sobe. Na compra, o que entrou é a diferença entre
+        o que saiu da mão e o que apareceu na mochila. Conferido com sete partidas de verdade, minuto a minuto: o erro ficou em até 7%, quase sempre para menos."""
+        bag = sum((self.st.items.get(it.get("itemID"), {}).get("gold", {}).get("total") or 0) * max(1, it.get("count", 1)) for it in items)
+        if self.purse is None:
+            tot = max(0, bag + gold - START)               # abriu com a partida andando: vale o que está à vista
+        else:
+            b, g, tot = self.purse
+            up = gold - g
+            if up < 0:
+                tot += max(0, min(400, up + bag - b))
+            elif not (bag < b and up >= .4 * (b - bag)):   # vendeu um item: não é ouro novo
+                tot += up
+        self.purse = bag, gold, tot
+        return tot
 
     # --- farm --------------------------------------------------------------------
     def farm(self, role, t, cs):
@@ -147,6 +166,24 @@ class Hud:
             return None
         bag = {self.st.shop(it.get("itemID")) or it.get("itemID") for it in items}          # Muramana conta como Manamune, e bota de nível 3 como a de nível 2
         return {"items": [[i, i in bag] for i in b["full"]], "boots": [b["boots"], b["boots"] in bag] if b.get("boots") else None, "spare": self.spare}
+
+    # --- a cura deles -------------------------------------------------------------------------
+    def healing(self, ours, theirs):
+        """Quem se cura do lado de lá, pelo kit e pelos itens que já aparecem no placar, e quem do seu time tem corta-cura. None se ninguém ali cura de verdade."""
+        st, out = self.st, []
+        ids = lambda p: [i.get("itemID") for i in p.get("items") or []]
+        for p in theirs:
+            c = self.key(p)
+            if c not in st.champs:
+                continue
+            name, vamp = st.champs[c]["id"], round(sum(st.stat(i, "vamp") for i in ids(p)))
+            kit = 2 if name in kits.HEAL_BIG else 1 if name in kits.HEAL else 0
+            if kit == 2 or vamp >= 8:
+                out.append((kit + vamp / 10, {"champ": c, "kit": kit, "help": "Support" in st.champs[c]["tags"][:1], "vamp": vamp, "items": [i for i in ids(p) if st.stat(i, "vamp")][:3]}))
+        if not out:
+            return None
+        cut = [{"champ": self.key(p), "item": i} for p in ours for i in ids(p) if st.does(i, "cura")]
+        return {"rows": [r for _, r in sorted(out, key=lambda x: -x[0])[:3]], "cut": list({x["champ"]: x for x in cut}.values())[:3]}
 
     # --- que tipo de dano vem de lá -------------------------------------------------------
     def damage(self, ours, theirs, spot, look, stats):
@@ -266,7 +303,7 @@ class Hud:
         if self.data and t < self.data["t"] - 60:
             self.reset()
         m = modes.playing(g)
-        rift, arena = m.kind in ("rift", "antigo"), m.kind == "arena"
+        rift, arena = m.kind == "rift", m.kind == "arena"
         players = g["allPlayers"]
         spot = self.spots(players, me, self.key, self.hint) if rift else {}
         role = spot.get(id(me))
@@ -280,23 +317,30 @@ class Hud:
             if a and b:
                 rows.append({"role": r, "a": self.key(a), "b": self.key(b), "me": a is me, "d": worth[id(a)] - worth[id(b)], "worth": [worth[id(a)], worth[id(b)]]})
         self.role, self.at = role, time.time()
+        load = t <= 0                                      # o jogo já responde durante o carregamento, com o relógio parado no zero
+        by = lambda side, r: next((p for p in players if p["team"] == side and p.get("position") == r), None)          # o placar do Tab segue a rota que o jogo deu, e não a troca feita à mão
+        farm, got = self.farm(role, t, x["s"]["cs"]) if rift else None, 0 if load else self.earned(me.get("items") or [], x["s"].get("g", 0))
+        side = "ORDER" if me["team"] == "ORDER" else "CHAOS"
         look = lambda side: {self.key(p): {"gold": worth[id(p)], "items": [i.get("itemID") for i in p.get("items") or []], "level": p.get("level") or 1} for p in side if self.key(p)}
         self.seen = look(theirs)
         self.bag = [i.get("itemID") for i in me.get("items") or []]
         self.data = {
-            "t": t, "champ": self.key(me), "rift": rift, "mode": m.key, "kind": m.kind, "name": m.name, "drill": m.drill, "wide": m.shop in (modes.RIFT, modes.OLD), "level": ap.get("level") or me.get("level") or 1, "farm": self.farm(role, t, x["s"]["cs"]) if rift else None,
+            "t": t, "champ": self.key(me), "rift": rift, "mode": m.key, "kind": m.kind, "name": m.name, "drill": m.drill, "wide": m.shop == modes.RIFT, "level": ap.get("level") or me.get("level") or 1, "farm": farm,
             "arena": arena, "gold": None if arena or not theirs else {"team": total(ours) - total(theirs), "ours": total(ours), "theirs": total(theirs), "lane": worth[id(me)] - worth[id(rival)] if rival else None, "foe": self.key(rival) if rival else None},
             "duel": self.duel(me, rival, worth) if rival else None, "tilt": None if arena or m.drill else self.mood(me, rift),           # na Arena, cada rodada perdida é uma morte. No treino, morrer é de graça
             "rows": rows, "skill": self.skill(ap, self.key(me)), "item": self.next_item(me.get("items") or [], x["s"].get("g", 0)), "kit": self.kit(me.get("items") or []),
             "damage": self.damage(ours, theirs, spot, look, ap.get("championStats") or {}) if theirs and not arena else None,        # são vários times, e o adversário muda a cada rodada
             "foes": [] if arena else [{"champ": self.key(p), "spells": self.spells(p)} for p in sorted(theirs, key=lambda p: ROLES.index(spot[id(p)]) if id(p) in spot else 9) if self.key(p)],
-            "objs": self.objectives(g, t, me["team"], m.clock) if m.clock else None}
+            "objs": self.objectives(g, t, me["team"], m.clock) if m.clock else None, "load": load, "blue": side == "ORDER",
+            "pace": self.pace(role, t, farm["cs"] if farm else x["s"]["cs"], got, me.get("scores"), sum((p.get("scores") or {}).get("kills") or 0 for p in ours)) if self.pace and rift and not m.drill else None,
+            "heal": self.healing(ours, theirs) if theirs and not arena and not load else None,
+            "board": [(worth[id(a)] - worth[id(b)]) * (1 if side == "ORDER" else -1) if a and b else None for a, b in ((by("ORDER", r), by("CHAOS", r)) for r in ROLES)] if rift and theirs else None}
 
     def view(self):
         """A última leitura, com o relógio andando entre uma e outra."""
         if not self.data or time.time() - self.at >= 8:
             return None
-        return dict(self.data, t=round(self.data["t"] + time.time() - self.at, 1))
+        return dict(self.data, t=0. if self.data["load"] else round(self.data["t"] + time.time() - self.at, 1))
 
     def mine(self):
         """O seu campeão na partida que está aberta. 0 sem partida."""

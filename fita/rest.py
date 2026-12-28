@@ -28,7 +28,7 @@ class Rest:
             self.game = None
             return
         s, ends = x["me"].get("scores") or {}, [e for e in ((g.get("events") or {}).get("Events") or []) if e.get("EventName") == "GameEnd"]
-        self.game = {"at": time.time(), "t": x["s"]["t"], "kda": [s.get(k) or 0 for k in ("kills", "deaths", "assists")], "rift": m.kind in ("rift", "antigo"),
+        self.game = {"at": time.time(), "t": x["s"]["t"], "kda": [s.get(k) or 0 for k in ("kills", "deaths", "assists")], "rift": m.kind == "rift",
                      "won": {"Win": True, "Lose": False}.get(str(ends[-1].get("Result"))) if ends else None}
 
     def won(self, g):

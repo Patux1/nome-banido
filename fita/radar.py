@@ -34,7 +34,7 @@ def sane(v):
 
 class Radar:
     def __init__(self, svc):
-        self.svc, self.at, self.scale, self.flip = svc, 0., 1., False
+        self.svc, self.at, self.scale, self.flip, self.hud = svc, 0., 1., False, 0.         # hud: a Escala da interface, de 0 a 1. É dela que sai o tamanho da barra de habilidades
 
     def read(self):
         """A escala e o lado do minimapa: pelo arquivo de opções do jogo, que muda na hora em que você mexe nelas, ou pelo cliente do LoL se ele não estiver no lugar de sempre."""
@@ -44,24 +44,25 @@ class Radar:
         except OSError:
             text = ""
         find = lambda k: next(iter(re.findall(rf"(?im)^\s*{k}\s*=\s*([\d.]+)", text)), None)
-        got = find("MinimapScale"), find("FlipMiniMap")
+        got = find("MinimapScale"), find("FlipMiniMap"), find("GlobalScale")
         if got[0] is None:
             try:
                 hud = (self.svc.client.get("/lol-game-settings/v1/game-settings") or {}).get("HUD") or {}
-                got = hud.get("MinimapScale"), hud.get("FlipMiniMap")
+                got = hud.get("MinimapScale"), hud.get("FlipMiniMap"), hud.get("GlobalScale")
             except (RuntimeError, OSError, AttributeError):
                 return
         try:
             if got[0] is not None:
                 self.scale, self.flip = float(got[0]), bool(float(got[1] or 0))
+            self.hud = max(0., min(1., float(got[2] or 0)))
         except (TypeError, ValueError):
             pass
 
-    def view(self, on=True):
+    def view(self, on=True, docked=False):
         """O que o painel precisa: o intervalo e a conta do lugar. As opções do jogo são relidas de vez em quando, sem segurar a resposta.
-        `on`: só pisca no Summoner's Rift. Nos outros modos está todo mundo na mesma rota."""
+        `on`: só pisca no Summoner's Rift. Nos outros modos está todo mundo na mesma rota. `docked`: tem peça encaixada na barra, que precisa da Escala da interface."""
         every = max(0, self.svc.cfg["map_blink"]) if on else 0
-        if every and time.time() - self.at > 20:
+        if (every or docked) and time.time() - self.at > 20:
             self.at = time.time()
             threading.Thread(target=self.read, daemon=True).start()
         return {"every": every, "scale": self.scale, "flip": self.flip, "place": self.svc.cfg["map_place"]}

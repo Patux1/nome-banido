@@ -20,8 +20,8 @@ function drillBox(l, id) {
   return `<section class="panel"><h2>Combos para treinar com ${esc(cname(id))}</h2><ul class="combos">${l.map(c => `<li><span>${c.steps ? c.steps.map(step).join("") : ""}${c.name ? `<span class="${c.steps ? "dim" : ""}">${esc(c.name)}</span>` : ""}</span><a class="btn" href="${esc(c.video)}" target="_blank" rel="noopener">Ver o vídeo</a></li>`).join("")}</ul>
     <p class="help">Do mais curto para o mais comprido. A lista e os vídeos são do OP.GG. Cinto é o Cinto-foguete, e ataque é o ataque básico.</p></section>`;
 }
-const outBox = d => `<h1>${d.old ? "Clássico" : "Seleção aberta"}</h1><div class="empty"><p>${d.old
-  ? "Aqui os itens, as runas e as habilidades são os de antigamente, e a Riot não divulga estatística nenhuma deste modo. Então não há build para mandar. Na partida, os painéis de farm, ouro, rota e tipo de dano funcionam."
+const outBox = d => `<h1>${d.barred ? esc(d.mode) : "Seleção aberta"}</h1><div class="empty"><p>${d.barred
+  ? "Aqui o Nome Banido fica quieto. A Riot não aprova que aplicativo mostre dado deste modo, então não tem build, painel, placar nem highlight."
   : `${esc(d.mode || "Este modo")} é outro jogo, então o Nome Banido fica de fora e não mexe em nada.`}</p></div>`;
 // Jogo Dinâmico: os dois campeões são escolhidos no saguão
 const pairBox = l => !l?.length ? "" : `<h2 style="margin:22px 0 10px">Os seus dois campeões</h2><div class="pair">${l.map(x => `<section class="panel"><div class="row" style="gap:12px">${champ(x.champ, 46)}<div><h3>${esc(cname(x.champ))}</h3><p class="dim">${upper(AT[x.role])}${x.sent ? ", já na loja" : ""}</p></div></div>

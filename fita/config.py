@@ -66,13 +66,20 @@ DEFAULTS = {
     "hud_picks": True,                   # painel de picks na seleção
     "hud_builds": True,                  # painel para escolher a build por cima do cliente
     "farm_goal": 0,                      # meta de farm por minuto; 0 = seu normal ou o dos rivais, o maior
-    "hud_plan": "sempre",                # próxima habilidade e próximo item
+    "hud_plan": "tab",                   # próxima habilidade e próximo item, os dois juntos: soltos, eles ficam encaixados na barra do jogo
     "hud_kit": "tab",                    # a build inteira e as respostas prontas
     "hud_objs": "sempre",                # relógio de objetivos e quem está com o Barão
-    "hud_rows": "tab",                   # ouro em itens, rota por rota
+    "hud_rows": "nao",                   # ouro em itens, rota por rota, num painel à parte: o placar do Tab já mostra
     "hud_dmg": "tab",                    # de que tipo é o dano deles
     "hud_foes": "tab",                   # recarga de tabela dos feitiços e ultimates deles
     "hud_focus": "tab",                  # o que você está treinando e a meta
+    "hud_pace": "tab",                   # o seu ritmo do lado da média do elo
+    "hud_heal": "tab",                   # quem se cura do lado de lá e quem tem corta-cura do seu
+    # as peças encaixadas na tela do jogo: sempre ou nao. Cada uma só existe na hora dela
+    "hud_up": "sempre",                  # o botão da habilidade para subir, quando você tem ponto sobrando
+    "hud_goal": "sempre",                # quanto falta para o próximo item, em cima do seu ouro
+    "hud_board": "sempre",               # a diferença de ouro de cada rota, dentro do placar do Tab
+    "hud_xray": "sempre",                # o raio-x de cada jogador, na carta dele na tela de carregamento
     "hud_brief": "auto",                 # o resumo da rota: aparece no carregamento e até os 3 minutos
     "hud_cards": "sempre",               # o tier em cima de cada carta, no ARAM: Desordem
     "tier_look": "misto",                # o desenho do tier: misto é losango nas cartas do jogo e anel nas listas; losango ou anel põem o mesmo em tudo
@@ -100,14 +107,22 @@ DEFAULTS = {
     "hud_was": {},                       # como estava cada painel antes de você tirar, para voltar igual
     "open_review": True,                 # abrir a análise sozinha quando a partida entra no histórico
     "update": "avisar",                  # saiu versão nova: avisar e esperar o seu clique, atualizar sozinho fora de partida, ou nao procurar
-    "ver": 4,                            # formato deste arquivo
+    "ver": 5,                            # formato deste arquivo
 }
-IN_GAME = ("brief", "tilt", "cards", "farm", "gold", "lane", "plan", "kit", "objs", "rows", "dmg", "foes", "focus")      # os painéis da partida, que dá para tirar e pôr segurando Tab
+DOCKS = ("up", "goal", "board", "xray")                              # as peças encaixadas na tela do jogo: não se arrastam, só se ligam e desligam
+IN_GAME = ("brief", "tilt", "cards", "farm", "gold", "lane", "plan", "kit", "objs", "rows", "dmg", "foes", "focus", "pace", "heal", *DOCKS)      # os painéis da partida, que dá para tirar e pôr segurando Tab
 PANELS = (*IN_GAME, "picks", "builds")
 WHOLE = {"my_matches": (5, 100), "meta_hours": (1, 168), "coach_level": (1, 4), "hud_glass": (0, 90), "hud_size": (70, 150), "film_space": (1, 500)}        # números inteiros e o limite de cada um
 PANELS_WHEN = tuple("hud_" + k for k in IN_GAME)
 BY_ITSELF = ("hud_brief", "hud_tilt", "hud_farm", "hud_gold")                                          # os que sabem se esconder sozinhos
 SECRETS = ("claude_key", "gemini_key")
+
+
+def usual(k):
+    """Como um painel volta quando você põe ele de novo sem nunca ter tirado: do jeito que veio, ou com o Tab se ele veio desligado."""
+    return DEFAULTS["hud_" + k] if DEFAULTS["hud_" + k] != "nao" else "tab"
+
+
 AUTO = ("medida", "ia", "popular", "vence", "elo", "mestre")
 QUEUES = (420, 440, 400)
 _lock = threading.RLock()
@@ -146,6 +161,10 @@ class Config:
                 old["auto_pick"] = "medida"
         if old.get("ver", 1) < 4:                # quem topou gravar topou só o Rift, e antes disso sem som: o aviso aparece de novo, dizendo o que é filmado agora
             old["film_told"] = False
+        if old.get("ver", 1) < 5:                # a próxima habilidade, o próximo item e o ouro por rota foram morar na tela do jogo: o painel de cada um sai da frente, se estava como veio
+            for k, was, now in (("hud_plan", "sempre", "tab"), ("hud_rows", "tab", "nao")):
+                if old.get(k) == was:
+                    old[k] = now
         return dict(old, ver=DEFAULTS["ver"])
 
     def __getitem__(self, key):
@@ -212,7 +231,7 @@ class Config:
                 elif key == "ai_auto":
                     val = None if val is None else bool(val)
                 elif key in PANELS_WHEN:
-                    if val not in (("nao",) if key == "hud_tilt" else ("sempre", "nao") if key == "hud_cards" else ("sempre", "tab", "nao")) and not (val == "auto" and key in BY_ITSELF):
+                    if val not in (("nao",) if key == "hud_tilt" else ("sempre", "nao") if key == "hud_cards" or key[4:] in DOCKS else ("sempre", "tab", "nao")) and not (val == "auto" and key in BY_ITSELF):
                         raise ValueError("Opção desconhecida para o painel.")
                 elif key == "hud_was":
                     val = {k: x for k, x in dict(val).items() if k in IN_GAME and x in ("sempre", "auto", "tab")}

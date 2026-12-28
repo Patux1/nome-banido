@@ -88,6 +88,7 @@ class App:
             self.svc = Service(self.cfg, self.db)
         self.icons = pix.Icons(self.svc.st, d.fake_icon if demo else None)
         self.rec = live.Recorder(self.db, self.svc.after_game, on_read=self.svc.on_read)
+        self.rec.quick = lambda: ((self.svc.hud.view() or {}).get("skill") or {}).get("free")
         self.overlay = Overlay()
         self.window = None
         self.quit = lambda: None
@@ -181,7 +182,7 @@ class App:
             game = svc.game.info if hud else None
             if game and game.get("foe"):
                 game = dict(game, duel=svc.diary.against(game["foe"]))
-            if game and game.get("aram") and hud.get("mode") in cards.CHAOS:             # as cartas só existem no ARAM: Desordem
+            if game and game.get("aram") and hud.get("mode") == cards.MODE:             # as cartas só existem no ARAM: Desordem
                 game = dict(game, aram=dict(game["aram"], cards=svc.cards.view(game["champ"])))
             return dict(svc.draft.view(), ai=svc.ai.view(), hud=hud, game=game, scout=svc.scout.view() if hud else None, scene=self.scene if self.cfg.demo else None, focus=svc.focus())
         if path == "/api/overlay":
@@ -453,7 +454,7 @@ class App:
                 c.update({"map_blink": (abs(c["map_blink"]) or config.DEFAULTS["map_blink"]) * (1 if b["show"]["map"] else -1)})
             for k, on in (b.get("show") or {}).items():       # o x do painel e a barra de arrumar
                 if k in config.IN_GAME and on != (c["hud_" + k] != "nao"):
-                    c.update({"hud_" + k: c["hud_was"].get(k, config.DEFAULTS["hud_" + k])} if on else {"hud_was": {**c["hud_was"], k: c["hud_" + k]}, "hud_" + k: "nao"})
+                    c.update({"hud_" + k: c["hud_was"].get(k, config.usual(k))} if on else {"hud_was": {**c["hud_was"], k: c["hud_" + k]}, "hud_" + k: "nao"})
             return self.overlay.view()
         if path == "/api/update":                    # o aviso de versão nova: procurar agora, atualizar, ou "já vi"
             up = self.update

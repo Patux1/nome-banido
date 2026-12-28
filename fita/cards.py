@@ -27,8 +27,7 @@ FRESH = 24 * 3600                                                   # de quanto 
 BANDS = (("casual", .5), ("mid", 1.), ("high", 2.))                 # as faixas de habilidade que a tabela separa, e quanto cada uma pesa. A última são os 5% melhores
 VERSION = 2                                                         # muda quando a conta muda: a tabela guardada pela versão anterior do app é refeita
 RARITY = {"prismatic": "prisma", "gold": "ouro", "silver": "prata", "kPrismatic": "prisma", "kGold": "ouro", "kSilver": "prata"}
-MODE, ROOTS = "KIWI", "KIWI_JADE"                                   # como o jogo chama o ARAM: Desordem, e o Desordem Raiz, que usa as mesmas cartas
-CHAOS = (MODE, ROOTS)
+MODE = "KIWI"                                                       # como o jogo chama o ARAM: Desordem
 
 
 def download(url, timeout=25):

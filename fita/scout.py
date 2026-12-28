@@ -85,17 +85,17 @@ class Scout:
             teams, me = [data.get("teamOne") or [], data.get("teamTwo") or []], self.svc.db.get("owner")
             home = next((i for i, t in enumerate(teams) if any(p.get("puuid") == me for p in t)), None)
             ids = {(p.get("championId"), i == home): p["puuid"] for i, t in enumerate(teams) for p in t if p.get("puuid")} if home is not None else {}
-            out = []
-            for p in who:
+            out = {}
+            for n, p in sorted(enumerate(who), key=lambda x: x[1]["me"]):          # você por último: os outros é que interessam primeiro
                 if self.key != key:
                     return
-                puuid = ids.get((p["champ"], p["ours"])) if p["shown"] and not p["me"] else None
+                puuid = ids.get((p["champ"], p["ours"])) if p["shown"] or p["me"] else None
                 row = {k: p[k] for k in ("champ", "ours", "me", "role")}
                 row.update(name=p["name"] if p["shown"] else None, tags=[], rank=None, n=0)
                 if puuid:
                     row.update(self.profile(puuid, p["champ"]))
-                out.append(row)
-                self.list = list(out)
+                out[n] = row
+                self.list = [out[i] for i in sorted(out)]
             self.state = "pronto" if ids else "falhou"          # sem nenhum perfil liberado, não finge que olhou
         except ClientError as e:
             self.state = "falhou" if not self.list else "pronto"
