@@ -43,12 +43,12 @@ async function viewScore(id) {
   let g; const back = '<p><a href="#partidas">Voltar para as partidas</a></p>';
   try { [g] = await Promise.all([api("/api/board/game?id=" + encodeURIComponent(id)), loadFilm()]); } catch (e) { main.innerHTML = `<div class="empty"><h2>O placar completo não veio</h2><p>${esc(e.message)}</p>${back}</div>`; return; }
   if (!location.hash.endsWith(id)) return;
-  const top = Math.max(1, ...g.teams.flatMap(t => t.players.map(p => p.dmg))), farm = g.teams.some(t => t.players.some(p => p.cs)), many = g.teams.length > 2;
+  const top = Math.max(1, ...g.teams.flatMap(t => t.players.map(p => p.dmg))), farm = g.teams.some(t => t.players.some(p => p.cs)), many = g.teams.length > 2, noted = g.teams.some(t => t.players.some(p => p.note));
   const highs = (g.high || []).filter(h => filmOf(boardClip({ ...h, match: g.id, deep: false }))).map(h => ({ ...h, match: g.id, deep: false }));
-  const row = p => `<tr class="${p.me ? "me" : ""}"><td><span class="pname">${champ(p.champ, 34)}<span><b>${esc(cname(p.champ))}</b><small>${p.me ? "você" : esc(p.who)}</small></span></span><td class="num kdacol">${p.kda.join(" / ")}<small>${kdaOf(p.kda)}</small>
+  const row = p => `<tr class="${p.me ? "me" : ""}"><td><span class="pname">${champ(p.champ, 34)}<span><b>${esc(cname(p.champ))}</b><small>${p.me ? "você" : esc(p.who)}</small></span></span><td class="num kdacol">${p.kda.join(" / ")}<small>${kdaOf(p.kda)}</small>${noted ? `<td class="num markcol">${p.note ? `<b class="${noteTone(p.note[0])}">${note1(p.note[0])}</b><small class="${p.note[2] ? "crown" : ""}">${p.note[2] === "campo" ? "melhor em campo" : p.note[2] ? "melhor do time" : `${p.note[1]}º`}</small>` : ""}` : ""}
       <td class="dmgcol num">${nf(p.dmg)}<i style="width:${(p.dmg / top * 100).toFixed(1)}%"></i><td class="num gold2 right">${nf(p.gold)}${farm ? `<td class="num gold2 right">${p.cs}` : ""}<td class="bagcol"><span class="bag">${bagOf(p.items)}</span>${handOf(p.cards)}</tr>`;
   const sums = t => `<span class="dim num">${nf(t.kills)} ${t.kills === 1 ? "abate" : "abates"}, ${nf(t.gold)} de ouro</span>`;
-  const table = body => `<div class="sheet"><table class="placar"><thead><tr><th>Campeão<th>KDA<th>Dano em campeões<th class="gold2 right">Ouro${farm ? '<th class="gold2 right">Farm' : ""}<th class="bagcol">Itens</tr></thead>${body}</table></div>`;
+  const table = body => `<div class="sheet"><table class="placar ${noted ? "noted" : ""}"><thead><tr><th>Campeão<th>KDA${noted ? "<th>Nota" : ""}<th>Dano em campeões<th class="gold2 right">Ouro${farm ? '<th class="gold2 right">Farm' : ""}<th class="bagcol">Itens</tr></thead>${body}</table></div>`;
   main.innerHTML = `<div class="head"><span class="vs">${champ(g.champ, 64)}</span><div><h1>${ended(g)} com ${esc(cname(g.champ))}</h1><p class="dim">${esc(g.name)}, ${ago(g.ts)}, ${clock(g.duration)} de jogo</p></div>
       <div class="kda num"><b>${g.kda.join(" / ")}</b>${g.dmg ? `<p class="dim">${nf(g.dmg)} de dano</p>` : ""}</div></div>
     ${g.cards.length ? `<section class="panel" style="margin-top:16px"><h2>Suas cartas</h2><ul class="mycards">${g.cards.map(c => `<li>${c.tier ? seal(c.tier, 30) : ""}${pic(c.icon, c.name, 30)}<span>${esc(c.name)}</span></li>`).join("")}</ul></section>` : ""}
@@ -56,6 +56,6 @@ async function viewScore(id) {
     ${many ? `<section class="panel squad" style="margin-top:16px"><h2>Todos os times</h2>${table(g.teams.map(t => `<tbody><tr class="rank"><td colspan="6"><b class="${t.ours ? "up" : ""}">${t.place ? `${t.place}º lugar` : "Time"}${t.ours ? ", o seu time" : ""}</b> ${sums(t)}</tr>${t.players.map(row).join("")}</tbody>`).join(""))}</section>`
     : g.teams.map(t => `<section class="panel squad" style="margin-top:16px"><h2 class="${t.ours ? "up" : "down"}">${t.ours ? "Seu time" : "Eles"}${sums(t)}</h2>${table(`<tbody>${t.players.map(row).join("")}</tbody>`)}</section>`).join("")}
     ${g.why ? `<div class="note"><p>${esc(g.why)}</p></div>` : ""}
-    ${g.deep ? `<p style="margin-top:14px"><a href="#partida/${esc(g.id)}">Ver a análise do coach</a></p>` : `<p class="help" style="margin-top:14px">Este é o placar do próprio cliente do LoL. O coach só analisa Summoner's Rift, nas filas marcadas em Ajustes.</p>`}${back}`;
+    ${g.deep ? `<p style="margin-top:14px"><a href="#partida/${esc(g.id)}">Ver a análise do coach</a></p>` : `<p class="help" style="margin-top:14px">Este é o placar do próprio cliente do LoL.${noted ? " A nota sai dele: abates, mortes, dano e ouro, comparando só quem jogou esta partida." : ""} O coach só analisa Summoner's Rift, nas filas marcadas em Ajustes.</p>`}${back}`;
   wireClips();
 }

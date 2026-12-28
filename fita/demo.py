@@ -1085,7 +1085,7 @@ def fake_icon(kind, key, url):
 WAIT = 0                                                # quanto a IA de mentira demora, em segundos: o app em modo demo aumenta, os testes não
 
 
-def fake_ai(cfg, system, text, tokens=0, data=False):
+def fake_ai(cfg, system, text, tokens=0, data=False, wait=None):
     """Resposta de IA de mentira: escolhe da própria lista que recebeu, no formato pedido."""
     time.sleep(WAIT)
     if not data:

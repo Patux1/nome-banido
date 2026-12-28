@@ -6,27 +6,27 @@ const LEVEL_SAY = { 1: "Só o que mudou o resultado.", 2: "O que mais pesou em c
 const SEAT = { TOP: "topo", JUNGLE: "caçador", MIDDLE: "meio", BOTTOM: "atirador", UTILITY: "suporte" };
 const roleIcon = (r, cls = "", say = "") => `<svg class="ri ${cls}" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" role="img" aria-label="${esc(say)}"><title>${esc(say)}</title>${GLYPH[r]}</svg>`;
 const times = l => l.length ? `<div class="times">${l.map(t => `<button data-t="${t}">${clock(t)}</button>`).join("")}</div>` : "";
-let gameTab = "erros", G = null;                 // a aba aberta e a partida na tela
+let gameTab = "fim", G = null;                  // a aba aberta e a partida na tela
 
 // um achado vira clipe: o trecho certo, com quem errou marcado
 const noteClip = (f, n, focus) => { const [a, b, zoom, x, y] = f.clips[n]; return { g: G.map, cuts: [[a, b]], at: f.moments[n], zoom: zoom ? [x / 10, y / 10] : null, focus, title: f.title, text: f.text, drill: f.drill, match: G.id, patch: G.patch, x, y }; };
 
 async function viewGame(id) {
   const [g] = await Promise.all([api("/api/match?id=" + encodeURIComponent(id)), loadFilm()]), m = g.map, reel = cutsOf(g.id); G = g; reels.clear();
-  const tabs = { erros: ["Seus erros", g.findings.length], ...(m ? { rotas: ["Rota por rota"], lances: ["Objetivos e lutas"] } : {}), ...(g.high?.length ? { highs: ["Highlights", g.high.length] } : {}), numeros: ["Números"], ia: ["Pergunte ao coach"] };
+  const tabs = { ...(g.odds || g.ten?.length ? { fim: ["Como foi"] } : {}), erros: ["Seus erros", g.findings.length], ...(m ? { rotas: ["Rota por rota"], lances: ["Objetivos e lutas"] } : {}), ...(g.high?.length ? { highs: ["Highlights", g.high.length] } : {}), numeros: ["Números"], ia: ["Pergunte ao coach"] };
   if (!tabs[gameTab]) gameTab = "erros";
   main.innerHTML = `<div class="head"><span class="vs" style="display:flex;gap:6px;align-items:end">${champ(g.champ, 64)}${g.opp ? champ(g.opp, 40) : ""}</span>
       <div><h1>${g.win ? "Vitória" : "Derrota"} com ${esc(cname(g.champ))}${g.opp ? " contra " + esc(cname(g.opp)) : ""}</h1>
-      <p class="dim">${ago(g.ts)}, ${clock(g.duration)} de jogo, patch ${esc(patchName(g.patch))}${g.said ? `, o draft dava ${nf(g.said * 100)}%` : ""}${reel.length ? ", com vídeo" : g.live ? ", acompanhada ao vivo" : ""}. <a href="#placar/${esc(g.id)}" style="white-space:nowrap">Ver o placar</a></p></div>
-      <div class="kda num"><b>${g.kda.join(" / ")}</b><p class="dim">${g.cs} de farm</p></div></div>
-    ${tiltLine(g.tilt)}${g.focus ? `<section class="panel focusbox" style="margin-top:16px"><div><h2>${g.focus.ok ? "Bateu a meta do treino" : "Ficou fora da meta do treino"}</h2><p class="dim">${esc(g.focus.title)}: ${num(g.focus.value, g.focus)} de ${esc(g.focus.label.toLowerCase())}, com meta de ${g.focus.up ? "pelo menos" : "no máximo"} ${num(g.focus.goal, g.focus)}.</p></div></section>` : ""}
-    <section class="theatre ${m ? "" : "nomap"} ${reel.length ? "cine" : ""}">${m ? `<div>${reel.length ? `<div class="cinehead"><p id="cinesay"></p><div class="seg" role="group" aria-label="O que mostrar"><button type="button" data-view="video" aria-pressed="true">Vídeo</button><button type="button" data-view="mapa" aria-pressed="false">Mapa</button></div></div>
+      <p class="dim">${ago(g.ts)}, ${clock(g.duration)} de jogo, patch ${esc(patchName(g.patch))}${g.said ? `, o draft dava ${nf(g.said * 100)}%` : ""}${reel.length ? ", com vídeo" : g.live ? ", acompanhada ao vivo" : ""}. <a href="#placar/${esc(g.id)}" style="white-space:nowrap">Ver o placar</a></p>${myNote(g)}</div>
+      <div class="kda num"><b>${g.kda.join(" / ")}</b><p class="dim">${g.cs} de farm</p></div>${roastButtons()}</div>
+    <section class="panel roast" id="roast" ${g.roast?.last ? "" : "hidden"}>${roastBox(g.roast)}</section>${tiltLine(g.tilt)}${g.focus ? `<section class="panel focusbox" style="margin-top:16px"><div><h2>${g.focus.ok ? "Bateu a meta do treino" : "Ficou fora da meta do treino"}</h2><p class="dim">${esc(g.focus.title)}: ${num(g.focus.value, g.focus)} de ${esc(g.focus.label.toLowerCase())}, com meta de ${g.focus.up ? "pelo menos" : "no máximo"} ${num(g.focus.goal, g.focus)}.</p></div></section>` : ""}
+    <div class="tabs gametabs" role="group" aria-label="Partes da análise">${Object.entries(tabs).map(([k, [t, n]]) => `<button type="button" data-tab="${k}" aria-pressed="${k === gameTab}">${t}${n ? ` <small class="num">${n}</small>` : ""}</button>`).join("")}</div>
+    ${m ? `<div class="dial" id="dial"><span>Quão minucioso é o coach</span>${seg("level", LEVEL, String(S.config.coach_level))}<span class="dim" id="levelsay">${LEVEL_SAY[level()]}</span></div>` : ""}
+    <div id="part"></div>
+    <div id="field"><section class="theatre ${m ? "" : "nomap"} ${reel.length ? "cine" : ""}">${m ? `<div>${reel.length ? `<div class="cinehead"><p id="cinesay"></p><div class="seg" role="group" aria-label="O que mostrar"><button type="button" data-view="video" aria-pressed="true">Vídeo</button><button type="button" data-view="mapa" aria-pressed="false">Mapa</button></div></div>
         <div id="cinebox"><video id="cine" controls playsinline preload="metadata"></video><ul class="cuts">${reel.map((v, i) => `<li><button type="button" data-cut="${i}" aria-pressed="false"><b class="num">${clock(momentOf(v))}</b> ${esc(v.title)}</button></li>`).join("")}</ul></div>` : ""}<div class="mapside" ${reel.length ? "hidden" : ""}><canvas id="map" aria-label="Minimapa da partida no instante escolhido"></canvas><div class="deck"><button class="btn" id="roll">Tocar a partida</button><div class="seg" role="group" aria-label="Velocidade">${[[8, "8x"], [20, "20x"], [60, "60x"]].map(([k, t]) => `<button type="button" data-pace="${k}" aria-pressed="${k === 20}">${t}</button>`).join("")}</div></div></div></div>
       <div class="tale"><h2>O parecer</h2><p class="verdict">${esc(m.verdict)}</p><div id="story"></div></div>` : ""}</section>
-    <section class="tape" aria-label="Linha do tempo da partida"><div id="strip"></div><div class="readout" id="read" aria-live="polite"></div></section>
-    <div class="gamebar"><div class="tabs" role="group" aria-label="Partes da análise">${Object.entries(tabs).map(([k, [t, n]]) => `<button type="button" data-tab="${k}" aria-pressed="${k === gameTab}">${t}${n ? ` <small class="num">${n}</small>` : ""}</button>`).join("")}</div>
-      ${m ? `<div class="dial"><span>Quão minucioso é o coach</span>${seg("level", LEVEL, String(S.config.coach_level))}<span class="dim" id="levelsay">${LEVEL_SAY[level()]}</span></div>` : ""}</div>
-    <div id="part"></div>
+    <section class="tape" aria-label="Linha do tempo da partida"><div id="strip"></div><div class="readout" id="read" aria-live="polite"></div></section></div>
     ${g.opp ? `<section class="panel" style="margin-top:22px"><h2>Caderno: contra ${esc(cname(g.opp))}</h2><p class="dim" style="margin-bottom:10px">${upper(record(g.duel || { n: 0 }))}${g.duel?.gd == null ? "" : `, ${goldAt14(g.duel)}`}. O que você escrever aqui aparece na próxima seleção contra ${esc(cname(g.opp))}.</p>${jotBox({ champ: g.opp, text: g.duel?.text })}</section>` : ""}`;
   tape(g);
   main.onclick = gameClick;
@@ -73,10 +73,12 @@ function showStory() {
   box.innerHTML = G.map.story.filter(p => p.lvl <= Math.max(1, level())).map(p => `<article><h3>${esc(p.title)}</h3><p>${esc(p.text)}${p.t != null ? ` <button class="linkish num" data-t="${p.t}">Ver aos ${clock(p.t)}</button>` : ""}</p></article>`).join("");
 }
 function showPart() {
-  const box = $("#part"); if (!box) return;
+  const box = $("#part"), field = $("#field"); if (!box) return;
+  gameTab === "fim" ? field.before(box) : field.after(box);      // no Como foi, o resumo vem antes do mapa. Nas outras, o mapa é que dá o contexto da lista
+  if ($("#dial")) $("#dial").hidden = !["erros", "rotas", "lances"].includes(gameTab);
   document.querySelectorAll("[data-tab]").forEach(b => b.setAttribute("aria-pressed", b.dataset.tab === gameTab));
-  box.innerHTML = ({ erros: partMine, rotas: partRoles, lances: partPlays, highs: partHighs, numeros: partNumbers, ia: partAsk }[gameTab])();
-  wireClips(box); if (gameTab === "ia") wireAsk();
+  box.innerHTML = ({ fim: partAfter, erros: partMine, rotas: partRoles, lances: partPlays, highs: partHighs, numeros: partNumbers, ia: partAsk }[gameTab])();
+  wireClips(box); if (gameTab === "ia") wireAsk(); if (gameTab === "fim") wireAfter();
 }
 const more = hidden => hidden > 0 && level() < 4 ? `<p class="more"><button class="btn" data-deeper>Ver mais ${hidden === 1 ? "um achado" : hidden + " achados"} no ${LEVEL[level() + 1]}</button></p>` : "";
 
@@ -193,8 +195,9 @@ async function setLevel(v) {
   try { await api("/api/settings", { coach_level: v }); } catch (x) { toast(x.message); }
 }
 function gameClick(e) {
+  const roast = e.target.closest("[data-roast]"); if (roast) return askRoast(roast.dataset.roast);
   const q = s => e.target.closest(s), t = q("[data-tab]"), l = q('[data-seg="level"] button'), chip = q(".times button"), obj = q("[data-obj]"), fight = q("[data-fight]");
-  if (t) { gameTab = t.dataset.tab; showPart(); if (t.classList.contains("linkish")) $(".gamebar").scrollIntoView({ block: "start" }); return; }
+  if (t) { gameTab = t.dataset.tab; showPart(); if (t.classList.contains("linkish")) $("#part").scrollIntoView({ block: "start" }); else if (scrollY > $(".gametabs").offsetTop) $(".gametabs").scrollIntoView({ block: "start" }); return; }
   if (l) return setLevel(+l.dataset.v);
   if (q("[data-deeper]")) return setLevel(Math.min(4, gameTab === "lances" ? Math.max(3, level() + 1) : level() + 1));
   if (q("[data-filmall]")) return askFilm(wantFilm());

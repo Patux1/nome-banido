@@ -8,7 +8,7 @@ import math
 import traceback
 from collections import Counter
 
-from . import highlights
+from . import highlights, odds, tens
 from .extract import LANE_END, cs_of, duration_s, events, frame_at, patch_of, pf, purchases
 from .ledger import CS, GOLD, KILL, Due, Ledger
 from .macro import respawn
@@ -393,6 +393,11 @@ def analyze(match, tl, pid, st, base, live=None):
             if at and f["code"] in ("farm", "cslate", "kp"):
                 f["text"] += f" As lutas grandes sem você foram aos {at}." if f["code"] == "kp" else f" Os minutos em que você menos rendeu começam aos {at}."
         f["clips"] = [rd.clip(f["code"], m, pid) for m in f["moments"]] if view else []
+    try:
+        chance, dez = odds.view(match, tl, team), tens.ten(match, pid)
+    except (KeyError, IndexError, TypeError, ValueError, ZeroDivisionError, StopIteration):
+        traceback.print_exc()
+        chance, dez = None, []
     if view and F and F[0]["weight"] >= 1.2:
         view["verdict"] += f" Da sua parte, o que mais custou foi: {F[0]['title'][0].lower() + F[0]['title'][1:]}."
     return {
@@ -400,7 +405,7 @@ def analyze(match, tl, pid, st, base, live=None):
         "kda": [me["kills"], me["deaths"], me["assists"]], "cs": cs, "duration": round(dur), "team": team,
         "items": final, "trinket": me.get("item6", 0), "bound": me.get("roleBoundItem", 0),
         "series": series, "deaths": deaths, "objs": objs, "towers": towers, "takes": takes, "metrics": metrics,
-        "findings": F, "good": good, "map": view, "high": high if view else [], "live": bool(lv.s), "patch": patch_of(info["gameVersion"]),
+        "findings": F, "good": good, "odds": chance, "ten": dez, "map": view, "high": high if view else [], "live": bool(lv.s), "patch": patch_of(info["gameVersion"]),
         "board": [{"champ": p["championId"], "role": p["teamPosition"], "ours": p["teamId"] == team, "me": i == pid, "kda": [p["kills"], p["deaths"], p["assists"]],
                    "cs": p["totalMinionsKilled"] + p["neutralMinionsKilled"], "gold": p.get("goldEarned", 0), "dmg": p["totalDamageDealtToChampions"], "vis": p["visionScore"],
                    "lv": p.get("champLevel", 0), "items": [p.get(f"item{n}", 0) for n in range(6)]} for i, p in sorted(ps.items())],

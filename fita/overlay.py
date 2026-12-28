@@ -1294,6 +1294,11 @@ class Overlay:
                 s = s[:-2].rstrip() + "…"
             return s
 
+        def put(x, y, s, f, color, anchor="w"):
+            """Escreve e devolve onde o texto acabou de verdade: a largura calculada antes nem sempre é a que sai na tela."""
+            box = cv.bbox(cv.create_text(x, y, text=s, font=f, fill=color, anchor=anchor)) or (x, y, x, y)
+            return box[0] if anchor == "e" else box[2]
+
         def mix(x, y, wide, m):
             for part, color in zip(m, (PHYS, MAGIC, INK)):
                 if part:
@@ -1314,9 +1319,9 @@ class Overlay:
                 r -= 10 * u
             tail = "você" if c["me"] else "seu rival" if c["foe"] else ""
             who = cut(c["champ"], name, r - l - (size(tail, small) + 6 * u if tail else 0))
-            cv.create_text(l, y + 17 * u, text=who, font=name, fill=INK, anchor="w")
+            a = put(l, y + 17 * u, who, name, INK)
             if tail:
-                cv.create_text(l + size(who, name) + 6 * u, y + 17.5 * u, text=tail, font=small, fill=line, anchor="w")
+                put(a + 6 * u, y + 17.5 * u, tail, small, line)
             won, on = c["on"]
             if c["hidden"] or c["wait"] or not c["n"]:
                 for n, s in enumerate(("Nome escondido", "Quem esconde fica de fora.") if c["hidden"] else ("Lendo o perfil",) if c["wait"] else ("Sem partidas recentes",)):
@@ -1325,8 +1330,7 @@ class Overlay:
                 room = wide - 22 * u
                 if on:
                     say = f"{round(100 * won / on)}%"
-                    cv.create_text(l, y + 45 * u, text=say, font=big, fill=INK, anchor="w")
-                    a = l + size(say, big) + 9 * u
+                    a = put(l, y + 45 * u, say, big, INK) + 9 * u
                     for n, s in enumerate((f"em {on} {'jogo' if on == 1 else 'jogos'} com ele", f"das últimas {c['n']}")):
                         cv.create_text(a, y + (38 + 15 * n) * u, text=cut(s, small, x + wide - 8 * u - a), font=small, fill=DIM, anchor="w")
                 else:
@@ -1343,8 +1347,8 @@ class Overlay:
         say = lambda m: f"{m[0]}% físico, {m[1]}% mágico"
         for side, label, m in ((0, "O dano do seu time", d["ours"]), (1, "O dano deles", d["theirs"])):
             x, anchor = (w - 22 * u, "e") if side else (22 * u, "w")
-            cv.create_text(x, y + 15 * u, text=label, font=name, fill=DOWN if side else UP, anchor=anchor)
-            cv.create_text(x + (-1 if side else 1) * (size(label, name) + 10 * u), y + 15.5 * u, text=say(m), font=small, fill=INK, anchor=anchor)
+            a = put(x, y + 15 * u, label, name, DOWN if side else UP, anchor)
+            put(a + (-10 if side else 10) * u, y + 15.5 * u, say(m), small, INK, anchor)
             mix(x - (430 * u if side else 0), y + 30 * u, 430 * u, m)
         if d.get("chance") is not None:
             cv.create_text(w / 2, y + 15 * u, text=f"{round(100 * d['chance'])}% de chance de vitória", font=name, fill=SUN)

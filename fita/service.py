@@ -4,7 +4,7 @@ import threading
 import time
 import traceback
 
-from . import board, coach, extract, ladder, macro, modes, sevens, stage
+from . import board, coach, extract, graves, ladder, macro, modes, sevens, stage
 from .ai import Ai
 from .aram import Aram
 from .arena import Arena
@@ -39,7 +39,7 @@ from .tailor import Tailor
 from .teams import Teams
 from .xray import Xray
 
-REPORT_VERSION = 8
+REPORT_VERSION = 9
 
 
 class Job:
@@ -275,6 +275,11 @@ class Service:
         marks += [["Luta", mark((z["luta"] + z["dano"]) / 2)], ["Objetivos", mark(z["mapa"])], ["Visão", mark(z["visao"])], ["Sobreviver", mark(z["cautela"])]]
         f = self.cfg["focus"]
         return {"phases": phases, "phase_names": macro.PHASE, "marks": marks, "focus": sevens.check(me["data"], f) if f.get("key") and me["ts"] / 1000 > f["since"] else None}
+
+    def graves(self, role):
+        """As mortes das últimas partidas nesta rota, juntas num mapa. Só entra a que já foi lida: logo depois de uma versão nova, a tela não espera a releitura de todas."""
+        rows = self.db.all("SELECT match_id, report FROM mine WHERE role=? AND report IS NOT NULL ORDER BY ts DESC LIMIT ?", role, graves.LAST)
+        return dict(graves.view([json.loads(r["report"]) for r in rows]), ids=[r["match_id"] for r in rows], role=role)
 
     def highlights(self, last=0):
         """As melhores jogadas das partidas guardadas (ou só das `last` mais novas), de todos os modos. As das que o coach analisou vêm com o pedaço do mapa que as anima."""

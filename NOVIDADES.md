@@ -2,6 +2,15 @@
 
 O que está aqui aparece no aviso de versão nova, dentro do app. Uma linha por item, na linguagem de quem joga.
 
+## 1.1.26
+
+- **Como foi**, a aba que abre a análise da partida: a chance de vitória minuto a minuto, com os trechos que mais mudaram o jogo e o que cada time fez ali. Clique no gráfico para ver aquele minuto no mapa.
+- **A nota dos dez**, de 0 a 10, com o melhor em campo e o melhor do outro time. Cada um é comparado com o costume da própria rota, então suporte concorre com suporte. No placar dos outros modos ela também aparece, feita só com o que está nele. A Arena fica sem.
+- **Onde você morre:** as mortes das últimas 20 partidas naquela rota, juntas num mapa.
+- **Me xinga** e **Me elogia**, no alto da análise. Com chave de IA, quem escreve é ela. Sem chave, é o app. Clique de novo para outro texto.
+- As abas da análise subiram para baixo do título e acompanham a rolagem.
+- Raio-X no carregamento: o texto do tipo de dano não encosta mais no título.
+
 ## 1.1.25
 
 - **Raio-X no carregamento:** na carta de cada jogador aparecem o elo, a vitória dele com aquele campeão nas últimas 20 partidas e o que chama atenção. Você sai com moldura dourada e o seu rival com moldura coral. No meio ficam o tipo de dano dos dois times e a chance pelo draft. Quem escondeu o nome fica de fora.

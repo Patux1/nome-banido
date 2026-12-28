@@ -6,7 +6,7 @@ Rift, nas filas marcadas em Ajustes, e nada daqui entra nas médias, no estilo o
 import json
 from collections import Counter
 
-from . import modes
+from . import modes, tens
 from .arena import MODE as ARENA
 from .cards import MODE as CHAOS
 from .client import ClientError
@@ -134,6 +134,18 @@ def newest(db, who):
     return db.one("SELECT match_id, ts, queue FROM board WHERE who=? ORDER BY ts DESC LIMIT 1", who)
 
 
+def notes(svc, mid, l, teams, ours):
+    """[(nota, lugar, melhor)] na ordem de `l`. A partida que o coach analisou usa a nota da análise, que compara com a rota. As outras, só com o que está no placar."""
+    if len(teams) != 2 or ours is None:
+        return []
+    if mid:
+        ten = {(p["champ"], p["ours"]): (p["note"], p["place"], p["best"]) for p in (svc.report(mid) or {}).get("ten") or []}
+        found = [ten.get((p["champ"], p["side"] == ours)) for p in l]
+        if all(found):
+            return found
+    return tens.plain([{**{k: p[k] for k in ("k", "d", "a", "dmg", "gold")}, "ours": p["side"] == ours} for p in l])
+
+
 def game(svc, mid):
     """O placar inteiro de uma partida, com todos os jogadores. Vem do cliente do LoL na primeira vez, e depois fica guardado. Com ele fechado, a analisada sai do que o coach guardou,
     só que sem os nomes, e das outras sobra a sua linha."""
@@ -162,10 +174,12 @@ def game(svc, mid):
     for p in l:
         teams.setdefault(p["team"] if pairs else p["side"], []).append(p)
     ours = next((k for k, t in teams.items() if any(p["me"] for p in t)), None)
+    for p, n in zip(l, [] if pairs or row["early"] else notes(svc, mid if deep else None, l, teams, ours)):
+        p["note"] = n
     out = []
     for k in sorted(teams, key=lambda k: teams[k][0]["place"] or 99 if pairs else k != ours):
         t = teams[k]
-        rows = [dict({x: p[x] for x in ("champ", "who", "me", "cs", "gold", "dmg", "level", "items", "spells")}, kda=[p["k"], p["d"], p["a"]],
+        rows = [dict({x: p[x] for x in ("champ", "who", "me", "cs", "gold", "dmg", "level", "items", "spells")}, kda=[p["k"], p["d"], p["a"]], note=p.get("note"),
                      cards=svc.cards.hand(p["champ"], p["cards"], row["mode"] == CHAOS, row["mode"] == ARENA)) for p in t]
         out.append({"ours": k == ours, "win": t[0]["win"], "place": pairs and t[0]["place"] or None, "kills": sum(p["k"] for p in t), "gold": sum(p["gold"] for p in t), "players": rows})
     tale = None if deep else db.one("SELECT data FROM plays WHERE who=? AND match_id=?", who, mid)

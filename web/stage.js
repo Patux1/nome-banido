@@ -130,7 +130,7 @@ const Stage = (() => {
     stop() { this.running = this.back = false; cancelAnimationFrame(this.raf); }
     show(t) { this.stop(); this.t = t; this.paint(); }
   }
-  return { Scene, spot };
+  return { Scene, spot, ground };
 })();
 
 // ---------- clipes ----------

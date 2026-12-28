@@ -20,7 +20,7 @@ from urllib.parse import parse_qs, urlsplit
 if sys.version_info < (3, 9):
     sys.exit("Precisa de Python 3.9 ou mais novo. Baixe em https://www.python.org/downloads/")
 
-from fita import __version__, board, cards, coach, config, ladder, live, panels, pix, service, sevens, sound, together, update, window
+from fita import __version__, board, cards, coach, config, ladder, live, panels, pix, roast, service, sevens, sound, together, update, window
 from fita.config import Config
 from fita.db import DB
 from fita.extract import ROLES
@@ -273,7 +273,7 @@ class App:
             if not rep:
                 raise KeyError("Essa partida não está no banco.")
             row = self.db.one("SELECT ts,coach FROM mine WHERE match_id=?", one("id"))
-            return dict(rep, id=one("id"), ts=row["ts"], coach=row["coach"], said=svc.diary.said(one("id")), tilt=svc.diary.tilt(one("id")), duel=svc.diary.against(rep["opp"]), **svc.deep(one("id")))
+            return dict(rep, id=one("id"), ts=row["ts"], coach=row["coach"], said=svc.diary.said(one("id")), tilt=svc.diary.tilt(one("id")), duel=svc.diary.against(rep["opp"]), graves=svc.graves(rep["role"]), roast=self.db.get(f"roast:{one('id')}"), **svc.deep(one("id")))
         if path == "/api/style":
             return self.style(role)
         raise KeyError("Rota desconhecida.")
@@ -372,6 +372,8 @@ class App:
         if path == "/api/rest":                      # você dispensou o aviso de pausa
             svc.rest.close()
             return {"ok": True}
+        if path == "/api/roast":                     # Me xinga e Me elogia
+            return roast.write(svc, str(b.get("id") or ""), str(b.get("how") or ""))
         if path == "/api/duels":                     # a sua anotação sobre um campeão
             return svc.diary.write(to_int(b.get("champ") or 0), b.get("text"))
         if path == "/api/front":                     # a análise acabou de abrir: a janela aparece, sem tirar o teclado de ninguém

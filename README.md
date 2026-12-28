@@ -22,6 +22,7 @@ Coach pessoal de League of Legends que roda no seu PC. Ele:
 - **filma as suas partidas sozinho**, em qualquer modo e com o som do jogo, e no fim corta em vídeo os highlights e, nas filas que o coach analisa, os seus erros. Você escolhe quais modos ele filma, e não precisa abrir o replay;
 - monta um **quadro de highlights** com as suas melhores jogadas: sequência de abates, objetivo roubado, backdoor, um contra dois;
 - desenha a **trajetória do seu elo**, partida por partida e temporada por temporada;
+- no fim da partida, dá a **nota dos dez**, desenha a **chance de vitória minuto a minuto** e mostra num mapa **onde você mais morre**. E tem os botões **Me xinga** e **Me elogia**;
 - mede cada fase do seu jogo, de sete em sete minutos, compara com o seu elo e escolhe as três coisas que mais valem treino;
 - guarda um **caderno de confrontos**: o seu histórico contra cada campeão e o que você anotou sobre ele, que reaparece na próxima seleção contra o mesmo rival.
 
@@ -307,7 +308,7 @@ Modo novo é reconhecido pelo mapa, então o app já abre com o que dá para sab
 A lista traz tudo o que o histórico do seu cliente do LoL guarda, de qualquer modo, com um filtro no alto e a contagem de cada um. Só aparecem os modos que você já jogou. Em cima da lista fica o resumo do filtro: vitórias, KDA, tempo de jogo e os campeões que você mais joga nele. Partida refeita aparece na lista e fica fora da conta.
 
 - **As que o coach analisa** (Solo/duo e Flex, ou as filas que você marcar em Ajustes) abrem na análise de sempre.
-- **As outras** abrem o placar, com todos os jogadores: abates, dano, ouro, farm e itens. No ARAM: Desordem, também as cartas de cada um, com o tier. Na Arena, os times pela colocação. Os nomes e os números dos outros jogadores chegam na primeira vez que você abre, então nessa hora o cliente precisa estar aberto.
+- **As outras** abrem o placar, com todos os jogadores: nota, abates, dano, ouro, farm e itens. A nota ali sai só do próprio placar. No ARAM: Desordem, também as cartas de cada um, com o tier. Na Arena, os times pela colocação. Os nomes e os números dos outros jogadores chegam na primeira vez que você abre, então nessa hora o cliente precisa estar aberto.
 - **Uma coisa não se mistura com a outra.** ARAM, normal e os demais modos não entram nas suas médias, no estilo, no gráfico de elo nem na conferência da previsão. O Jogo Dinâmico também fica de fora do coach, porque ouro, ondas e objetivos têm outro ritmo.
 
 Na primeira vez, o app lê em segundo plano tudo o que o cliente soltar, até pelo menos o começo do ano passado. Dali em diante, cada partida entra sozinha, um ou dois minutos depois do fim.
@@ -324,11 +325,24 @@ Um ou dois minutos depois do fim da partida, a análise abre sozinha. O app busc
 
 O coach mostra:
 
+- **Como foi:** a chance de vitória minuto a minuto, a nota dos dez e onde você mais morre. Veja abaixo de onde sai cada um.
 - **O parecer:** o que decidiu, a fase de rotas, os objetivos e a luta que mais pesou.
 - **O vídeo,** com todos os clipes daquela partida. Ele anda junto com a linha do tempo: arraste a linha e o vídeo vai para aquele minuto, toque o vídeo e a linha acompanha. Em **Mapa** você vê onde os dez estavam. Partida que não foi filmada só tem o mapa.
 - **Seus erros,** do mais caro para o mais barato, cada um com o clipe: passe o mouse para tocar, clique para abrir grande, com os lances na ordem.
 - **Rota por rota:** o que cada posição do seu time deixou passar e o que fez bem. Erro de colega vem com o que dava para **você** fazer a respeito, porque é só isso que está na sua mão.
 - **Objetivos e lutas:** em cada Dragão, Barão, Arauto e Vastilarvas, quem estava lá, quem estava longe e quem estava morto, se dava para disputar e se houve troca. Em cada luta, quantos eram de cada lado e o que veio depois.
+
+#### Como foi
+
+- **Chance de vitória, minuto a minuto.** Leva em conta quanto do ouro do jogo está com cada time, os dragões de cada um, o Barão e os inibidores no chão. Os trechos em que ela mais mudou ficam marcados, com o que cada lado fez ali. Clique no gráfico para ver aquele minuto no mapa.
+- **A nota dos dez,** de 0 a 10. Cada número é comparado com o costume da própria rota, então suporte concorre com suporte. Pesam o ouro contra o rival (22%), abates e assistências (18%), mortes (18%), dano no time (14%), dano em objetivos e torres (10%), visão (8%), participação nos abates (5%), controle (3%) e o quanto você aguenta (2%). 5,5 é o jogador médio. Quem fica em primeiro é o melhor em campo, e o melhor do outro time também leva a marca dele.
+- **Onde você morre:** as mortes das últimas 20 partidas naquela rota, juntas num mapa só, e a frase que elas contam. A comparação é com os outros jogadores da sua rota, nas mesmas partidas.
+- **Me xinga e Me elogia,** no alto da análise. O texto usa só o que aconteceu na partida. Com chave de IA, quem escreve é ela. Sem chave, ou se ela demorar mais de 25 segundos, sai o do app. Clique de novo para outro texto. A zoeira é com a partida: o que passar disso é descartado antes de aparecer.
+
+As duas contas são estimativas, e só aparecem depois que a partida acaba.
+
+- **A da chance** foi ajustada em 7.620 partidas profissionais públicas, minuto a minuto, e acertada para a fila comum com 9.879 partidas públicas de Diamante e 72 de elos mais baixos. As profissionais são de 2014 a 2018, e por isso a conferência foi feita nas 72, que são recentes, sem que os pesos as tivessem visto. Quando a conta disse perto de 10%, o time venceu 5% das vezes. Perto de 30%, 26%. Perto de 50%, 49%. Perto de 70%, 72%. Perto de 90%, 88%. A conta está em `fita/odds.py`.
+- **A da nota** usa o costume de cada rota nessas mesmas 72 partidas. A maior parte dos pesos partiu do que mais separa quem vence de quem perde nelas. Dano no time, controle e o quanto você aguenta foram postos à mão. O melhor em campo sai do time que venceu em 93% das vezes. A conta está em `fita/tens.py`.
 
 Ele cobra as cinco posições pelas mesmas perguntas, cada uma com a sua régua: quem faltou quando o objetivo caiu, e o que fazia; quem saiu da rota e voltou sem nada; quem nunca saiu dela enquanto o rival rodava o mapa; qual luta foi perdida porque faltava gente; qual foi ganha e não virou torre nem objetivo; quem ficou tempo demais depois de uma jogada boa; qual rota o caçador esqueceu; que objetivo ficou minutos em campo com o time na frente; qual torre caiu sem defesa e sem troca; quando a vantagem escapou. Objetivo entregue em troca de algo do mesmo valor não conta como erro.
 
@@ -477,6 +491,7 @@ A sob medida, os picks e a análise das partidas já pensam sozinhos, sem chave.
 - monta a build **Da IA** quando você confirma o campeão e refaz quando o time deles fecha ou o rival muda, até três vezes por partida;
 - escreve um **plano de jogo** para a rota, o meio da partida e as lutas, com o inimigo mais perigoso para você e itens de reserva;
 - comenta a partida assim que ela entra no histórico, no nível de detalhe que você escolheu;
+- escreve o **Me xinga** e o **Me elogia**, quando você pede;
 - **responde perguntas**: sobre uma partida, na aba **Pergunte ao coach**, ou sobre as últimas vinte, na tela **Coach**.
 
 Para isso ela recebe o dossiê inteiro: placar, objetivos com a posição de cada um do seu time, lutas, leitura rota por rota, os seus erros e os números. E tem uma cartilha de macro para cada posição, com a ordem de separar o que é fato do que é hipótese.
@@ -569,6 +584,10 @@ fita/overlay.py     janelas por cima do jogo
 fita/pix.py         ícones dos painéis
 fita/live.py        leitura da partida ao vivo
 fita/coach.py       dossiê da partida e instruções da IA
+fita/odds.py        chance de vitória minuto a minuto, depois da partida
+fita/tens.py        a nota dos dez e o melhor em campo
+fita/graves.py      o mapa de onde você morre
+fita/roast.py       Me xinga e Me elogia
 fita/service.py     sincronização e agendamento
 fita/config.py      ajustes e onde ficam os dados
 fita/db.py          banco local (SQLite)

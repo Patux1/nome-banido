@@ -175,17 +175,17 @@ def _claude(cfg, body, wait=SOON):
         time.sleep(PAUSE * (n + 1))
 
 
-def chat(cfg, system, text, tokens=6000, data=False):
-    """Uma pergunta, uma resposta em texto. Devolve (texto, nome do modelo). `data`: a resposta é só um JSON, e tem pressa."""
+def chat(cfg, system, text, tokens=6000, data=False, wait=None):
+    """Uma pergunta, uma resposta em texto. Devolve (texto, nome do modelo). `data`: a resposta é só um JSON, e tem pressa. `wait`: texto curto, com pressa também, e quantos segundos vale esperar."""
     who = provider(cfg)
     if who == "Claude":
         model = cfg["claude_model"]
-        d = _claude(cfg, {"model": model, "max_tokens": tokens, "system": system, "messages": [{"role": "user", "content": text}]}, SOON if data else ALONE)
+        d = _claude(cfg, {"model": model, "max_tokens": tokens, "system": system, "messages": [{"role": "user", "content": text}]}, wait or (SOON if data else ALONE))
         out = "\n".join(b["text"] for b in d.get("content", []) if b.get("type") == "text")
     elif who == "Gemini":
         d, model = _gemini(cfg["gemini_key"], {"system_instruction": {"parts": [{"text": system}]}, "contents": [{"role": "user", "parts": [{"text": text}]}],
                                                "generationConfig": {"maxOutputTokens": tokens + 4000}},
-                           {"responseMimeType": "application/json", **LIGHT} if data else None, SOON if data else LONG)
+                           {"responseMimeType": "application/json", **LIGHT} if data else LIGHT if wait else None, wait or (SOON if data else LONG))
         parts = (((d.get("candidates") or [{}])[0].get("content") or {}).get("parts")) or []
         out = "\n".join(p["text"] for p in parts if p.get("text") and not p.get("thought"))
     else:
