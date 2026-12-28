@@ -22,6 +22,7 @@ Coach pessoal de League of Legends que roda no seu PC. Ele:
 - **filma as suas partidas sozinho**, em qualquer modo e com o som do jogo, e no fim corta em vídeo os highlights e, nas filas que o coach analisa, os seus erros. Você escolhe quais modos ele filma, e não precisa abrir o replay;
 - monta um **quadro de highlights** com as suas melhores jogadas: sequência de abates, objetivo roubado, backdoor, um contra dois;
 - desenha a **trajetória do seu elo**, partida por partida e temporada por temporada;
+- abre com o **seu ano, dia por dia**, a hora em que você joga melhor e **com quem você ganha**;
 - no fim da partida, dá a **nota dos dez**, desenha a **chance de vitória minuto a minuto** e mostra num mapa **onde você mais morre**. E tem os botões **Me xinga** e **Me elogia**;
 - mede cada fase do seu jogo, de sete em sete minutos, compara com o seu elo e escolhe as três coisas que mais valem treino;
 - guarda um **caderno de confrontos**: o seu histórico contra cada campeão e o que você anotou sobre ele, que reaparece na próxima seleção contra o mesmo rival.
@@ -308,10 +309,21 @@ Modo novo é reconhecido pelo mapa, então o app já abre com o que dá para sab
 A lista traz tudo o que o histórico do seu cliente do LoL guarda, de qualquer modo, com um filtro no alto e a contagem de cada um. Só aparecem os modos que você já jogou. Em cima da lista fica o resumo do filtro: vitórias, KDA, tempo de jogo e os campeões que você mais joga nele. Partida refeita aparece na lista e fica fora da conta.
 
 - **As que o coach analisa** (Solo/duo e Flex, ou as filas que você marcar em Ajustes) abrem na análise de sempre.
-- **As outras** abrem o placar, com todos os jogadores: nota, abates, dano, ouro, farm e itens. A nota ali sai só do próprio placar. No ARAM: Desordem, também as cartas de cada um, com o tier. Na Arena, os times pela colocação. Os nomes e os números dos outros jogadores chegam na primeira vez que você abre, então nessa hora o cliente precisa estar aberto.
+- **As outras** abrem o placar, com todos os jogadores: nota, abates, dano, ouro, farm e itens. A nota ali sai só do próprio placar. No ARAM: Desordem, também as cartas de cada um, com o tier. Na Arena, os times pela colocação. Os nomes e os números dos outros jogadores o app busca aos poucos, com o cliente aberto. Se você abrir uma partida antes disso, ele busca na hora.
 - **Uma coisa não se mistura com a outra.** ARAM, normal e os demais modos não entram nas suas médias, no estilo, no gráfico de elo nem na conferência da previsão. O Jogo Dinâmico também fica de fora do coach, porque ouro, ondas e objetivos têm outro ritmo.
 
 Na primeira vez, o app lê em segundo plano tudo o que o cliente soltar, até pelo menos o começo do ano passado. Dali em diante, cada partida entra sozinha, um ou dois minutos depois do fim.
+
+## Início
+
+No alto fica a arte do campeão que você mais joga, com o seu elo, a nota média, a taxa de vitória e o KDA das partidas que o coach analisou. Embaixo:
+
+- **Últimas partidas,** com a nota e o lugar entre os dez em cada uma.
+- **Seu ano, dia por dia.** Um quadrado para cada dia das últimas 26 semanas: azul é dia com mais vitórias, vermelho é dia com mais derrotas, e a cor fica mais forte até três de diferença. Passe o mouse para ver o placar do dia.
+- **A hora em que você joga melhor.** Quem procura o melhor horário entre dezenas sempre acha um, mesmo que os resultados sejam sorteados. Por isso o app embaralha os seus resultados 400 vezes e refaz a busca: um horário só aparece se o acaso chega tão longe em no máximo 5% delas. Sem isso, a tela diz que a diferença cabe na sorte e mostra só as partes do dia. Precisa de umas 40 partidas.
+- **Com quem você ganha:** quem apareceu do seu lado em quatro partidas ou mais, com a taxa de vitória e as rotas dos dois. Quem apareceu uma ou duas vezes é coincidência da fila, e a partida conta como sozinho. Na Arena, só vale a dupla.
+
+O calendário, a hora e as duplas contam todos os modos, menos contra bots, treino, personalizada e partida refeita. Para saber quem jogou com você, o app pede ao cliente do LoL o placar inteiro de cada partida dos últimos seis meses, uma por segundo, só com você fora da fila e da partida. Acontece uma vez, e de quebra o placar passa a abrir com o cliente fechado. Fica tudo no seu PC. Quem escondeu o nome fica de fora.
 
 ## Raio-X dos jogadores
 
@@ -588,6 +600,7 @@ fita/odds.py        chance de vitória minuto a minuto, depois da partida
 fita/tens.py        a nota dos dez e o melhor em campo
 fita/graves.py      o mapa de onde você morre
 fita/roast.py       Me xinga e Me elogia
+fita/year.py        o Início: calendário, melhor horário e com quem você ganha
 fita/service.py     sincronização e agendamento
 fita/config.py      ajustes e onde ficam os dados
 fita/db.py          banco local (SQLite)

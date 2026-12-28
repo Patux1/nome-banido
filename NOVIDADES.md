@@ -2,6 +2,15 @@
 
 O que está aqui aparece no aviso de versão nova, dentro do app. Uma linha por item, na linguagem de quem joga.
 
+## 1.1.27
+
+- **Início novo**, com a arte do campeão que você mais joga atrás do seu nome, a sua nota média e a nota de cada uma das últimas partidas.
+- **Seu ano, dia por dia:** um quadrado para cada dia das últimas 26 semanas, azul nos dias de mais vitórias e vermelho nos de mais derrotas.
+- **A hora em que você joga melhor**, e a pior. Só aparece quando não dá para explicar pela sorte.
+- **Com quem você ganha:** a sua taxa com cada pessoa que se repete no seu time, e sozinho. Na primeira vez, deixe o cliente do LoL aberto por uns minutos, fora de partida, para o app ler quem jogou com você.
+- A nota também aparece na lista de Partidas, em todos os modos menos na Arena.
+- O placar das partidas dos outros modos agora abre com o cliente do LoL fechado, depois que o app já leu.
+
 ## 1.1.26
 
 - **Como foi**, a aba que abre a análise da partida: a chance de vitória minuto a minuto, com os trechos que mais mudaram o jogo e o que cada time fez ali. Clique no gráfico para ver aquele minuto no mapa.

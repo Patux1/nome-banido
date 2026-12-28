@@ -7,7 +7,7 @@ const TIER = { IRON: "Ferro", BRONZE: "Bronze", SILVER: "Prata", GOLD: "Ouro", P
 // "Você joga no meio", "Melhores picks para jogar de suporte"
 const AT = { TOP: "no topo", JUNGLE: "na selva", MIDDLE: "no meio", BOTTOM: "de atirador", UTILITY: "de suporte" };
 const APEX = ["MASTER", "GRANDMASTER", "CHALLENGER"];                         // elos sem divisão
-let S = null, D = null, pick = { role: null, enemy: "", mode: "equilibrado", champ: null, foes: [] }, wasBusy = false, wasClimbing = false;
+let S = null, D = null, pick = { role: null, enemy: "", mode: "equilibrado", champ: null, foes: [] }, wasBusy = false, wasClimbing = false, wasCrewing = false;
 
 // ---------- utilidades ----------
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -44,7 +44,7 @@ const champ = (id, size = 44) => pic(D.champs[id] ? `${cdn()}/champion/${D.champ
 const icon = (id, size = 38) => pic(`${cdn()}/item/${id}.png`, D.items[id]?.name || "Item", size);
 const myName = () => (S.riot_id || "").split("#")[0];
 // o ícone da sua conta. Um recém-lançado pode não estar no Data Dragon do patch: aí ele vem do CommunityDragon. Sem ícone conhecido ficam as iniciais
-const mePic = (size = 58) => `<span class="pic" id="me" data-icon="${S.icon ?? ""}" style="--s:${size}px" title="${esc(myName())}">${esc(myName().replace(/[^\p{L}]/gu, "").slice(0, 2))}${S.icon == null ? "" : `<img src="${cdn()}/profileicon/${+S.icon}.png" alt="Ícone da sua conta" onerror="this.onerror=()=>this.remove();this.src='https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/profile-icons/${+S.icon}.jpg'">`}</span>`;
+const mePic = (size = 74) => `<span class="pic" id="me" data-icon="${S.icon ?? ""}" style="--s:${size}px" title="${esc(myName())}">${esc(myName().replace(/[^\p{L}]/gu, "").slice(0, 2))}${S.icon == null ? "" : `<img src="${cdn()}/profileicon/${+S.icon}.png" alt="Ícone da sua conta" onerror="this.onerror=()=>this.remove();this.src='https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/profile-icons/${+S.icon}.jpg'">`}</span>`;
 const ARROW = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="m4 2 4 4-4 4"/></svg>';
 const GLYPH = {
   TOP: '<path d="M3 17V3h14l-4 4H7v6z" fill="currentColor"/><path d="M17 8v9H8"/>', JUNGLE: '<path d="M10 18C9 12 7 7 3 3c5 2 7 6 7 9 0-4 1-8 5-10-2 5-1 7-2 10 1-2 2-3 4-4-2 4-4 7-7 10z" fill="currentColor"/>',
@@ -104,6 +104,9 @@ async function refresh() {
   if ($("#elo") && (climbing || wasClimbing)) eloBox();
   if (location.hash === "#partidas" && boardOf.drawn && (S.board !== boardOf.seen || climbing !== boardOf.reading)) viewGames();
   wasClimbing = climbing;
+  const crewing = !!S.jobs.crew?.running;            // o quadro das duplas vai se enchendo enquanto o app lê quem jogou com você
+  if ((crewing || wasCrewing) && $(".mates")) crewBox();
+  wasCrewing = crewing;
   const busy = sync.running || meta.running || reread.running || byElo.running;
   if (wasBusy && !busy) { wasBusy = false; if (!location.hash.startsWith("#ajustes")) route(); }
   wasBusy = busy;
@@ -389,35 +392,36 @@ function inGame(n) {
 }
 
 // ---------- partidas ----------
+/** A nota da partida e o lugar entre os dez. */
+const markOf = g => g.note == null ? "" : `<b class="${noteTone(g.note)}">${note1(g.note)}</b><small class="${g.best ? "crown" : ""}">${g.best === "campo" ? "melhor em campo" : g.best ? "melhor do time" : `${g.place}º ${(g.of || 10) === 10 ? "dos dez" : `de ${g.of}`}`}</small>`;
 const gameRow = g => `<a class="game ${g.win ? "win" : "loss"}" href="#partida/${g.id}">
     <span class="vs">${champ(g.champ, 46)}${g.opp ? champ(g.opp, 26) : ""}</span>
-    <span><b class="${g.win ? "up" : "down"}">${g.win ? "Vitória" : "Derrota"}</b><small>${esc(cname(g.champ))}</small>${g.label ? modeOf(g.label) : ""}</span>
+    <span><b class="${g.win ? "up" : "down"}">${g.win ? "Vitória" : "Derrota"}</b><small>${esc(cname(g.champ))}<i class="since">, ${ago(g.ts)}</i></small>${g.label ? modeOf(g.label) : ""}</span>
     <span class="num"><b>${g.kda.join(" / ")}</b><small>${nf((g.kda[0] + g.kda[2]) / Math.max(1, g.kda[1]), 1)} de KDA</small></span>
     <span class="num farm"><b>${g.cs}</b><small>${nf(g.cs / g.duration * 60, 1)} por min</small></span>
     <span class="bag">${g.items.map(i => i ? icon(i, 28) : '<span class="pic" style="--s:28px"></span>').join("")}</span>
     <span class="err">${esc(g.top || "Nada grave nesta")}${g.high ? `<small class="best">${esc(g.high)}</small>` : ""}${g.live ? `<small>${filmed(g.id) ? "com vídeo" : "acompanhada ao vivo"}</small>` : ""}</span>
+    <span class="num mark">${markOf(g)}</span>
     <span class="dim ago">${ago(g.ts)}${g.label ? `<small>${esc(g.label)}</small>` : ""}</span></a>`;
 const noGames = () => `<div class="empty"><h2>Nenhuma partida ainda</h2><p>${S.client_open ? "O cliente está aberto. Se ele acabou de abrir, aguarde alguns segundos." : "Abra o cliente do LoL e faça login. O Nome Banido o encontra sozinho, busca o seu histórico e analisa partida por partida."}</p>${S.jobs.sync.error ? `<p class="down">${esc(S.jobs.sync.error)}</p>` : ""}<button class="btn main" id="pull">Procurar agora</button></div>`;
 const wirePull = () => { if ($("#pull")) $("#pull").onclick = async () => { await api("/api/sync", {}); refresh(); }; };
 // ---------- início ----------
 async function viewHome() {
-  const [l, v, k, hs] = await Promise.all([api("/api/matches"), api("/api/style"), api("/api/macro"), api("/api/highlights?last=10"), loadFilm()]), top = hs.find(h => filmOf(boardClip(h))) || hs[0]; main.onclick = null;
+  const [l, v, k, hs, y] = await Promise.all([api("/api/matches"), api("/api/style"), api("/api/macro"), api("/api/highlights?last=10"), api("/api/year").catch(() => null), loadFilm()]), top = hs.find(h => filmOf(boardClip(h))) || hs[0]; main.onclick = null;
   if (!l.length) { main.innerHTML = `<h1>Início</h1>${noGames()}`; wirePull(); return; }
-  const rank = S.rank.find(r => r.queueType === "RANKED_SOLO_5x5"), avg = f => l.reduce((a, g) => a + f(g), 0) / l.length;
-  const wins = l.filter(g => g.win).length, by = {}, e = v.errors[0], n = v.reviewed;
+  const rank = S.rank.find(r => r.queueType === "RANKED_SOLO_5x5"), by = {}, e = v.errors[0], n = v.reviewed;
   l.forEach(g => { const c = by[g.champ] ||= { id: g.champ, n: 0, w: 0, k: [0, 0, 0] }; c.n++; c.w += g.win; g.kda.forEach((x, i) => c.k[i] += x); });
   const pool = Object.values(by).sort((a, b) => b.n - a.n).slice(0, 5), kda = k => nf((k[0] + k[2]) / Math.max(1, k[1]), 1);
-  main.innerHTML = `${S.film?.able && S.film.on && !S.config.film_told ? `<div class="note" id="told"><p>As suas partidas são filmadas, agora em todos os modos: só a janela e o som do LoL. Discord, música e microfone ficam de fora, e fica tudo no seu PC. No fim sobram os clipes dos highlights e, nas filas que o coach analisa, os dos erros. O resto é apagado.</p><span class="row"><button class="btn main" data-told="1">Combinado</button><a class="btn" href="#ajustes">Escolher os modos</a><button class="btn" data-told="">Não filmar</button></span></div>` : ""}${tiltBox(S.tilt)}<section class="hero">${mePic()}
-      <div><h1 class="named">${esc(myName())}${rank ? crest({ tier: rank.tier, div: rank.rank, lp: rank.leaguePoints }, 30) : ""}</h1><p class="rank">${rank ? `<b>${rankName(rank)}</b>, ${rank.leaguePoints} PDL <span class="dim num">${rank.wins} vitórias e ${rank.losses} derrotas</span>` : '<span class="dim">Sem elo na solo/duo</span>'}</p></div>
-      <div class="form"><span class="dim">Últimas partidas, a mais nova à direita</span><div class="streak" role="img" aria-label="${l.slice(0, 10).reverse().map(g => g.win ? "vitória" : "derrota").join(", ")}">${l.slice(0, 10).reverse().map(g => `<i class="${g.win ? "w" : ""}">${g.win ? "V" : "D"}</i>`).join("")}</div></div></section>
-    <dl class="stats num"><div><dt>Vitórias em ${l.length} jogos</dt><dd>${nf(wins / l.length * 100)}%</dd></div><div><dt>KDA</dt><dd>${kda([0, 1, 2].map(i => l.reduce((a, g) => a + g.kda[i], 0)))}</dd></div>
-      <div><dt>Farm por minuto</dt><dd>${nf(avg(g => g.cs / g.duration * 60), 1)}</dd></div><div><dt>Mortes por jogo</dt><dd>${nf(avg(g => g.kda[1]), 1)}</dd></div></dl>
-    <div class="cols home"><section class="panel elo" id="elo" hidden></section><div class="stack"><section class="panel"><div class="headline"><h2>Últimas partidas</h2><a href="#partidas">Ver todas</a></div><div class="games short" style="margin:0">${l.slice(0, 6).map(gameRow).join("")}</div></section>
-        <section class="panel"><div class="headline"><h2>Seus campeões</h2><a href="#escolher">Encontrar outro</a></div><ul class="mini">${pool.map(c => `<li>${champ(c.id, 40)}<span><b>${esc(cname(c.id))}</b><small>${games(c.n)}</small></span><span class="num"><b>${nf(c.w / c.n * 100)}%</b><small>${kda(c.k)} de KDA</small></span></li>`).join("")}</ul></section></div>
-      <div class="stack">${k.top?.length ? `<section class="panel"><div class="headline"><h2>${k.focus ? "Em treino" : "Treinar primeiro"}</h2><a href="#coach">Abrir o coach</a></div>${k.focus ? `<h3>${esc(k.focus.title)}</h3><p class="dim" style="margin:4px 0 10px">${k.focus.games.length ? `Na meta em ${k.focus.games.filter(g => g[1]).length} de ${k.focus.games.length} partidas desde que você começou.` : "A próxima partida já conta."}</p>` : `<ol class="top3">${k.top.map(t => `<li>${esc(t.title)}</li>`).join("")}</ol>`}</section>` : ""}
+  main.innerHTML = `${coverBox(l, rank)}${S.film?.able && S.film.on && !S.config.film_told ? `<div class="note" id="told"><p>As suas partidas são filmadas, agora em todos os modos: só a janela e o som do LoL. Discord, música e microfone ficam de fora, e fica tudo no seu PC. No fim sobram os clipes dos highlights e, nas filas que o coach analisa, os dos erros. O resto é apagado.</p><span class="row"><button class="btn main" data-told="1">Combinado</button><a class="btn" href="#ajustes">Escolher os modos</a><button class="btn" data-told="">Não filmar</button></span></div>` : ""}${tiltBox(S.tilt)}
+    <div class="cols home"><div class="stack"><section class="panel"><div class="headline"><h2>Últimas partidas</h2><a href="#partidas">Ver todas</a></div><div class="games short" style="margin:0">${l.slice(0, 6).map(gameRow).join("")}</div></section>
+        <section class="panel elo" id="elo" hidden></section>
+        ${top ? `<section class="panel"><div class="headline"><h2>Sua melhor jogada recente</h2><a href="#highlights">Ver todas</a></div><div class="lastbest">${clipBox(boardClip(top))}<div><h3>${esc(top.title)}</h3><p class="dim">${esc(top.text)}</p><small class="dim">${esc(cname(top.champ))}, ${esc(top.mode_name)}, ${ago(top.ts)}</small></div></div></section>` : ""}
         ${e ? `<section class="panel"><h2>O que mais custa caro</h2><h3>${esc(e.title)}</h3><p class="dim" style="margin:4px 0 10px">Aconteceu em ${e.hits.length} das últimas ${n} partidas${e.cost ? `, e custou uns ${nf(e.cost)} de ouro somando todas` : ""}.</p>
-          <div class="reel" role="img" aria-label="${e.hits.length} de ${n} partidas">${Array.from({ length: n }, (_, i) => `<i class="${e.hits.includes(n - 1 - i) ? "hit" : ""}"></i>`).join("")}</div><p style="margin-top:12px">${esc(e.drill)}</p></section>` : ""}
-        ${top ? `<section class="panel"><div class="headline"><h2>Sua melhor jogada recente</h2><a href="#highlights">Ver todas</a></div><div class="lastbest">${clipBox(boardClip(top))}<div><h3>${esc(top.title)}</h3><p class="dim">${esc(top.text)}</p><small class="dim">${esc(cname(top.champ))}, ${esc(top.mode_name)}, ${ago(top.ts)}</small></div></div></section>` : ""}</div></div>`;
+          <div class="reel" role="img" aria-label="${e.hits.length} de ${n} partidas">${Array.from({ length: n }, (_, i) => `<i class="${e.hits.includes(n - 1 - i) ? "hit" : ""}"></i>`).join("")}</div><p style="margin-top:12px">${esc(e.drill)}</p></section>` : ""}</div>
+      <div class="stack">${yearBox(y)}${matesBox(y)}
+        <section class="panel"><div class="headline"><h2>Seus campeões</h2><a href="#escolher">Encontrar outro</a></div><ul class="mini">${pool.map(c => `<li>${champ(c.id, 40)}<span><b>${esc(cname(c.id))}</b><small>${games(c.n)}</small></span><span class="num"><b>${nf(c.w / c.n * 100)}%</b><small>${kda(c.k)} de KDA</small></span></li>`).join("")}</ul></section>
+        ${k.top?.length ? `<section class="panel"><div class="headline"><h2>${k.focus ? "Em treino" : "Treinar primeiro"}</h2><a href="#coach">Abrir o coach</a></div>${k.focus ? `<h3>${esc(k.focus.title)}</h3><p class="dim" style="margin:4px 0 10px">${k.focus.games.length ? `Na meta em ${k.focus.games.filter(g => g[1]).length} de ${k.focus.games.length} partidas desde que você começou.` : "A próxima partida já conta."}</p>` : `<ol class="top3">${k.top.map(t => `<li>${esc(t.title)}</li>`).join("")}</ol>`}</section>` : ""}
+</div></div>`;
   wireClips(); eloBox();
   main.onclick = async e => {
     const b = e.target.closest("[data-told]"); if (!b) return;

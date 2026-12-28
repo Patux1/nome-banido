@@ -810,9 +810,52 @@ def fake_board(svc):
             g["gameDuration"] = 92
             g["participants"][0]["stats"].update(kills=0, deaths=0, assists=0, totalMinionsKilled=0, totalDamageDealtToChampions=0, goldEarned=500, win=False, gameEndedInEarlySurrender=True, item1=0, item2=0, item3=0, item4=0, item5=0)
         board.keep(db, who, [g])
-        l = [dict(board.score(p), side=p["teamId"], who=i["player"]["gameName"], me=i["player"]["puuid"] == who) for p, i in zip(g["participants"], g["participantIdentities"])]
+        l = [dict(board.score(p), side=p["teamId"], who=i["player"]["gameName"], id=i["player"]["puuid"], me=i["player"]["puuid"] == who) for p, i in zip(g["participants"], g["participantIdentities"])]
         db.run("UPDATE board SET more=? WHERE who=? AND match_id=?", pack(l), who, f"BR1_{g['gameId']}")
     board.learn(svc)
+
+
+PALS = (("Capivara", "JUNGLE", .27, .16), ("Bolovo", "TOP", .16, .02), ("Pastel", "UTILITY", .13, -.16))          # os amigos do demo: nome, rota, em que parte das partidas aparecem e o quanto ajudam
+
+
+def fake_year(svc):
+    """Os meses de antes: só o placar, com alguns amigos que se repetem, dias cheios e dias sem jogo, e um horário bom e um ruim de verdade."""
+    from datetime import datetime, timedelta
+
+    from . import board
+    from .db import pack, unpack
+    db, who, r = svc.db, svc.db.get("owner"), random.Random(2027)
+    save = lambda mid, l: db.run("UPDATE board SET more=? WHERE who=? AND match_id=?", pack(l), who, mid)
+
+    def pal(l, n, name):
+        l[n].update(who=name, id="amigo-" + name)
+    for row in db.all("SELECT match_id, queue, ts, champ, win, duration, raw FROM mine"):          # as analisadas também entram, com o amigo na rota dele
+        ps = unpack(row["raw"])["info"]["participants"]
+        me = next(p for p in ps if p["championId"] == row["champ"] and bool(p["win"]) == bool(row["win"]))
+        l = [dict(board.score({"championId": p["championId"], "stats": p}), side=p["teamId"], who="" if p is me else NICKS[n], id=f"{row['match_id']}-{n}", me=p is me) for n, p in enumerate(ps)]
+        for name, role, often, _ in PALS:
+            n = next(n for n, p in enumerate(ps) if p["teamId"] == me["teamId"] and p["teamPosition"] == role)
+            if ps[n] is not me and r.random() < 1.7 * often:
+                pal(l, n, name)
+        x = dict(board.told(svc, row), who=who, spells="[]")
+        db.run(f"INSERT OR REPLACE INTO board({board.COLS}) VALUES({','.join('?' * len(board.COLS.split(',')))})", *(x[c] for c in board.COLS.split(",")))
+        save(row["match_id"], l)
+    now, gid = datetime.now(), 6000000
+    for back in range(13, 180):
+        if r.random() < .47:
+            continue
+        for _ in range(r.choice((1, 1, 2, 2, 3, 4))):
+            hour, gid = r.choice((0, 1, 1, 2, 14, 16, 18, 19, 20, 20, 21, 21, 22, 22, 23)), gid - 1
+            here = [p for p in PALS if r.random() < p[2]]
+            odds = .5 + (.2 if 20 <= hour <= 22 else -.24 if hour <= 2 else 0) + sum(p[3] for p in here)
+            queue, mode = r.choice(((420, "CLASSIC"),) * 5 + ((450, "ARAM"), (2400, "KIWI"), (400, "CLASSIC")))
+            at = (now - timedelta(days=back)).replace(hour=hour, minute=r.randrange(60), second=0, microsecond=0)
+            g = scoreboard(gid, queue, mode, int(at.timestamp() * 1000), r.choice((103, 103, 61, 134, 51)), r.random() < odds)
+            board.keep(db, who, [g])
+            l = [dict(board.score(p), side=p["teamId"], who=i["player"]["gameName"], id=i["player"]["puuid"], me=i["player"]["puuid"] == who) for p, i in zip(g["participants"], g["participantIdentities"])]
+            for n, p in enumerate(here):
+                pal(l, n + 1, p[0])
+            save(f"BR1_{gid}", l)
 
 
 def fake_plays(svc):

@@ -4,12 +4,13 @@ Aqui fica só o placar de cada uma, que é o que o próprio histórico já traz,
 Rift, nas filas marcadas em Ajustes, e nada daqui entra nas médias, no estilo ou no gráfico de elo.
 """
 import json
+import time
 from collections import Counter
 
 from . import modes, tens
 from .arena import MODE as ARENA
 from .cards import MODE as CHAOS
-from .client import ClientError
+from .client import ClientClosed, ClientError
 from .db import pack, unpack
 from .modes import KINDS
 
@@ -123,15 +124,54 @@ def view(svc, want="", size=40):
         champs.setdefault(r["champ"], []).append(bool(r["win"]))
     add = lambda k: sum(r[k] for r in real)
     high = {p["match_id"]: len(json.loads(p["data"])["high"]) for p in db.all("SELECT match_id, data FROM plays WHERE who=?", who)}
-    return {"kind": want, "kinds": [[k, t, count[k]] for k, t in KINDS.items() if count[k]], "total": len(l), "of": len(some), "rows": [dict(line(svc, r, named), deep=r["match_id"] in deep, high=high.get(r["match_id"], 0)) for r in some[:size]],
+    return {"kind": want, "kinds": [[k, t, count[k]] for k, t in KINDS.items() if count[k]], "total": len(l), "of": len(some), "rows": [dict(line(svc, r, named), deep=r["match_id"] in deep, high=high.get(r["match_id"], 0), **({} if r["match_id"] in deep else mark(db, who, r))) for r in some[:size]],
             "plain": want == "normal" and any(r["queue"] == 400 and r["match_id"] not in deep for r in some),
             "sum": {"n": len(real), "wins": add("win"), "kda": [add("k"), add("d"), add("a")], "time": add("duration"),
                     "champs": [[c, len(w), sum(w)] for c, w in sorted(champs.items(), key=lambda x: -len(x[1]))[:3]]} if real else None}
 
 
+def mark(db, who, r):
+    """A sua nota numa partida que o coach não analisa, quando o placar inteiro dela já está guardado."""
+    x = None if r["early"] or MODES.get(r["mode"]) == "arena" else db.one("SELECT more FROM board WHERE who=? AND match_id=?", who, r["match_id"])
+    l = unpack(x["more"]) if x and x["more"] else []
+    me = next((n for n, p in enumerate(l) if p["me"]), None)
+    got = tens.plain([{**{k: p[k] for k in ("k", "d", "a", "dmg", "gold")}, "ours": p["side"] == l[me]["side"]} for p in l]) if me is not None else []
+    return dict(zip(("note", "rank", "best"), got[me]), of=len(l)) if got else {}
+
+
 def newest(db, who):
     """A partida mais nova que o app conhece, de qualquer modo."""
     return db.one("SELECT match_id, ts, queue FROM board WHERE who=? ORDER BY ts DESC LIMIT 1", who)
+
+
+def whole(client, mid, who):
+    """O placar com todos os jogadores, pedido ao cliente do LoL: uma partida por vez."""
+    g = client.get(f"/lol-match-history/v1/games/{int(mid.rsplit('_', 1)[1])}")
+    ids = {i.get("participantId"): i.get("player") or {} for i in g.get("participantIdentities") or []}
+    out = []
+    for p in g.get("participants") or []:
+        pl = ids.get(p.get("participantId")) or {}
+        out.append(dict(score(p), side=p.get("teamId"), who=pl.get("gameName") or pl.get("summonerName") or "", id=pl.get("puuid") or "", me=pl.get("puuid") == who))
+    return out
+
+
+def fill(svc, job, todo, slow=1.):
+    """Busca com calma o placar inteiro das partidas que ainda só têm a sua linha. Para assim que você entra na fila ou fecha o cliente, e continua de onde parou."""
+    who = svc.db.get("owner")
+    job.total = len(todo)
+    for n, mid in enumerate(todo):
+        if not svc.free() or svc.db.get("owner") != who:
+            break
+        job.done, job.text = n, f"Lendo quem jogou com você ({n + 1} de {len(todo)})"
+        try:
+            l = whole(svc.client, mid, who)
+        except ClientClosed:
+            break
+        except (ClientError, KeyError, TypeError, ValueError, AttributeError) as e:          # antiga demais, ou veio torta: fica marcada como vista, e abrir o placar tenta de novo
+            print(f"! o placar de {mid} não veio: {e!r}")
+            l = []
+        svc.db.run("UPDATE board SET more=? WHERE who=? AND match_id=?", pack(l), who, mid)
+        time.sleep(slow)
 
 
 def notes(svc, mid, l, teams, ours):
@@ -157,11 +197,7 @@ def game(svc, mid):
     l = unpack(row["more"]) if row["more"] else []
     if not l:
         try:
-            g = svc.client.get(f"/lol-match-history/v1/games/{int(mid.rsplit('_', 1)[1])}")
-            ids = {i.get("participantId"): i.get("player") or {} for i in g.get("participantIdentities") or []}
-            for p in g.get("participants") or []:
-                pl = ids.get(p.get("participantId")) or {}
-                l.append(dict(score(p), side=p.get("teamId"), who=pl.get("gameName") or pl.get("summonerName") or "", me=pl.get("puuid") == who))
+            l = whole(svc.client, mid, who)
         except ClientError as e:
             why = "Abra o cliente do LoL para ver o placar com todos os jogadores." if not svc.client.is_open() else str(e)
         if l:

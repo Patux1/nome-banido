@@ -136,6 +136,7 @@ class App:
                 d.fake_diary(self.db)
             if not self.db.one("SELECT 1 FROM board LIMIT 1"):
                 d.fake_board(self.svc)
+                d.fake_year(self.svc)
             if not self.db.one("SELECT 1 FROM plays LIMIT 1"):
                 d.fake_plays(self.svc)
             return
@@ -154,6 +155,7 @@ class App:
         d.fake_elo(self.db, self.db.get("owner"))
         d.fake_diary(self.db)
         d.fake_board(self.svc)
+        d.fake_year(self.svc)
         d.fake_plays(self.svc)
 
     # --- rotas -------------------------------------------------------------------
@@ -250,12 +252,15 @@ class App:
             return svc.diary.book()
         if path == "/api/trust":                     # a previsão do draft contra o resultado
             return svc.diary.trust()
+        if path == "/api/year":                      # o calendário, a hora e as duplas do Início
+            return svc.year.view()
         if path == "/api/matches":
             out = []
             for r in self.db.all("SELECT match_id,ts,queue FROM mine ORDER BY ts DESC"):
                 rep = svc.report(r["match_id"])
                 out.append({"id": r["match_id"], "ts": r["ts"], "queue": r["queue"], "live": rep["live"],
                             **{k: rep[k] for k in ("champ", "opp", "role", "win", "kda", "cs", "duration", "items")},
+                            **({k: me[k] for k in ("note", "place", "best")} if (me := next((p for p in rep.get("ten") or [] if p["me"]), None)) else {}),
                             "top": rep["findings"][0]["title"] if rep["findings"] else None, "high": next((h["title"] for h in rep.get("high") or [] if h["score"] >= 45), None)})
             return out
         if path == "/api/board":                     # todas as partidas, de qualquer modo

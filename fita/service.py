@@ -38,6 +38,7 @@ from .stats import DIM_NAMES, DIMS, Engine
 from .tailor import Tailor
 from .teams import Teams
 from .xray import Xray
+from .year import Year, missing
 
 REPORT_VERSION = 9
 
@@ -70,10 +71,11 @@ class Service:
         self.radar, self.rest, self.cards, self.eye = Radar(self), Rest(self), Cards(self), Eye(self)
         self.xray, self.pace = Xray(self), Pace(self)
         self.hud.pace = self.pace.view
-        self.jobs = {"sync": Job(), "meta": Job(), "elo": Job(), "reread": Job(), "climb": Job()}
+        self.jobs = {"sync": Job(), "meta": Job(), "elo": Job(), "reread": Job(), "climb": Job(), "crew": Job()}
         self.lock, self.reading = threading.Lock(), threading.Lock()
         self.client_open = False
         self.diary = Diary(self)
+        self.year = Year(self)
         self.odd = set()                                 # os erros de leitura ao vivo que já foram para o fita.log
         self.done = None                                 # a última partida que chegou ao histórico com o app aberto: {id, at, champ, win}
 
@@ -83,7 +85,7 @@ class Service:
 
     # --- tarefas de fundo ----------------------------------------------------
     def start(self, name):
-        job, fn = self.jobs[name], {"sync": self._sync, "meta": self._meta, "elo": self._elo, "climb": self._climb}[name]
+        job, fn = self.jobs[name], {"sync": self._sync, "meta": self._meta, "elo": self._elo, "climb": self._climb, "crew": self._crew}[name]
         with self.lock:
             if job.running:
                 return False
@@ -411,6 +413,10 @@ class Service:
         ladder.climb(self, job)
         board.learn(self)
 
+    def _crew(self, job):
+        """Quem jogou com você em cada partida, para o Início dizer com quem você ganha."""
+        board.fill(self, job, missing(self.db, self.db.get("owner")))
+
     # --- meta ---------------------------------------------------------------------
     def _meta(self, job):
         self._static(job)
@@ -487,6 +493,10 @@ class Service:
                 if self.client_open and sync.ended and not sync.running and not sync.error and not self.cfg.demo and not climb.running and self.free() \
                         and not ladder.read(self.db, self.db.get("owner"), near=True) and not (climb.ended and now - climb.ended < 1800):
                     self.start("climb")
+                crew = self.jobs["crew"]
+                if self.client_open and sync.ended and not sync.running and not self.cfg.demo and not climb.running and not crew.running and self.free() and not (crew.ended and now - crew.ended < 120) \
+                        and missing(self.db, self.db.get("owner")):
+                    self.start("crew")
                 elo = self.jobs["elo"]
                 if self.elo() and self.db.get("meta_at") and self.stale_elo() and not elo.running and not (elo.error and now - (elo.ended or 0) < 900):
                     self.start("elo")

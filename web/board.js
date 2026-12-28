@@ -13,7 +13,7 @@ const boardRow = g => `<a class="game ${g.early ? "void" : g.win ? "win" : "loss
     <span class="num farm"><b>${g.cs}</b><small>${perMin(g)} por min</small></span>
     <span class="bag">${bagOf(g.items)}</span>
     <span class="err"><span class="dim">${clock(g.duration)} de jogo${g.dmg ? `, ${nf(g.dmg)} de dano` : ""}</span>${handOf(g.cards)}${g.high ? `<small class="best">${g.high === 1 ? "1 highlight" : `${g.high} highlights`}</small>` : ""}</span>
-    <span class="dim ago">${ago(g.ts)}<small>${esc(g.name)}</small></span></a>`;
+    <span class="num mark">${markOf({ ...g, place: g.rank })}</span><span class="dim ago">${ago(g.ts)}<small>${esc(g.name)}</small></span></a>`;
 async function viewGames() {
   boardOf.seen = S.board; boardOf.reading = !!S.jobs.climb?.running; boardOf.drawn = false;
   const [b, deep] = await Promise.all([api(`/api/board?kind=${boardOf.kind}&n=${boardOf.n}`), api("/api/matches"), loadFilm()]), by = Object.fromEntries(deep.map(g => [g.id, g]));
