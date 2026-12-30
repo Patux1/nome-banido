@@ -74,7 +74,7 @@ const PHONE = window.PHONE = {
   feel(n) {
     const d = n.draft, is = { phase: n.phase, ban: !!d?.ban?.now, turn: !!(d?.turn?.now && !d.ban) };
     if (is.phase === "ChampSelect" && this.was.phase !== "ChampSelect") {
-      Object.assign(this, { mark: 0, peek: false, spell: null, find: "", rival: 0, book: null });
+      Object.assign(this, { mark: 0, peek: false, spell: null, find: "", rival: 0, book: null, wrote: null });
       if (this.was.phase && !HERE()) location.hash = "#agora";
     }
     if (is.ban && !this.was.ban || is.turn && !this.was.turn) this.ring("vez");
@@ -207,8 +207,8 @@ const PHONE = window.PHONE = {
     if (d.aram) out.push(["banco", this.bench(d)]);
     const lane = d.locked && d.role && !d.loose;                               // só onde existe rota
     if (lane) {
-      out.push(["resumo", briefBox(d.brief, n.ai) || (d.foe ? "" : '<p class="note">O seu rival ainda não apareceu. O resumo da rota entra aqui quando ele aparecer.</p>')]);
-      const foes = this.others(d.foe, d.enemies); if (foes.length) out.push(["notas", el => this.notes(el, foes, d.foe, d.duel)]);
+      const foes = this.others(d.foe, d.enemies);
+      out.push(...this.reading(briefBox(d.brief, n.ai) || (d.foe ? "" : '<p class="note">O seu rival ainda não apareceu. O resumo da rota entra aqui quando ele aparecer.</p>'), foes, d.foe, d.duel));
     }
     out.push(["feiticos", this.spells(d)]);
     if (mine) out.push(["mandou", d.arena ? sentBox(d, d.champ, "ARENA", null, n) + arenaSheet(d.sheet) : d.aram ? sentBox(d, d.hover, "ARAM", null, n) : `<p class="said">${n.sent?.champ === mine ? esc(sentText(n.sent)) : S.config.auto_build ? "Enviando a build." : "O envio automático está desligado no PC. Escolha uma e importe."}</p>`]);
@@ -285,7 +285,12 @@ const PHONE = window.PHONE = {
   others: (foe, l) => [...new Set([foe, ...(l || [])].filter(Boolean).map(Number))],
   load(n) {
     const l = n.load, foes = this.others(l.foe, l.theirs);
-    return [["topo", this.versus(l.champ, l.foe, "Carregando", "A hora boa de ler com calma.")], ["resumo", briefBox(l.brief, n.ai)], ...(foes.length && l.foe ? [["notas", el => this.notes(el, foes, l.foe, l.duel)]] : [])];
+    return [["topo", this.versus(l.champ, l.foe, "Carregando", "A hora boa de ler com calma.")], ...this.reading(briefBox(l.brief, n.ai), l.foe ? foes : [], l.foe, l.duel)];
+  },
+  /** O resumo da rota e as suas anotações. Já anotou algo sobre ele? Então a sua letra vem primeiro. A ordem é decidida uma vez por partida, para a caixa não fugir do dedo enquanto você escreve. */
+  reading(brief, foes, foe, duel) {
+    if (foe && this.wrote?.foe !== foe) this.wrote = { foe, yes: !!duel?.text };
+    const two = [["resumo", brief], ...(foes.length ? [["notas", el => this.notes(el, foes, foe, duel)]] : [])]; return this.wrote?.yes ? two.reverse() : two;
   },
   versus: (me, foe, title, text) => `<header class="versushead">${champ(me, 56)}<div><h1>${title}</h1><p class="dim">${text}</p></div>${foe ? champ(foe, 56) : ""}</header>`,
   game(n) {
