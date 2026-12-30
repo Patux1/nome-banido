@@ -507,8 +507,8 @@ code{background:var(--edge);padding:1px 6px;font-size:14px;overflow-wrap:anywher
 /* a cor da vez: banir puxa para o vermelho, escolher puxa para o azul. Só mudam as tintas, e a tela inteira vai junto */
 body{transition:background-color .45s}
 [data-mood=ban]{--edge:#14090B;--bg:#1C0F12;--panel:#1C0F12;--well:#28161A;--raise:#371D22;--line:#4B2A2F;--gold:#EC9A91;--gold-line:#7E3F3F;--gold-wash:rgba(214,84,76,.13);--gold-ink:#22090A;--soft:#F3C6C0;--dim:#B09C9B}
-[data-mood=pick]{--edge:#07131C;--bg:#0C1C27;--panel:#0C1C27;--well:#112734;--raise:#183647;--line:#26495C;--gold:#86CBE6;--gold-line:#356B84;--gold-wash:rgba(79,160,196,.14);--gold-ink:#05161F;--soft:#C3E5F2;--dim:#97AAB4}
+[data-mood=pick]{--edge:#07131C;--bg:#0C1C27;--panel:#0C1C27;--well:#112734;--raise:#183647;--line:#26495C;--gold:#86CBE6;--gold-line:#356B84;--gold-wash:rgba(79,160,196,.14);--gold-ink:#05161F;--soft:#C3E5F2;--dim:#ABBCC6}
 [data-mood]::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:0;transition:opacity .45s}
-[data-mood=ban]::before{opacity:.5;background:radial-gradient(130% 62% at 50% 0,rgba(196,52,50,.5),rgba(150,38,42,.16) 55%,transparent 82%)}[data-mood=pick]::before{opacity:.5;background:radial-gradient(130% 62% at 50% 0,rgba(38,138,190,.5),rgba(28,102,148,.16) 55%,transparent 82%)}
-.myturn[data-mood]::before{opacity:1}
+[data-mood=ban]::before{opacity:.5;background:radial-gradient(130% 62% at 50% 0,rgba(196,52,50,.5),rgba(150,38,42,.16) 55%,transparent 82%)}[data-mood=pick]::before{opacity:.5;background:radial-gradient(130% 62% at 50% 0,rgba(38,138,190,.43),rgba(28,102,148,.16) 55%,transparent 82%)}
+.myturn[data-mood]::before{opacity:1}[data-mood=ban] .btn[data-pick]{border-color:#356B84;color:#86CBE6;font-weight:400}[data-mood=ban] .btn[data-pick]:hover{background:#86CBE6;color:#05161F}          /* no meio do ban, o que é de escolher continua azul */
 @media(prefers-reduced-motion:reduce){body,[data-mood]::before{transition:none}}
