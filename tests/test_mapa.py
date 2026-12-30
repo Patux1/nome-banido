@@ -527,7 +527,7 @@ class Clipes(unittest.TestCase):
     def test_video_sai_em_pedacos(self):
         import app
         a = mock.Mock(svc=self.s, db=self.s.db)
-        srv = ThreadingHTTPServer(("127.0.0.1", 0), app.handler(a, False))
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), app.handler(a))
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         self.addCleanup(srv.shutdown)
         d = self.dir / "Highlights"

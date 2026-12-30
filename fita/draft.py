@@ -1,7 +1,7 @@
 """Seleção de campeões: acompanha o cliente, sugere picks e manda a build que você escolher para o jogo.
 
 Só sugere, e sempre mais de uma opção. Quem escolhe, bane e trava é você. O que ele escreve no cliente:
-uma página de runas, um conjunto de itens e, quando você clica, os feitiços e o campeão.
+uma página de runas, um conjunto de itens e, quando você clica, os feitiços, o campeão e o ban.
 """
 import json
 import threading
@@ -23,6 +23,11 @@ POSITION = {"top": "TOP", "jungle": "JUNGLE", "middle": "MIDDLE", "bottom": "BOT
 def my_pick(s):
     """A sua escolha que ainda está aberta, do jeito que o cliente guarda. None se você já confirmou ou se o modo não tem escolha."""
     return next((a for turn in s.get("actions") or [] for a in turn if a.get("type") == "pick" and a.get("actorCellId") == s.get("localPlayerCellId") and not a.get("completed") and a.get("id") is not None), None)
+
+
+def my_ban(s):
+    """O seu ban que ainda está aberto. None se você já baniu, ou se o modo não tem ban."""
+    return next((a for turn in s.get("actions") or [] for a in turn if a.get("type") == "ban" and a.get("actorCellId") == s.get("localPlayerCellId") and not a.get("completed")), None)
 
 
 def deadline(t):
@@ -48,14 +53,14 @@ def read(s):
     spot = lambda p: POSITION.get(str(p.get("assignedPosition") or "").lower())
     shows = lambda p: p["championId"] or p.get("championPickIntent") or 0
     wish = lambda p: real(shows(p))
-    ban = [a for a in acts if a.get("type") == "ban" and a.get("actorCellId") == me["cellId"] and not a.get("completed")]
-    pick = my_pick(s)
+    pick, veto = my_pick(s), my_ban(s)
     picking = any(a.get("type") == "pick" and (a.get("completed") or a.get("isInProgress")) for a in acts)      # começou a escolha, acabou o ban
     phase = (s.get("timer") or {}).get("phase")
     done = {a.get("actorCellId") for a in acts if a.get("type") == "pick" and a.get("completed")}               # quem já confirmou: só com esses a build e a IA contam
     shown = phase in ("FINALIZATION", "GAME_STARTING")                 # a rota dos inimigos só vale a partir da hora em que ela aparece na sua tela
     return {
-        "mates": {spot(p): wish(p) for p in others if spot(p) and wish(p)}, "to_ban": bool(ban) and not picking,
+        "mates": {spot(p): wish(p) for p in others if spot(p) and wish(p)}, "to_ban": bool(veto) and not picking,
+        "ban": {"now": bool(veto.get("isInProgress")), "champ": real(veto.get("championId"))} if veto and not picking else None,          # o ban que é seu: se já dá para confirmar e quem está marcado
         "bench": [b["championId"] for b in s.get("benchChampions") or [] if b.get("championId", 0) > 0],
         "role": POSITION.get(str(me.get("assignedPosition") or "").lower()), "locked": locked,
         "hover": wish(me), "brave": shows(me) == BRAVE and (2 if sure else 1),               # 1: mostrou a Bravura. 2: confirmou
@@ -65,7 +70,7 @@ def read(s):
         "bans": sorted(c for c in bans if real(c)), "enemies": [p["championId"] for p in s["theirTeam"] if p["championId"] > 0],
         "theirs": {p["championId"]: spot(p) for p in s["theirTeam"] if shown and p["championId"] > 0 and spot(p)},
         "turn": {"now": bool(pick.get("isInProgress"))} if pick else None, "ends": deadline(s.get("timer") or {}),
-        "phase": phase, "aram": bool(s.get("benchEnabled")), "game": s.get("gameId") or 0, "one": len(s["myTeam"]) == len(s["theirTeam"]) == 1,      # um contra um: quem está do outro lado é o seu rival
+        "phase": phase, "aram": bool(s.get("benchEnabled")), "rolls": s.get("rerollsRemaining") or 0 if s.get("allowRerolling") else 0, "game": s.get("gameId") or 0, "one": len(s["myTeam"]) == len(s["theirTeam"]) == 1,      # um contra um: quem está do outro lado é o seu rival
         "spells": [me.get("spell1Id") or 0, me.get("spell2Id") or 0]}
 
 
@@ -206,21 +211,72 @@ class Draft:
             raise ClientError("Ainda não é a sua vez. O LoL só deixa confirmar quando ela chega.")
         if champ in (d["bans"] if s.get("allowDuplicatePicks") else d["taken"]):
             raise ClientError(f"{name} já foi banido ou escolhido.")
-        free = c.pickable()
+        given = c.subset() if d["aram"] else []      # o ARAM que começa com cartas de campeão: só vale quem veio nelas
+        free = set(given) or c.pickable()
         if free and champ not in free:
-            raise ClientError(f"{name} não está liberado na sua conta.")
+            raise ClientError(f"{name} não está entre os que o ARAM te deu." if given else f"{name} não está liberado na sua conta.")
+        self.press(act, champ, lock, my_pick)
+        return {"champ": champ, "locked": lock}
+
+    def press(self, act, champ, lock, mine):
+        """Mostra ou confirma no cliente, e confere se valeu: se ele só mostrou o campeão, confirma do outro jeito que ele aceita."""
+        c = self.svc.client
         try:
             c.choose(act["id"], champ, lock)
-            if lock:                                 # confere se valeu. Se o cliente só mostrou o campeão, confirma do outro jeito que ele aceita
-                still = my_pick(c.champ_select() or {})
+            if lock:
+                still = mine(c.champ_select() or {})
                 if still and still["id"] == act["id"]:
                     c.finish(act["id"])
         except ClientClosed:
             raise
         except ClientError:
-            raise ClientError(f"O cliente do LoL não aceitou {name}. Confira se ainda é a sua vez e tente de novo.") from None
+            raise ClientError(f"O cliente do LoL não aceitou {self.svc.st.champ_name(champ)}. Confira se ainda é a sua vez e tente de novo.") from None
         self.hurry()
+
+    def veto(self, champ, lock=False):
+        """Mostra para o time quem você quer banir, ou confirma o ban. Como em `take`, é sempre um clique seu."""
+        s = self.svc.client.champ_select()
+        d, act = (read(s), my_ban(s)) if s else (None, None)
+        if champ not in self.svc.st.champs:
+            raise ClientError("Não conheço esse campeão.")
+        if not d or not d["ban"]:
+            raise ClientError("Não há banimento aberto para você agora.")
+        if not act.get("isInProgress"):
+            raise ClientError("Ainda não é a sua vez de banir.")
+        if champ in d["bans"]:
+            raise ClientError(f"{self.svc.st.champ_name(champ)} já foi banido.")
+        self.press(act, champ, lock, my_ban)
         return {"champ": champ, "locked": lock}
+
+    def grab(self, champ):
+        """No ARAM: pega um campeão do banco, e o seu vai para lá."""
+        s, name = self.svc.client.champ_select(), self.svc.st.champ_name(champ)
+        d = read(s) if s else None
+        if not d or champ not in d["bench"]:
+            raise ClientError(f"{name} não está mais no banco. Alguém foi mais rápido." if d and d["aram"] else "Não há banco de campeões aberto agora.")
+        try:
+            self.svc.client.from_bench(champ)
+        except ClientClosed:
+            raise
+        except ClientError:
+            raise ClientError(f"O cliente do LoL não deixou pegar {name}. O banco às vezes trava por uns segundos: tente de novo.") from None
+        self.hurry()
+        return {"champ": champ}
+
+    def reroll(self):
+        """No ARAM: sorteia outro campeão, se você ainda tem sorteio."""
+        s = self.svc.client.champ_select()
+        d = read(s) if s else None
+        if not d or not d["rolls"]:
+            raise ClientError("Você não tem sorteio sobrando.")
+        try:
+            self.svc.client.reroll()
+        except ClientClosed:
+            raise
+        except ClientError:
+            raise ClientError("O cliente do LoL não deixou sortear agora.") from None
+        self.hurry()
+        return {"ok": True}
 
     # --- feitiços -----------------------------------------------------------------
     def mine(self):
@@ -268,7 +324,8 @@ class Draft:
         seats.hear(d["theirs"])
         role = seats.fix["me"] or d["role"] or (eng.spot(d["locked"], d["spells"]) if d["locked"] else eng.main_role())      # sem rota no cliente, quem diz é o campeão
         elo = (self.svc.gg.elo(), self.svc.gg.on)
-        key = (d["game"], role, tuple(d["allies"]), tuple(d["firm"]), tuple(d["taken"]), tuple(d["enemies"]), d["locked"], d["to_ban"], tuple(d["bench"]), d["hover"] if d["aram"] else 0, json.dumps([seats.fix, seats.said], sort_keys=True), elo)
+        given = self.svc.client.subset() if d["aram"] and d["turn"] else []          # as cartas de campeão com que alguns ARAMs começam
+        key = (d["game"], tuple(given), role, tuple(d["allies"]), tuple(d["firm"]), tuple(d["taken"]), tuple(d["enemies"]), d["locked"], d["to_ban"], tuple(d["bench"]), d["hover"] if d["aram"] else 0, json.dumps([seats.fix, seats.said], sort_keys=True), elo)
         if d["turn"] and self.free is None:              # uma vez por seleção
             self.free = sorted(self.svc.client.pickable() or [])
         if key != self._key:
@@ -281,7 +338,7 @@ class Draft:
             lanes = {}
             try:
                 if d["aram"]:
-                    now["bench_power"] = self.svc.aram.bench(d["hover"], d["bench"])
+                    now["bench_power"], now["given"] = self.svc.aram.bench(d["hover"], [c for c in d["bench"] if c not in given]), self.svc.aram.bench(0, given)
                     self.svc.cards.refresh()                 # a tabela das cartas do Desordem é grande: baixa já, enquanto a partida não abre
                 else:
                     ours, m1 = seats.place(d["allies"], "ours", {c: r for r, c in d["mates"].items()}, taken=(role,))
@@ -296,7 +353,7 @@ class Draft:
             if not d["aram"] and not now["error"]:       # os picks chegam primeiro; a conta da partida inteira, logo depois
                 self.deep = self.go(self.dig, key, d, role, lanes)
         now = self.now
-        now.update({k: d[k] for k in ("phase", "spells", "hover", "turn", "ends")}, free=self.free if d["turn"] else None)      # isto anda sem precisar refazer a conta da mesa
+        now.update({k: d[k] for k in ("phase", "spells", "hover", "turn", "ends", "ban", "rolls")}, free=self.free if d["turn"] else None)      # isto anda sem precisar refazer a conta da mesa
         if not d["aram"] and not d["locked"] and d["hover"]:
             show = (d["hover"], now["role"], now["foe"], tuple(d["enemies"]), elo)
             self._show = (show, self._show[1] + 1 if self._show[0] == show else 0)
@@ -320,7 +377,7 @@ class Draft:
             self.sent, self.choice, self.inside = None, None, {}
         champ, self._key = d["locked"] or d["hover"], (d["game"],)
         self.svc.cards.refresh()                         # a tabela é grande: baixa já, enquanto a partida não abre
-        self.now = {"arena": True, "champ": champ, "brave": d["brave"], "enemies": [], "firm": d["firm"], "sheet": self.svc.arena.view(champ) if champ else None, **{k: d[k] for k in ("phase", "locked", "hover", "turn", "ends", "spells")}}
+        self.now = {"arena": True, "champ": champ, "brave": d["brave"], "enemies": [], "firm": d["firm"], "sheet": self.svc.arena.view(champ) if champ else None, **{k: d[k] for k in ("phase", "locked", "hover", "turn", "ends", "spells", "ban", "bans", "taken", "allies")}}
         if d["locked"] and self.now["sheet"]["build"]:
             self.auto(d["locked"], "ARENA", None)
         elif d["brave"] == 2 and self.svc.arena.table.get("legend"):
@@ -553,7 +610,7 @@ class Draft:
             self.now = self._key = self._tried = self.choice = self.svc.matchup.last = None
             if before in ("GameStart", "InProgress", "Reconnect", "ChampSelect"):       # acabou: as rotas trocadas na mão eram daquela partida
                 self.svc.seats.clear()
-        return 3
+        return 1 if self.phase in ("Matchmaking", "ReadyCheck") else 3                   # a partida encontrada só espera uns segundos
 
     def twice(self):
         """No Jogo Dinâmico os dois campeões são escolhidos ainda no saguão, e não há seleção depois. Então a loja recebe a build dos dois de uma vez. As runas ficam como você deixou em cada um."""

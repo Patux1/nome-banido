@@ -637,7 +637,7 @@ class ServidorNovo(unittest.TestCase):
         demo.OFFLINE = True                                                                              # os ícones de verdade viriam da internet
         cls.app = app.App(True)
         cls.app.begin()
-        cls.srv = ThreadingHTTPServer(("127.0.0.1", 0), app.handler(cls.app, False))
+        cls.srv = ThreadingHTTPServer(("127.0.0.1", 0), app.handler(cls.app))
         threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
         cls.url = f"http://127.0.0.1:{cls.srv.server_address[1]}"
 

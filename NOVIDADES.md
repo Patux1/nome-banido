@@ -2,6 +2,15 @@
 
 O que está aqui aparece no aviso de versão nova, dentro do app. Uma linha por item, na linguagem de quem joga.
 
+## 1.1.29
+
+- **Nome Banido no celular.** Em **Ajustes**, **No celular**, ligue e aponte a câmera para o código: ele abre no navegador do iPhone ou do Android, pela sua rede, sem instalar nada.
+- **Fila e seleção com o dedo:** entrar na fila, aceitar com aviso sonoro, banir, escolher, confirmar, trocar feitiço e mandar a build. No ARAM, pegar do banco, sortear e escolher entre as cartas de campeão.
+- **Anotações da rota sempre à mão:** com o celular do lado do teclado, você lê e escreve sem tampar o jogo, sobre o seu rival ou qualquer um dos cinco. É o mesmo caderno do PC.
+- **Só entra quem você autorizar:** o convite vale uma vez, a lista de aparelhos fica em **Ajustes**, e nada passa por servidor de fora. Vem desligado.
+- **No PC:** as sugestões de ban ganharam o botão **Banir**, e o banco do ARAM, o **Pegar**.
+- **Coach:** a tela não passa mais da largura em janela estreita.
+
 ## 1.1.28
 
 - Na análise da partida, cada aba abre direto no que o nome dela diz: **Seus erros** mostra os erros. O mapa, o parecer e a linha do tempo ficam embaixo, em todas. Trocar de aba no meio da rolagem volta para o começo dela.

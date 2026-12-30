@@ -78,7 +78,7 @@ input:hover,select:hover,textarea:hover{border-color:#45535C}
 .stats div{display:flex;flex-direction:row-reverse;gap:9px;align-items:baseline}.stats dt{color:var(--dim);font-size:14.5px}.stats dd{margin:0;font-size:22px;line-height:1.2}
 .cols{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:18px;align-items:start}
 .pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:18px}
-.stack{display:grid;gap:18px}
+.stack{display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
 .headline{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:12px}
 .headline a:not(.btn){font-size:14.5px;color:var(--gold);text-underline-offset:3px;text-decoration-color:var(--gold-line)}
 .mini{display:grid;gap:10px;list-style:none;padding:0}
@@ -498,3 +498,9 @@ code{background:var(--edge);padding:1px 6px;font-size:14px;overflow-wrap:anywher
 .hours{border-top:1px solid var(--line);padding-top:12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.hours div{display:grid;line-height:1.4}.hours b{font-weight:600}.hours .dim{font-size:14.5px}.hours.flat{grid-template-columns:minmax(0,1fr);gap:2px}
 .mates h2{margin-bottom:12px}.mates .mini li{border-top:1px solid var(--line);padding-top:10px}.mates .help{margin-top:12px}.mates .mini b.up{color:var(--up-ink)}.mates .mini b.down{color:var(--down-ink)}
 @media(max-width:620px){.cover.on{padding-top:120px}.hero .stats{gap:6px 22px}.hero .stats dd{font-size:26px}}
+/* Ajustes: o celular */
+.fone{display:grid;gap:12px;margin-top:10px}.pairing{display:grid;grid-template-columns:minmax(150px,190px) minmax(0,1fr);gap:16px;align-items:start}.pairing p+p{margin-top:8px}.qr{display:block;width:100%;height:auto}.pin{font-size:34px;font-weight:600;letter-spacing:.05em;line-height:1.1;color:var(--gold);white-space:nowrap}
+.gate{border:1px solid var(--gold-line);background:var(--gold-wash);padding:11px 14px 13px;display:grid;gap:10px;justify-items:start}.gate p{font-size:14.5px}
+.fones{list-style:none;padding:0;border-bottom:1px solid var(--line)}.fones li{display:flex;align-items:center;justify-content:space-between;gap:14px;border-top:1px solid var(--line);padding:8px 0}.fones small{display:block;color:var(--dim);font-size:14px}.fone [aria-current]{color:var(--gold)}
+@media(max-width:480px){.pairing{grid-template-columns:minmax(0,1fr)}.qr{max-width:240px}}
+@media(max-width:480px){.trust th,.trust td{padding-left:3px;padding-right:5px}.tbar{min-width:62px}}

@@ -102,7 +102,7 @@ Os três quadros aparecem também no **Simulador** e, depois que a partida abre,
 
 **De onde sai o tipo de dano.** Ninguém publica quanto cada campeão causa de cada tipo, mas o LoL informa isso no fim de cada partida, para os dez jogadores. O app usa a média das partidas que já leu e, em quem ainda não apareceu nelas, parte do kit e dos itens que o campeão costuma fazer. Conferido em 88 times de partidas de verdade, o erro médio foi de uns 5 pontos.
 
-**Escolher e confirmar pelo app.** Na sua vez, uma barra no alto da tela mostra o tempo que falta. Escolha na lista de picks ou busque pelo nome: o seu time já vê o campeão no cliente. Depois clique em **Confirmar**. São sempre dois cliques seus: o app nunca escolhe, confirma, bane nem aceita partida sozinho. Antes da sua vez, dá para mostrar o campeão, mas não confirmar.
+**Escolher e confirmar pelo app.** Na sua vez, uma barra no alto da tela mostra o tempo que falta. Escolha na lista de picks ou busque pelo nome: o seu time já vê o campeão no cliente. Depois clique em **Confirmar**. São sempre dois cliques seus: o app nunca escolhe, confirma, bane nem aceita partida sozinho. Antes da sua vez, dá para mostrar o campeão, mas não confirmar. Na hora do ban, cada sugestão tem um botão **Banir**, e no banco do ARAM, um **Pegar**.
 
 Ao confirmar o campeão, a build padrão é enviada sozinha, e a lista para trocar aparece na tela e em um painel por cima do cliente. Enquanto você só mostra o campeão, o app já vai buscando os números dele, então na hora de confirmar a build costuma estar pronta. Se não estiver, a mais popular vai em um ou dois segundos, e a sob medida entra por cima assim que a conta fecha.
 
@@ -187,7 +187,7 @@ Uma página de runas e um conjunto de itens com nome começando em **Nome Banido
 
 Na Arena vai só o conjunto de itens, que aparece apenas na loja de lá: o modo não usa runas. Com a **Bravura**, o LoL só conta quem caiu quando a partida carrega. Até lá fica na loja uma lista por tipo de campeão, e a build do sorteado entra no lugar assim que ele aparece. O que vai em cada modo está em [Cada modo de jogo](#cada-modo-de-jogo).
 
-Ele nunca escolhe, bane nem aceita partida por conta própria.
+No seu clique, ou no seu toque [pelo celular](#no-celular), ele também escolhe, bane, troca com o banco do ARAM, entra na fila e aceita a partida. Nunca por conta própria.
 
 ### Resumo da rota
 
@@ -473,6 +473,29 @@ O app só mostra o elo e o PDL oficiais. Ele não calcula MMR.
 
 Deixe o app aberto e jogue. Além de filmar, ele guarda a cada 2 segundos vida, ouro, nível, farm e quem está vivo, sem ler a memória do jogo. Quando a partida acaba, ele busca a linha do tempo (abates, posições, torres, objetivos), cruza tudo e só então mostra os erros.
 
+## No celular
+
+O Nome Banido abre também no navegador do celular, iPhone ou Android, sem loja e sem instalar nada. Serve para aceitar a partida longe do PC, banir e escolher com o dedo e deixar as anotações da rota do lado do teclado enquanto você joga.
+
+**Ligar.** Em **Ajustes**, em **No celular**, clique em **Ligar** e aponte a câmera do celular para o código. Se preferir digitar, abra no navegador dele o endereço que aparece ao lado e use os seis números. O celular precisa estar na mesma rede do PC, e o Nome Banido, aberto: minimizado também serve. Depois, adicione a página à tela de início, e ela vira um ícone.
+
+| Quando | O que dá para fazer |
+|---|---|
+| Na fila | entrar, sair, aceitar e recusar. A partida encontrada passa por cima de qualquer tela e apita |
+| Na seleção | banir, mostrar e confirmar o campeão, trocar os feitiços, corrigir as rotas e mandar outra build. No ARAM, escolher entre as cartas de campeão, pegar do banco e sortear |
+| Carregando e em partida | o resumo da rota e as suas anotações, abertas para ler e escrever, do seu rival ou de qualquer um dos cinco. Junto vêm o próximo item, a próxima habilidade e os objetivos |
+| Depois | a análise inteira, com nota, chance, erros e clipes. Caderno, Coach, Partidas, Campeões, Simulador e Highlights também abrem nele |
+
+As anotações são as mesmas do **Caderno** do PC. Elas se guardam sozinhas, e o que você escreve em um aparece no outro.
+
+**Quem entra.** Só o celular que você autorizou com o PC na sua frente. O convite vale uma vez, por cinco minutos, e a lista de aparelhos em **Ajustes** tem um **Tirar** ao lado de cada um. Só é atendido quem está na rede de casa, e nada passa por servidor de fora. O celular não muda ajuste nenhum do PC nem vê as suas chaves de IA. A conversa entre os dois não é cifrada, então use na sua rede, e não em Wi-Fi público. Vem desligado.
+
+**Quem clica é você.** Aceitar, banir e escolher só acontecem no seu toque. A Riot não aprova aplicativo que faz isso sozinho, e este não faz.
+
+**Se a página não abrir.** Na primeira vez, o Windows pergunta se o Nome Banido pode usar a rede: responda que sim. Mesmo assim ele costuma barrar o celular quando a sua rede está marcada como pública, então clique em **Liberar no firewall**, ali mesmo em **Ajustes**. É uma vez só, e vale só para quem está na sua rede. Rede de visitantes costuma separar um aparelho do outro, e aí não há o que fazer. Quem usa VPN pode ver mais de um endereço para tentar. Se o roteador trocar o endereço do PC, o ícone do celular para de abrir: é só ler o código de novo.
+
+**O que o navegador não deixa.** Com o celular bloqueado, ou em outro aplicativo, a página para e não apita. Por isso ela segura a tela acesa da fila até o fim da partida, e no iPhone isso pausa a música que estiver tocando nele. Dá para desligar em **Mais**.
+
 ## O que ele não vê
 
 - Mira, habilidade errada, combo e posicionamento fino dentro da luta. Nenhuma dessas informações existe nas fontes.
@@ -523,7 +546,6 @@ No executável, as mesmas opções valem para `NomeBanido.exe`.
 python app.py                abre a janela, com as mensagens no terminal
 python app.py --demo         dados inventados
 python app.py --browser      abre no navegador em vez da janela
-python app.py --lan          abre também pelo celular na mesma rede (só em uma rede sua: não tem senha, quem abrir pode mexer)
 python app.py --port 9000    outra porta
 python app.py --quit         fecha a cópia que estiver aberta
 python -m unittest discover tests
@@ -578,7 +600,9 @@ fita/matchup.py     resumo da rota: postura, força por nível e o que respeitar
 fita/radar.py       onde fica o minimapa na tela, para o pisca
 fita/rest.py        pausa entre partidas e a conta de quem está 1/todos
 fita/teams.py       os dois times lado a lado: tipo de dano e sinergias
-fita/draft.py       seleção de campeões, feitiços e envio da build
+fita/draft.py       seleção de campeões, ban, feitiços e envio da build
+fita/lobby.py       a fila: saguão, procura e partida encontrada
+fita/phone.py       o celular: a porta separada, quem entra e o que ele pode pedir
 fita/aram.py        builds de ARAM
 fita/cards.py       cartas do ARAM: Desordem e da Arena: a tabela, os nomes e o que foi lido na tela
 fita/grades.py      a conta do tier das cartas, campeão por campeão
@@ -605,7 +629,7 @@ fita/service.py     sincronização e agendamento
 fita/config.py      ajustes e onde ficam os dados
 fita/db.py          banco local (SQLite)
 fita/demo.py        gerador de dados inventados
-web/                interface (logo em logo.svg, escolha do campeão em lock.js, busca de builds em seek.js, minimapa e clipes em stage.js, gráfico do elo em elo.js, coach fase a fase em phases.js, comparação dos times em teams.js, opinião da IA e o que muda contra o rival em advice.js, resumo da rota em brief.js, cartas do ARAM e da Arena em cards.js, a tela da Arena em arena.js, o que muda em cada modo em modes.js, desenho dos tiers em tier.js, lista de partidas e placar em board.js, caderno e avisos em diary.js)
+web/                interface (a do celular em celular.html, celular.js e celular.css, logo em logo.svg, escolha do campeão em lock.js, busca de builds em seek.js, minimapa e clipes em stage.js, gráfico do elo em elo.js, coach fase a fase em phases.js, comparação dos times em teams.js, opinião da IA e o que muda contra o rival em advice.js, resumo da rota em brief.js, cartas do ARAM e da Arena em cards.js, a tela da Arena em arena.js, o que muda em cada modo em modes.js, desenho dos tiers em tier.js, lista de partidas e placar em board.js, caderno e avisos em diary.js)
 arte/               quem desenha os selos de tier. O app não usa: o resultado já vai pronto
 ```
 

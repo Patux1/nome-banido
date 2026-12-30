@@ -2243,7 +2243,7 @@ class Servidor(unittest.TestCase):
         import app
         cls.app = app.App(False)
         cls.app.svc.gg.send, cls.app.svc.st.source = demo.fake_opgg, demo.static
-        cls.srv = ThreadingHTTPServer(("127.0.0.1", 0), app.handler(cls.app, False))
+        cls.srv = ThreadingHTTPServer(("127.0.0.1", 0), app.handler(cls.app))
         threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
         cls.url = f"http://127.0.0.1:{cls.srv.server_address[1]}"
 

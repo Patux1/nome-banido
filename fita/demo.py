@@ -621,11 +621,40 @@ class FakeClient(Client):
         self.arena, self.special = False, None               # special: (modo, mapa, nome) de uma fila de evento
         self.fell = 0                                        # quem caiu na Bravura: o cliente só conta quando a partida carrega
         self.clock = None
+        self.said, self.since, self.marked, self.banned = None, 0., 0, 0                         # a fila: o que você respondeu e desde quando. O ban: quem está marcado e quem saiu
+        self.one, self.bench, self.rolls, self.given = 103, [61, 32, 22, 114, 412], 1, []           # o ARAM: o seu, o banco, os sorteios e as cartas de campeão do começo
+
+    def line(self):
+        """A fila de mentira anda sozinha: oito segundos procurando, doze para responder e, com o seu aceite, a seleção abre."""
+        gone = time.time() - self.since
+        if self.stage == "Matchmaking" and gone > 8:
+            self.stage, self.since, self.said = "ReadyCheck", time.time(), None
+        elif self.stage == "ReadyCheck" and (self.said == "Declined" or gone > (12 if not self.said else 2.5)):
+            self.stage, self.since = ("ChampSelect" if self.said == "Accepted" else "Lobby"), time.time()
+            self.to_ban, self.locked, self.hover, self.marked = True, 0, 0, 0
+        return self.stage
 
     def request(self, method, path, body=None):
         if method == "GET":
             return self.get(path)
-        if method == "DELETE":
+        if path.endswith("matchmaking/search"):
+            self.stage, self.since = ("Matchmaking" if method == "POST" else "Lobby"), time.time()
+        elif "/ready-check/" in path:
+            self.said, self.since = ("Accepted" if path.endswith("accept") else "Declined"), time.time()
+        elif "/bench/swap/" in path:
+            new = int(path.rsplit("/", 1)[1])
+            self.bench[self.bench.index(new)], self.one = self.one, new
+        elif path.endswith("/reroll"):
+            self.bench, self.one, self.rolls = [*self.bench, self.one], next(c for c in (81, 202, 134, 43) if c not in self.bench), self.rolls - 1
+        elif self.given and "/actions/" in path:
+            self.hover = (body or {}).get("championId", self.hover)
+            if (body or {}).get("completed"):
+                self.one, self.bench, self.given = self.hover, [c for c in self.given if c != self.hover], []
+        elif self.to_ban and "/actions/12" in path:
+            self.marked = body.get("championId", self.marked)
+            if body.get("completed"):
+                self.banned, self.to_ban, self.clock = self.marked, False, None
+        elif method == "DELETE":
             self.pages = [p for p in self.pages if p["id"] != int(path.rsplit("/", 1)[1])]
         elif "/actions/" in path:                        # a escolha do campeão: mostrar, ou confirmar
             if self.to_ban and body.get("completed"):
@@ -648,9 +677,10 @@ class FakeClient(Client):
 
     def _session(self):
         if self.aram:
-            return {"gameId": 2, "localPlayerCellId": 0, "benchEnabled": True, "timer": {"phase": "FINALIZATION"}, "bans": {}, "actions": [], "theirTeam": [],
-                    "benchChampions": [{"championId": c} for c in (61, 32, 22, 114, 412)],
-                    "myTeam": [{"cellId": i, "championId": c, "championPickIntent": 0, "assignedPosition": ""} for i, c in enumerate((103, 86, 222, 89, 64))]}
+            pick = [[{"id": 40, "type": "pick", "actorCellId": 0, "championId": self.hover, "completed": False, "isInProgress": True}]] if self.given else []
+            return {"gameId": 2, "localPlayerCellId": 0, "benchEnabled": True, "timer": {"phase": "BAN_PICK" if self.given else "FINALIZATION"}, "bans": {}, "actions": pick, "theirTeam": [],
+                    "benchChampions": [] if self.given else [{"championId": c} for c in self.bench], "allowRerolling": True, "rerollsRemaining": 0 if self.given else self.rolls,
+                    "myTeam": [{"cellId": i, "championId": c, "championPickIntent": 0, "assignedPosition": ""} for i, c in enumerate((self.hover if self.given else self.one, 86, 222, 89, 64))]}
         if self.arena:
             me = self.locked or self.hover
             return {"gameId": 3, "localPlayerCellId": 1, "benchEnabled": False, "timer": {"phase": "BAN_PICK"}, "bans": {}, "theirTeam": [],
@@ -665,18 +695,24 @@ class FakeClient(Client):
             return {"gameId": 1, "localPlayerCellId": 2, "benchEnabled": False, "timer": timer, "bans": {"myTeamBans": [], "theirTeamBans": []},
                     "myTeam": [{"cellId": i, "championId": 0, "championPickIntent": c, "assignedPosition": p} for i, (c, p) in enumerate(zip(mine, pos))],
                     "theirTeam": [{"cellId": 5 + i, "championId": 0, "assignedPosition": ""} for i in range(5)],
-                    "actions": [[{"type": "ban", "actorCellId": i, "championId": 90 if not i else 0, "completed": not i, "isInProgress": bool(i)} for i in range(5)],
+                    "actions": [[{"id": 10 + i, "type": "ban", "actorCellId": i, "championId": 90 if not i else self.marked if i == 2 else 0, "completed": not i, "isInProgress": bool(i)} for i in range(5)],
                                 [{"id": 20 + i, "type": "pick", "actorCellId": i, "championId": me if i == 2 else 0, "completed": False} for i in range(10)]]}
         pick = lambda cell, c: {"id": 20 + cell, "type": "pick", "actorCellId": cell, "championId": c, "completed": bool(c) and (cell != 2 or bool(self.locked)), "isInProgress": cell == 2 and not self.locked}
         return {"gameId": 1, "localPlayerCellId": 2, "benchEnabled": False, "timer": timer, "bans": {"myTeamBans": [], "theirTeamBans": []},
                 "myTeam": [{"cellId": i, "championId": c, "championPickIntent": 0, "assignedPosition": p} for i, (c, p) in enumerate(zip(mine, pos))],
                 "theirTeam": [{"cellId": 5 + i, "championId": c, "assignedPosition": ""} for i, c in enumerate((238, 64, 51, 0, 0))],
-                "actions": [[{"type": "ban", "actorCellId": 0, "championId": 90, "completed": True}], [{"type": "ban", "actorCellId": 2, "championId": 0, "completed": True}],
+                "actions": [[{"type": "ban", "actorCellId": 0, "championId": 90, "completed": True}], [{"type": "ban", "actorCellId": 2, "championId": self.banned, "completed": True}],
                             [pick(i, c) for i, c in enumerate(mine)]]}
 
     def get(self, path):
         if "gameflow-phase" in path:
-            return self.stage
+            return self.line()
+        if path.endswith("subset-champion-list"):
+            return list(self.given)
+        if path.endswith("/lol-matchmaking/v1/search"):
+            return {"timeInQueue": time.time() - self.since, "estimatedQueueTime": 95.}
+        if path.endswith("/ready-check"):
+            return {"state": "InProgress", "playerResponse": self.said or "None", "timer": time.time() - self.since}
         if path.endswith("pickable-champion-ids"):
             return [c for c in CHAMPS if c not in (157, 517)]                # esta conta não tem Yasuo nem Sylas
         if "champ-select" in path:
@@ -684,7 +720,7 @@ class FakeClient(Client):
         if path.endswith("/lol-game-queues/v1/queues"):
             return [{"id": q, "name": n, "shortName": n, "description": n, "gameMode": m} for q, n, m in ((420, "Ranqueada Solo/Duo", "CLASSIC"), (450, "ARAM", "ARAM"), (1020, "Um por Todos", "ONEFORALL"))]
         if path.endswith("/lol-lobby/v2/lobby"):
-            return {}
+            return {"gameConfig": {"queueId": 420, "isCustom": False}, "localMember": {"isLeader": True}, "members": [{}], "canStartActivity": True} if self.stage == "Lobby" else {}
         if path.endswith("game-settings"):
             return {"HUD": {"MinimapScale": 1.0, "FlipMiniMap": False, "GlobalScale": 0.}}
         if path.endswith("/perks/v1/pages") or path.endswith("/lol-perks/v1/pages"):

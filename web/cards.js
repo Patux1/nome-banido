@@ -15,6 +15,6 @@ function cardsBox(k, arena) {
 }
 document.addEventListener("click", e => {
   const b = e.target.closest?.("[data-allcards]"); if (!b) return;
-  allCards = !allCards; nowKey = null;                          // a tela Ao vivo se redesenha na próxima olhada
+  allCards = !allCards; nowKey = null;                          // a tela ${LIVE_TAB} se redesenha na próxima olhada
   if (location.hash.startsWith("#agora")) tickNow(); else if (location.hash.endsWith("/arena")) viewArena(); else viewAram();
 });

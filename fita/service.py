@@ -22,6 +22,7 @@ from .film import Film
 from .foes import Foes
 from .game import Game
 from .hud import Hud
+from .lobby import Lobby
 from .matchup import Matchup
 from .opgg import ELOS, Opgg
 from .pace import Pace
@@ -61,7 +62,7 @@ class Service:
         self.gg = Opgg(db, lambda: cfg["meta_hours"], opgg_send, self.elo)
         self.engine = Engine(db, self.st, cfg, self.gg)
         self.seats = Seats(self)
-        self.draft = Draft(self)
+        self.draft, self.lobby = Draft(self), Lobby(self)
         self.hud = Hud(self.st, cfg, self.farm_curve, self.seats.spots)
         self.aram, self.arena = Aram(self.engine), Arena(self)
         self.builds, self.foes, self.tailor, self.pros, self.ai = Builds(self), Foes(self), Tailor(self), Pros(self), Ai(self)

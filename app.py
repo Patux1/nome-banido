@@ -20,7 +20,7 @@ from urllib.parse import parse_qs, urlsplit
 if sys.version_info < (3, 9):
     sys.exit("Precisa de Python 3.9 ou mais novo. Baixe em https://www.python.org/downloads/")
 
-from fita import __version__, board, cards, coach, config, ladder, live, panels, pix, roast, service, sevens, sound, together, update, window
+from fita import __version__, board, cards, coach, config, ladder, live, panels, phone, pix, roast, service, sevens, sound, together, update, window
 from fita.config import Config
 from fita.db import DB
 from fita.extract import ROLES
@@ -94,6 +94,7 @@ class App:
         self.quit = lambda: None
         self.stop = threading.Event()
         self.update = update.Update(self.cfg, self.svc.occupied, lambda: self.quit())
+        self.phone = phone.Phone(self, lambda port: Server(("0.0.0.0", port), phone_handler(self)))
 
     def begin(self):
         if self.cfg.demo:
@@ -166,15 +167,17 @@ class App:
             v["last"] = dict(v["last"], champ=st.champ_name(st.by_id.get(v["last"]["champ"])))
         return v
 
-    def get(self, path, q):
+    def get(self, path, q, far=False):
+        """`far`: quem pergunta é o celular. Ele olhando não quer dizer que a janela do PC está aberta."""
         svc, eng = self.svc, self.svc.engine
         one = lambda k, d=None: q.get(k, [d])[0]
         num = lambda k: int(one(k)) if (one(k) or "").isdigit() else None
         role = one("role") if one("role") in ROLES else None
-        if path in ("/api/state", "/api/now") and self.window:
+        if path in ("/api/state", "/api/now") and self.window and not far:
             self.window.seen = time.time()
         if path == "/api/state":
-            self.update.awake.set()
+            if not far:
+                self.update.awake.set()
             return {"update": self.update.view(), "config": self.cfg.public(), "demo": self.cfg.demo, "jobs": {k: j.view() for k, j in svc.jobs.items()},
                     "live": self.watched(), "client_open": svc.client_open, "meta_at": self.db.get("meta_at"), "riot_id": self.db.get("riot_id"), "icon": self.db.get("icon"),
                     "rank": self.db.get("rank") or [], "mine": self.db.one("SELECT COUNT(*) n FROM mine")["n"], "board": self.db.one("SELECT COUNT(*) n FROM board WHERE who=?", self.db.get("owner"))["n"],
@@ -187,6 +190,8 @@ class App:
             if game and game.get("aram") and hud.get("mode") == cards.MODE:             # as cartas só existem no ARAM: Desordem
                 game = dict(game, aram=dict(game["aram"], cards=svc.cards.view(game["champ"])))
             return dict(svc.draft.view(), ai=svc.ai.view(), hud=hud, game=game, scout=svc.scout.view() if hud else None, scene=self.scene if self.cfg.demo else None, focus=svc.focus())
+        if path == "/api/phone":                     # o celular, em Ajustes. A regra do firewall é uma pergunta demorada, então só vem quando pedida
+            return self.phone.view(bool(one("wall")))
         if path == "/api/overlay":
             self.overlay.seen = time.time()
             return dict(panels.view(svc, self.overlay.edit), tab=self.overlay.tab)
@@ -345,8 +350,10 @@ class App:
             c, svc.hud.at = svc.client, 0
             c.aram, c.arena, c.to_ban, c.locked, c.hover = self.scene.startswith("aram"), self.scene.startswith("arena"), self.scene == "ban", 103 if self.scene in ("travado", "arena", "urf") else 0, 0
             c.special = ("URF", 11, "Ultra Rápido e Furioso") if self.scene == "urf" else None
+            c.one, c.bench, c.rolls, c.given = 103, [61, 32, 22, 114, 412], 1, [202, 22, 134] if self.scene == "aramcartas" else []
+            c.since, c.said, c.marked = time.time(), None, 0
             svc.draft.play(c.mode())
-            c.stage = "InProgress" if self.scene.endswith("jogo") else "ChampSelect"
+            c.stage = "InProgress" if self.scene.endswith("jogo") else {"saguao": "Lobby", "fila": "Matchmaking", "achou": "ReadyCheck"}.get(self.scene, "ChampSelect")
             if c.stage == "InProgress":
                 self.clock = [time.time(), float(b.get("t") or 1330)]
                 self.play()
@@ -415,6 +422,27 @@ class App:
         if path == "/api/pick":                      # o seu clique em Escolher ou Confirmar
             self.need_static()
             return svc.draft.take(to_int(b["champ"]), bool(b.get("lock")))
+        if path == "/api/ban":                       # o seu clique em Banir. Sem lock, só mostra para o time
+            self.need_static()
+            return svc.draft.veto(to_int(b["champ"]), bool(b.get("lock")))
+        if path == "/api/bench":                     # pega um campeão do banco do ARAM
+            self.need_static()
+            return svc.draft.grab(to_int(b["champ"]))
+        if path == "/api/reroll":
+            return svc.draft.reroll()
+        if path == "/api/queue":                     # aceitar, recusar, entrar e sair da fila: sempre um toque seu
+            return svc.lobby.act(str(b.get("do") or ""))
+        if path == "/api/phone":                     # ligar, conectar e tirar celulares. Só pela janela do PC
+            p = self.phone
+            if "on" in b:
+                p.turn(bool(b["on"]), bool(b.get("fresh")))
+            if b.get("invite"):
+                p.invite()
+            if b.get("forget"):
+                p.forget(str(b["forget"]))
+            if b.get("wall"):
+                p.release()
+            return p.view(bool(b.get("wall")))
         if path == "/api/spells":                    # troca o D pelo F, ou põe os dois pedidos
             ids = [to_int(x) for x in b.get("ids") or []]
             return svc.draft.wear(ids) if len(ids) == 2 else svc.draft.swap()
@@ -528,9 +556,9 @@ GENERIC = {
     "aproveitar": "Ganhar lutas e não levar nada", "torre_gratis": "Torres que caem sem defesa e sem troca", "picado": "Entrar um de cada vez nas lutas", "aram": "Todo mundo parado no meio", "fechar": "Não fechar partida ganha"}
 
 
-def handler(app, lan):
+def handler(app):
     class H(BaseHTTPRequestHandler):
-        protocol_version = "HTTP/1.1"
+        protocol_version, extra = "HTTP/1.1", ()
 
         def log_message(self, *a):
             pass
@@ -547,13 +575,14 @@ def handler(app, lan):
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
+            for k, v in self.extra:
+                self.send_header(k, v)
             self.end_headers()
             self.wfile.write(body)
 
         def allowed(self):
             """Barra site malicioso tentando falar com o app local (DNS rebinding)."""
-            host = (self.headers.get("Host") or "").rsplit(":", 1)[0]
-            return lan or host in ("127.0.0.1", "localhost")
+            return (self.headers.get("Host") or "").rsplit(":", 1)[0] in ("127.0.0.1", "localhost")
 
         def guard(self, fn):
             try:
@@ -582,8 +611,9 @@ def handler(app, lan):
         def video(self, key):
             """/clip/c12.webm: um vídeo da lista, em pedaços, que é como o player pede para poder avançar."""
             f = app.svc.clips.file(key)
-            if not f:
-                return self.reply(404, b"404", "text/plain")
+            return self.stream(f) if f else self.reply(404, b"404", "text/plain")
+
+        def stream(self, f):
             size, m = f.stat().st_size, re.fullmatch(r"bytes=(\d*)-(\d*)", (self.headers.get("Range") or "").strip())
             a, b = 0, size - 1
             if m and (m.group(1) or m.group(2)):
@@ -620,14 +650,20 @@ def handler(app, lan):
                 return self.icon(u.path)
             if u.path.startswith("/api/"):
                 return self.guard(lambda: app.get(u.path, parse_qs(u.query)))
-            f = (WEB / (u.path.lstrip("/") or "index.html")).resolve()
+            self.file(u.path.lstrip("/") or "index.html")
+
+        def file(self, name):
+            f = (WEB / name).resolve()
             if WEB not in f.parents or not f.is_file():
                 return self.reply(404, b"404", "text/plain")
+            if f.suffix == ".mp4":                       # o iPhone só toca vídeo que venha em pedaços
+                return self.stream(f)
             # o registro do Windows às vezes diz outra coisa, então os que importam ficam fixos
             ctype = {".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2"}.get(f.suffix) or mimetypes.guess_type(f.name)[0] or "application/octet-stream"
             self.reply(200, f.read_bytes(), ctype + ("; charset=utf-8" if ctype.startswith("text/") else ""))
 
-        def do_POST(self):
+        def body(self):
+            """O que veio no pedido. None se ele não serve, e aí a resposta já foi."""
             n = int(self.headers.get("Content-Length") or 0)
             raw = self.rfile.read(min(n, 1_000_000))
             # o header próprio força preflight: outro site não consegue mandar comando para o app
@@ -639,8 +675,94 @@ def handler(app, lan):
                 return self.reply(400, {"error": "JSON inválido."})
             if not isinstance(body, dict):
                 return self.reply(400, {"error": "O pedido precisa ser um objeto."})
-            self.guard(lambda: app.post(urlsplit(self.path).path, body))
+            return body
+
+        def do_POST(self):
+            b = self.body()
+            if b is not None:
+                self.guard(lambda: app.post(urlsplit(self.path).path, b))
     return H
+
+
+def phone_handler(app):
+    """Quem atende o celular (phone.py). O endereço de cada aparelho é /c/<código dele>/, e sem um código que esteja na lista só saem a página de entrada e os arquivos dela."""
+    class P(handler(app)):
+        timeout = 60                                         # celular que dormiu não segura uma conexão para sempre
+        extra = (("Referrer-Policy", "no-referrer"), ("X-Frame-Options", "DENY"))         # o código está no endereço: ele não vai junto para site nenhum
+
+        def setup(self):
+            super().setup()
+            app.phone.lines.add(self.connection)
+
+        def finish(self):
+            app.phone.lines.discard(self.connection)
+            super().finish()
+
+        def allowed(self):
+            """Só a rede de casa, e só pelo número dela: um site de fora que aponte para cá chega com o nome dele."""
+            return app.phone.on and phone.home(self.client_address[0]) and phone.home((self.headers.get("Host") or "").rsplit(":", 1)[0])
+
+        def split(self):
+            """(código, caminho) do pedido."""
+            path = urlsplit(self.path).path
+            m = re.fullmatch(r"/c/([\w-]{10,60})(/.*)?", path)
+            return (m.group(1), m.group(2) or "") if m else (None, path)
+
+        def out(self):
+            return self.reply(401, {"error": "Este celular não está mais na lista. No PC, abra Ajustes, No celular, e leia o código de novo.", "out": True})
+
+        def do_GET(self):
+            if not self.allowed():
+                return self.reply(403, {"error": "Só na rede de casa."})
+            token, path = self.split()
+            if path.startswith(("/api/", "/clip/")):
+                if not token or not app.phone.known(token):
+                    return self.out()
+                if path.startswith("/clip/"):
+                    return self.video(path[6:])
+                if path not in phone.READ:
+                    return self.reply(404, {"error": "Isso só abre no PC."})
+                return self.guard(lambda: self.trim(path, app.get(path, parse_qs(urlsplit(self.path).query), far=True)))
+            if token and not path:                           # sem a barra no fim, os endereços da página não fecham
+                self.send_response(302)
+                self.send_header("Location", f"/c/{token}/")
+                self.send_header("Content-Length", "0")
+                return self.end_headers()
+            if path == "/" or path.startswith("/p/"):
+                return self.file("celular.html")
+            return self.file(path.lstrip("/")) if not token else self.reply(404, b"404", "text/plain")
+
+        @staticmethod
+        def trim(path, v):
+            """O que é só do PC não sai dele."""
+            if path == "/api/state":
+                return phone.slim(v)
+            if path == "/api/now":                           # com a hora do PC, porque o relógio do celular pode estar uns segundos fora
+                q = app.svc.lobby.view(v["phase"])
+                return dict(v, at=time.time(), lobby=q, load=phone.loading(app.svc, v["hud"]), phase=q["state"] if q else v["phase"])
+            if path == "/api/clips":
+                return {k: x for k, x in v.items() if k != "folder"}
+            return v
+
+        def do_POST(self):
+            token, path = self.split()
+            b = self.body()
+            if b is None:
+                return
+            if path == "/entrar" and not token:
+                return self.guard(lambda: {"token": app.phone.enter(b, self.headers.get("User-Agent") or "")})
+            if not token or not app.phone.known(token):
+                return self.out()
+            if path == "/sair":
+                return self.guard(lambda: app.phone.leave(token) or {"ok": True})
+            if path not in phone.WRITE:
+                return self.reply(404, {"error": "Isso só dá para fazer no PC."})
+            if path == "/api/settings":
+                if set(b) - phone.TUNE:
+                    return self.reply(403, {"error": "Esse ajuste só muda no PC."})
+                return self.guard(lambda: app.post(path, b) and {"ok": True})
+            self.guard(lambda: app.post(path, b))
+    return P
 
 
 def ask(port, path, body=None):
@@ -733,7 +855,6 @@ def main():
     ap = argparse.ArgumentParser(description="Nome Banido: coach pessoal de League of Legends")
     ap.add_argument("--demo", action="store_true", help="abre com dados inventados, sem precisar do jogo")
     ap.add_argument("--port", type=int, default=8420)
-    ap.add_argument("--lan", action="store_true", help="deixa abrir pelo celular na mesma rede (só use em uma rede sua)")
     ap.add_argument("--browser", action="store_true", help="abre no navegador em vez da janela própria")
     ap.add_argument("--no-browser", action="store_true", help="não abre nada, só o servidor")
     ap.add_argument("--overlay", metavar="URL", help=argparse.SUPPRESS)      # o executável chama a si mesmo para desenhar os painéis
@@ -757,22 +878,16 @@ def main():
     heir = [int(x) if x.isdigit() else 0 for x in f"{a.janela or ''}:{a.port}".split(":")[:2]] if a.janela else None
     if heir:
         a.port, a.no_browser = heir[1] or a.port, not heir[0]
-    srv, port = open_port("0.0.0.0" if a.lan else "127.0.0.1", a.port, lambda *x: late["make"](*x), a.demo, 25 if heir else 0)
+    srv, port = open_port("127.0.0.1", a.port, lambda *x: late["make"](*x), a.demo, 25 if heir else 0)
     app = App(a.demo)
-    late["make"] = handler(app, a.lan)
+    late["make"] = handler(app)
     srv.daemon_threads = True
     app.quit = srv.shutdown
     app.update.spot = lambda: f"{app.window.proc.pid if app.window and app.window.proc else 0}:{port}"
     app.begin()
     url = f"http://127.0.0.1:{port}"
     print(f"Nome Banido {__version__} rodando em {url}  (Ctrl+C para fechar)")
-    if a.lan:
-        try:
-            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-                s.connect(("10.255.255.255", 1))
-                print(f"No celular, na mesma rede: http://{s.getsockname()[0]}:{port}")
-        except OSError:
-            pass
+    app.phone.begin()
     if app.overlay.ok:
         app.overlay.start(url)
         app.svc.eye.url = url
@@ -795,6 +910,7 @@ def main():
         pass
     print("\nFechando.")
     app.stop.set()
+    app.phone.close()                                  # solta a porta do celular para a versão que vai entrar
     app.svc.film.close()
     app.overlay.stop()
     srv.server_close()

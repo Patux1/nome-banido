@@ -107,12 +107,14 @@ DEFAULTS = {
     "hud_was": {},                       # como estava cada painel antes de você tirar, para voltar igual
     "open_review": True,                 # abrir a análise sozinha quando a partida entra no histórico
     "update": "avisar",                  # saiu versão nova: avisar e esperar o seu clique, atualizar sozinho fora de partida, ou nao procurar
+    "phone": False,                      # o app também abre no celular, pela rede de casa (phone.py)
+    "phone_port": 8430,                  # em que porta: fica guardada, porque é ela que está no ícone do celular
     "ver": 5,                            # formato deste arquivo
 }
 DOCKS = ("up", "goal", "board", "xray")                              # as peças encaixadas na tela do jogo: não se arrastam, só se ligam e desligam
 IN_GAME = ("brief", "tilt", "cards", "farm", "gold", "lane", "plan", "kit", "objs", "rows", "dmg", "foes", "focus", "pace", "heal", *DOCKS)      # os painéis da partida, que dá para tirar e pôr segurando Tab
 PANELS = (*IN_GAME, "picks", "builds")
-WHOLE = {"my_matches": (5, 100), "meta_hours": (1, 168), "coach_level": (1, 4), "hud_glass": (0, 90), "hud_size": (70, 150), "film_space": (1, 500)}        # números inteiros e o limite de cada um
+WHOLE = {"my_matches": (5, 100), "meta_hours": (1, 168), "coach_level": (1, 4), "hud_glass": (0, 90), "hud_size": (70, 150), "film_space": (1, 500), "phone_port": (1024, 65535)}        # números inteiros e o limite de cada um
 PANELS_WHEN = tuple("hud_" + k for k in IN_GAME)
 BY_ITSELF = ("hud_brief", "hud_tilt", "hud_farm", "hud_gold")                                          # os que sabem se esconder sozinhos
 SECRETS = ("claude_key", "gemini_key")
@@ -222,7 +224,7 @@ class Config:
                 elif key == "film_quality":
                     if val not in ("leve", "boa", "alta"):
                         raise ValueError("Qualidade de vídeo desconhecida.")
-                elif key in ("auto_build", "hud_picks", "hud_builds", "scout", "send_spells", "film", "film_told", "film_sure", "hud_menu", "open_review"):
+                elif key in ("auto_build", "hud_picks", "hud_builds", "scout", "send_spells", "film", "film_told", "film_sure", "hud_menu", "open_review", "phone"):
                     val = bool(val)
                 elif key == "film_off":
                     val = [k for k in modes.KINDS if k in {str(x) for x in val or ()}]

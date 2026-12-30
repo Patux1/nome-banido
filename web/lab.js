@@ -32,7 +32,7 @@ function chanceBox(c, title = "Chance de vocês") {
 }
 // o que já está escrito embaixo do tipo de dano não se repete aqui
 const notesBox = (all, l = (all || []).filter(n => n.about !== "dano")) => l.length ? `<section class="panel"><h2>Leitura dos times</h2><ul class="plain">${l.map(n => `<li>${esc(n.text)}</li>`).join("")}</ul></section>` : "";
-const bansBox = (l, title = "Banimentos que mais ajudam você", extra = "") => l?.length ? `<section class="panel"><h2>${title}</h2><ul class="mini">${l.map(b => `<li>${champ(b.champ, 40)}<span><b>${esc(cname(b.champ))}</b><small>${esc(b.why)}.</small></span><span class="dim">${ROLE[b.role]}</span></li>`).join("")}</ul>${extra}</section>` : "";
+const bansBox = (l, title = "Banimentos que mais ajudam você", extra = "", act = b => `<span class="dim">${ROLE[b.role]}</span>`) => l?.length ? `<section class="panel"><h2>${title}</h2><ul class="mini">${l.map(b => `<li>${champ(b.champ, 40)}<span><b>${esc(cname(b.champ))}</b><small>${esc(b.why)}.</small></span>${act(b)}</li>`).join("")}</ul>${extra}</section>` : "";
 function curveBox(c) {
   if (!c) return "";
   const W = Math.max(270, Math.min(520, main.clientWidth - 72)), H = 170, L = -8, R = W + 8, all = c.rows.flatMap(r => [r.ours, r.theirs]), lo = Math.min(...all) - .004, hi = Math.max(...all) + .004;
@@ -291,7 +291,7 @@ async function viewAram() {
   const pickOne = async () => { const id = await askChamp("ARAM com qual campeão?"); if (id) { aramChamp = id; viewAram(); } };
   main.onclick = e => { const s = e.target.closest("[data-send]"); if (s) sendBuild(s, +s.dataset.send, "ARAM"); };
   $("#who2").onclick = pickOne;
-  if (!aramChamp) { $("#aram").innerHTML = `<div class="empty"><h2>Uma build por jeito de jogar</h2><p>Escolha um campeão e o Nome Banido mostra a build mais popular dele no ARAM e outras que mudam de verdade o jeito de jogar. Na seleção de ARAM, isso aparece sozinho em Ao vivo.</p></div>`; return; }
+  if (!aramChamp) { $("#aram").innerHTML = `<div class="empty"><h2>Uma build por jeito de jogar</h2><p>Escolha um campeão e o Nome Banido mostra a build mais popular dele no ARAM e outras que mudam de verdade o jeito de jogar. Na seleção de ARAM, isso aparece sozinho em ${LIVE_TAB}.</p></div>`; return; }
   $("#aram").innerHTML = `<p class="dim">Consultando o OP.GG.</p>`;
   try { $("#aram").innerHTML = aramSheet(await api("/api/aram?champ=" + aramChamp), true); } catch (e) { $("#aram").innerHTML = `<div class="empty"><p>${esc(e.message)}</p></div>`; }
 }

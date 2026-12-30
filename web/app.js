@@ -24,9 +24,13 @@ const ago = ts => {
 };
 const rankName = r => `${TIER[r.tier] || r.tier}${APEX.includes(r.tier) || !r.rank || r.rank === "NA" ? "" : " " + r.rank}`;
 let turn = 0;                                 // muda a cada troca de tela
+const BASE = window.PHONE?.base || "";        // no celular, todo pedido e todo vídeo saem do endereço dele
+const LIVE_TAB = BASE ? "Agora" : "Ao vivo";     // o nome da mesma aba em cada um
 async function api(path, body) {
-  const at = turn, r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json", "X-Fita": "1" }, body: JSON.stringify(body) } : undefined);
-  const j = await r.json();
+  const at = turn, quick = BASE && /^\/api\/(state|now)/.test(path);           // sem rede, o celular ficaria um minuto esperando
+  const r = await fetch(BASE + path, body ? { method: "POST", headers: { "Content-Type": "application/json", "X-Fita": "1" }, body: JSON.stringify(body) } : quick ? { signal: AbortSignal.timeout(7000) } : undefined);
+  const j = BASE ? JSON.parse((await r.text()).replaceAll('"/clip/', `"${BASE}/clip/`)) : await r.json();
+  if (j.out) window.PHONE.gone(j.error);
   // a pessoa já trocou de tela: a que pediu isso não termina nunca, e assim não desenha por cima da nova
   if (!body && at !== turn && !/^\/api\/(state|static|now)/.test(path)) return new Promise(() => {});
   if (!r.ok) throw new Error(j.error || "Erro " + r.status);
@@ -259,6 +263,8 @@ async function nowClick(e) {
   if (a) aramChamp = +a.dataset.aram;
   if (c) { await api("/api/demo", { scene: c.dataset.v }); nowKey = null; setTimeout(tickNow, 700); }
   const take = e.target.closest("[data-pick]"); if (take) return locker.take(+take.dataset.pick);
+  const out = e.target.closest("[data-ban]"), grab = e.target.closest("[data-grab]"), btn = out || grab;
+  if (btn) { btn.disabled = true; try { await api(out ? "/api/ban" : "/api/bench", { champ: +(out ? out.dataset.ban : grab.dataset.grab), ...(out ? { lock: true } : {}) }); if (out) toast(`${cname(+out.dataset.ban)} banido.`); } catch (x) { toast(x.message); btn.disabled = false; } nowKey = null; return setTimeout(tickNow, 300); }
   const say = e.target.closest("[data-advise]"); if (say) { say.disabled = true; return api("/api/advise", { here: true }).then(r => { if (!r.ok) { say.disabled = false; toast("A lista de picks ainda está sendo montada. Tente em um instante."); } }).catch(x => { say.disabled = false; toast(x.message); }); }
   const b = e.target.closest("[data-send]"); if (b) sendBuild(b, +b.dataset.send, b.dataset.role, b.dataset.foe);
   const sw = e.target.closest("[data-swap]"); if (sw) { await swapSpells(sw); nowKey = null; tickNow(); }
@@ -298,6 +304,7 @@ function pickCard(c, act = "", size = 54) {
     <span class="foot">${faces ? `<span class="versus" aria-label="Contra cada inimigo">${faces}</span>` : ""}<span class="act">${withHim(c)}${act}</span></span></li>`;
 }
 async function tickNow() {
+  if (BASE) return window.PHONE.tick();                 // no celular, quem desenha esta tela é o celular.js
   clearTimeout(nowTimer);
   if (!location.hash.startsWith("#agora")) return;
   let n; try { n = await api("/api/now"); } catch { n = null; }
@@ -338,7 +345,7 @@ function inDraft(n) {
   if (d.loose) return looseDraft(d);
   if (d.arena) return `<h1>Seleção da Arena</h1><p class="dim" style="margin-top:6px">${d.champ ? "O que comprar, quais prismáticos rendem e o tier de cada carta." : d.brave ? "Você vai de Bravura." : "Mostre ou confirme um campeão, e a build da Arena aparece aqui."}</p>${d.brave ? braveBox(n) : ""}${d.champ ? `${sentBox(d, d.champ, "ARENA", null, n)}${arenaSheet(d.sheet)}` : ""}`;
   if (d.aram) return `<h1>Seleção de ARAM</h1><p class="dim" style="margin-top:6px">O seu campeão e os do banco, do mais forte para o mais fraco neste modo.</p>
-    <ul class="bench">${(d.bench_power || []).map(b => `<li class="panel ${b.mine ? "mine" : ""}">${champ(b.champ, 54)}<b>${esc(cname(b.champ))}</b><span class="num ${b.wr >= .51 ? "up" : b.wr && b.wr < .49 ? "down" : ""}">${b.wr ? pct(b.wr) : "sem dado"}</span><small>${b.mine ? "com você" : "no banco"}</small></li>`).join("")}</ul>
+    <ul class="bench">${(d.bench_power || []).map(b => `<li class="panel ${b.mine ? "mine" : ""}">${champ(b.champ, 54)}<b>${esc(cname(b.champ))}</b><span class="num ${b.wr >= .51 ? "up" : b.wr && b.wr < .49 ? "down" : ""}">${b.wr ? pct(b.wr) : "sem dado"}</span><small>${b.mine ? "com você" : "no banco"}</small>${b.mine ? "" : `<button class="btn" data-grab="${b.champ}">Pegar</button>`}</li>`).join("")}</ul>
     ${d.hover ? sentBox(d, d.hover, "ARAM", null, n) : ""}${spellBar(d)}<p style="margin-top:16px"><a class="btn" href="#escolher/aram" data-aram="${d.hover}">Ver as builds de ${esc(cname(d.hover))}</a></p>`;
   const first = d.to_ban && d.ban_ideas.length;
   return `<h1>${d.locked ? `${esc(cname(d.locked))} confirmado` : first ? "Hora de banir" : "Melhores picks para esta partida"}</h1>
@@ -346,7 +353,7 @@ function inDraft(n) {
     ${d.error ? `<p class="down" style="margin-top:12px">${esc(d.error)}</p>` : ""}${d.turn && !d.locked ? '<div id="lockslot"></div>' : ""}
     <div class="table">${seatsBox(d.seats)}<section class="aside">${faces(d.bans, "Banidos")}${d.spells?.every(Boolean) ? `<div><p class="dim">Seus feitiços</p><div style="margin-top:6px">${keysBox(d.spells)}</div></div>` : ""}</section></div>
     ${d.locked ? `${briefBox(d.brief, n.ai)}<p class="said">${n.sent && n.sent.champ === d.locked ? esc(sentText(n.sent)) : S.config.auto_build ? "Enviando a build padrão." : "O envio automático está desligado em Ajustes. Escolha uma e importe."}</p><div id="bpslot" class="panel bpslot"></div><div class="cols"><div class="stack">${duelBox(d.duel)}${spareBox(d.spare)}${planBox(d.plan, d.brief)}${curveBox(d.plan?.curve)}${notesBox(d.plan?.notes)}</div><div class="stack">${chanceBox(d.chance)}${edgeBox(d.chance)}${mixBox(d.teams?.ours, d.teams?.theirs)}${pairsBox(d.teams)}</div></div>`
-    : `<div class="cols" style="margin-top:16px"><div>${first ? bansBox(d.ban_ideas, "Banimentos que mais ajudam você", '<p class="help">Considera quanto cada um atrapalha os seus campeões e a chance de ele aparecer contra você. Quem o seu time já mostrou fica de fora.</p>') + '<h2 style="margin:22px 0 10px">Seus melhores picks</h2>' : ""}
+    : `<div class="cols" style="margin-top:16px"><div>${first ? bansBox(d.ban_ideas, "Banimentos que mais ajudam você", '<p class="help">Considera quanto cada um atrapalha os seus campeões e a chance de ele aparecer contra você. Quem o seu time já mostrou fica de fora.</p>', d.ban?.now ? b => `<button class="btn" data-ban="${b.champ}">Banir</button>` : undefined) + '<h2 style="margin:22px 0 10px">Seus melhores picks</h2>' : ""}
       <div class="bar whobar">${seg("who", { meus: "Meus campeões", todos: "Qualquer campeão" }, anyPick ? "todos" : "meus")}${eloPick()}${S.config.ai && !n.ai?.pick ? '<button class="btn" data-advise>Pedir a opinião da IA</button>' : ""}</div>
       ${adviceBox(n.ai?.pick, id => takeBtn(d, id))}${d.busy ? '<p class="dim" style="margin-bottom:12px" role="status">Refazendo a conta com quem está na mesa agora.</p>' : ""}
       ${anyPick ? `<p class="dim" style="margin-bottom:12px">Os mais fortes para esta partida, sem contar se você já joga com eles.</p>` : d.from_pool ? "" : `<p style="margin-bottom:12px">Nenhum campeão que você joga nessa rota está livre. Estes são os mais fortes dela.</p>`}
@@ -378,7 +385,7 @@ function inGame(n) {
         ${it ? it.list.map(i => `<span class="row">${icon(i.id, 44)}<span>${esc(i.name)}<small class="dim" style="display:block">${i.miss ? `faltam ${nf(i.miss)} de ouro` : "já dá para comprar"}</small></span></span>`).join("") : ""}</div></section>` : "";
   const mix = dm ? mixBox(dm.ours, dm.theirs, { hold: dm.hold }) : "";
   const objs = o ? `<section class="panel"><h2>Objetivos</h2>${o.buff ? `<p class="buff ${o.buff.ours ? "up" : "down"}"><b>${esc(o.buff.name)} ${o.buff.ours ? "de vocês" : "deles"}</b> por mais ${clock(o.buff.until - t)}, ${o.buff.holders} com o bônus</p>` : ""}<ul class="mini one">${o.next.map(x => `<li><span><b>${esc(x.name)}</b></span><span class="num">${left(x.at)}</span></li>`).join("")}${o.down.map(x => `<li><span class="dim">${esc(x.name)} volta</span><span class="num dim">${clock(x.at - t)}</span></li>`).join("")}${o.drakes ? `<li><span class="dim">Dragões</span><span class="num">${o.drakes[0]} a ${o.drakes[1]}</span></li>` : ""}</ul></section>` : "";
-  const head = `<h1>${n.hud.mode === "CLASSIC" ? "Partida" : esc(n.hud.name)} em andamento, ${clock(t)}</h1><p class="dim" style="margin-top:6px">Os mesmos números dos painéis, para quem usa uma segunda tela.</p>`;
+  const head = BASE ? "" : `<h1>${n.hud.mode === "CLASSIC" ? "Partida" : esc(n.hud.name)} em andamento, ${clock(t)}</h1><p class="dim" style="margin-top:6px">Os mesmos números dos painéis, para quem usa uma segunda tela.</p>`;
   if (n.hud.arena) return `${head}<div class="stack" style="margin-top:16px">${next}${m.arena ? arenaSheet(m.arena) : ""}</div>`;
   if (!n.hud.rift) return `${head}${soreBox(n.hud.tilt)}${m.error ? `<p class="down" style="margin-top:12px">${esc(m.error)}</p>` : ""}${briefBox(m.brief)}<div class="big"><div class="stack">${next}${gold}</div><div class="stack">${objs}${mix}</div></div>
     <div class="cols" style="margin-top:16px"><div class="stack">${madeBox(m.made)}</div><div class="stack">${spareBox(m.spare)}${m.needs ? answersBox(m.answers, m.needs) : ""}</div></div>
@@ -415,7 +422,7 @@ async function viewHome() {
   const rank = S.rank.find(r => r.queueType === "RANKED_SOLO_5x5"), by = {}, e = v.errors[0], n = v.reviewed;
   l.forEach(g => { const c = by[g.champ] ||= { id: g.champ, n: 0, w: 0, k: [0, 0, 0] }; c.n++; c.w += g.win; g.kda.forEach((x, i) => c.k[i] += x); });
   const pool = Object.values(by).sort((a, b) => b.n - a.n).slice(0, 5), kda = k => nf((k[0] + k[2]) / Math.max(1, k[1]), 1);
-  main.innerHTML = `${coverBox(l, rank)}${S.film?.able && S.film.on && !S.config.film_told ? `<div class="note" id="told"><p>As suas partidas são filmadas, agora em todos os modos: só a janela e o som do LoL. Discord, música e microfone ficam de fora, e fica tudo no seu PC. No fim sobram os clipes dos highlights e, nas filas que o coach analisa, os dos erros. O resto é apagado.</p><span class="row"><button class="btn main" data-told="1">Combinado</button><a class="btn" href="#ajustes">Escolher os modos</a><button class="btn" data-told="">Não filmar</button></span></div>` : ""}${tiltBox(S.tilt)}
+  main.innerHTML = `${coverBox(l, rank)}${S.film?.able && S.film.on && !S.config.film_told && !BASE ? `<div class="note" id="told"><p>As suas partidas são filmadas, agora em todos os modos: só a janela e o som do LoL. Discord, música e microfone ficam de fora, e fica tudo no seu PC. No fim sobram os clipes dos highlights e, nas filas que o coach analisa, os dos erros. O resto é apagado.</p><span class="row"><button class="btn main" data-told="1">Combinado</button><a class="btn" href="#ajustes">Escolher os modos</a><button class="btn" data-told="">Não filmar</button></span></div>` : ""}${tiltBox(S.tilt)}
     <div class="cols home"><div class="stack"><section class="panel"><div class="headline"><h2>Últimas partidas</h2><a href="#partidas">Ver todas</a></div><div class="games short" style="margin:0">${l.slice(0, 6).map(gameRow).join("")}</div></section>
         <section class="panel elo" id="elo" hidden></section>
         ${top ? `<section class="panel"><div class="headline"><h2>Sua melhor jogada recente</h2><a href="#highlights">Ver todas</a></div><div class="lastbest">${clipBox(boardClip(top))}<div><h3>${esc(top.title)}</h3><p class="dim">${esc(top.text)}</p><small class="dim">${esc(cname(top.champ))}, ${esc(top.mode_name)}, ${ago(top.ts)}</small></div></div></section>` : ""}
@@ -516,6 +523,7 @@ async function viewSettings() {
       <section><h2>Situação</h2><p style="margin:10px 0">Cliente do LoL: <b>${S.demo ? "de mentira" : S.client_open ? "conectado" : "fechado"}</b><br>${S.riot_id ? `Conta: <b>${esc(S.riot_id)}</b><br>` : ""}Partidas analisadas: <b>${S.mine}</b><br>${S.away?.length ? `Outras contas guardadas: ${S.away.map(([who, n]) => `<b>${esc(who)}</b> (${nf(n)} ${n === 1 ? "partida" : "partidas"})`).join(", ")}<br>` : ""}Versão: <b>${esc(S.app)}</b>${S.meta_at ? `<br>Meta atualizado: ${ago(S.meta_at * 1000)}` : ""}</p>
         ${[S.jobs.sync, S.jobs.meta].filter(j => j.error).map(j => `<p class="down" style="margin-bottom:10px">${esc(j.error)}</p>`).join("")}
         <div class="row"><button class="btn" id="sync" ${dis}>Buscar minhas partidas</button><button class="btn" id="meta" ${dis}>Atualizar o meta</button></div></section>
+      <section><h2>No celular</h2><div id="fone" class="fone"></div></section>
       ${S.update.able ? `<section><h2>Atualização</h2><p id="upsay" style="margin:8px 0 10px">${UPDATE_SAY()}</p>
         <label class="field" style="margin-bottom:10px"><span>Quando sair versão nova</span><select id="upmode">${[["avisar", "Avisar aqui e esperar o meu clique"], ["sozinho", "Atualizar sozinho, fora de partida"], ["nao", "Não procurar"]].map(([k, t]) => `<option value="${k}" ${k === c.update ? "selected" : ""}>${t}</option>`).join("")}</select></label>
         <button class="btn" id="upgo">${["pronta", "marcada"].includes(S.update.state) ? "Atualizar agora" : "Procurar agora"}</button></section>` : ""}
@@ -541,6 +549,7 @@ async function viewSettings() {
     if (b.film && b.film_off?.length && b.film_off.length === S.film.modes.length) return toast("Marque pelo menos um modo, ou desligue a filmagem.");
     try { await api("/api/settings", b); toast("Ajustes salvos."); await refresh(); viewSettings(); } catch (x) { toast(x.message); }
   };
+  wirePhone();
   for (const x of document.querySelectorAll("[data-allmodes]")) x.onclick = () => document.querySelectorAll("#filmodes input").forEach(i => i.checked = !!x.dataset.allmodes);
   for (const k of ["hud_glass", "hud_size"]) {            // os dois valem na hora, para você ver o efeito nos painéis enquanto arrasta
     const box = $(`[name=${k}]`); let late;
@@ -582,14 +591,16 @@ async function route() {
   turn++;
   if ($("#picker").open) $("#picker").close();
   if ($("#stage").open) $("#stage").close();
-  const [v, id] = (location.hash.slice(1) || "inicio").split("/"); main.onclick = null;
-  document.querySelectorAll("nav a").forEach(a => a.hash === "#" + (v === "partida" || v === "placar" ? "partidas" : v) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
-  try { await ({ inicio: viewHome, agora: viewNow, draft: viewSim, escolher: () => viewPick(id), coach: () => id === "fases" ? viewPhases() : viewCoach(), partidas: viewGames, partida: () => viewGame(id), placar: () => viewScore(id), highlights: viewHighlights, estilo: () => viewStyle(id), ajustes: viewSettings }[v] || viewHome)(); }
+  const [v, id] = (location.hash.slice(1) || (BASE ? "agora" : "inicio")).split("/"); main.onclick = main.onchange = null;
+  if (BASE) window.PHONE.routed(v); else document.querySelectorAll("nav a").forEach(a => a.hash === "#" + (v === "partida" || v === "placar" ? "partidas" : v) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+  try { await ({ inicio: viewHome, agora: viewNow, draft: viewSim, escolher: () => viewPick(id), coach: () => id === "fases" ? viewPhases() : viewCoach(), partidas: viewGames, partida: () => viewGame(id), placar: () => viewScore(id), highlights: viewHighlights, estilo: () => viewStyle(id), ajustes: viewSettings, ...window.PHONE?.views }[v] || viewHome)(); }
   catch (e) { main.innerHTML = `<div class="empty"><h2>Não foi possível abrir esta tela</h2><p>${esc(e.message)}</p></div>`; }
 }
 addEventListener("pagehide", () => { if (S?.windowed) fetch("/api/bye", { method: "POST", headers: { "X-Fita": "1" }, body: "{}", keepalive: true }); });
 addEventListener("hashchange", () => { scrollTo(0, 0); route(); });
 (async () => {
+  if (window.PHONE && !BASE) return window.PHONE.door();               // celular que ainda não foi autorizado
+  if (BASE) window.PHONE.begin();
   try { await refresh(); await route(); }
   catch (e) { main.textContent = "Não consegui falar com o Nome Banido: " + e.message; }
   setTimeout(loop, 1500);

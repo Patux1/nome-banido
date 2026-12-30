@@ -66,7 +66,7 @@ document.addEventListener("focusout", e => { const t = e.target.closest?.("[data
 const book = { find: "", extra: null };
 async function viewDuels() {
   const l = await api("/api/duels"), have = new Set(l.map(d => d.champ)), names = Object.entries(D.champs).filter(([id]) => !have.has(+id)).sort((a, b) => a[1].name.localeCompare(b[1].name, "pt-BR"));
-  $("#out").innerHTML = `<p class="dim" style="margin:16px 0">O seu histórico contra cada rival de rota e o que você quer lembrar dele. Na próxima seleção contra o mesmo campeão, isso aparece sozinho no Ao vivo.</p>
+  $("#out").innerHTML = `<p class="dim" style="margin:16px 0">O seu histórico contra cada rival de rota e o que você quer lembrar dele. Na próxima seleção contra o mesmo campeão, isso aparece sozinho no ${LIVE_TAB}.</p>
     <div class="bar"><label class="field"><span>Procurar</span><input id="bookfind" value="${esc(book.find)}" placeholder="Nome do campeão"></label>
       <label class="field"><span>Anotar sobre quem você ainda não enfrentou</span><select id="bookadd"><option value="">Escolha um campeão</option>${names.map(([id, c]) => `<option value="${id}">${esc(c.name)}</option>`).join("")}</select></label></div>
     <div id="book" class="book"></div>`;

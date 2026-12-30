@@ -356,7 +356,7 @@ class Servidor(unittest.TestCase):
         a = app.App(True)
         a._demo()
         self.addCleanup(a.stop.set)
-        srv = ThreadingHTTPServer(("127.0.0.1", 0), app.handler(a, False))
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), app.handler(a))
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         self.addCleanup(srv.shutdown)
 

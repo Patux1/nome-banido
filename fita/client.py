@@ -3,7 +3,7 @@
 O cliente abre uma API local (a LCU) e guarda porta e senha num arquivo chamado
 lockfile. A gente lê invocador, elo, maestria, histórico, linha do tempo e a seleção
 de campeões. E escreve só isto: uma página de runas e um conjunto de itens, sempre com nome começando em
-"Nome Banido", e, quando você clica, os feitiços e o campeão. Nunca escolhe sozinho, não bane e não aceita partida.
+"Nome Banido", e, quando você clica, os feitiços, o campeão, o ban e a resposta da fila. Nunca escolhe, bane nem aceita sozinho.
 A Riot tolera isso mas não dá suporte, então um patch pode mudar alguma coisa.
 """
 import base64
@@ -269,6 +269,31 @@ class Client:
 
     def finish(self, action):
         self.request("POST", f"/lol-champ-select/v1/session/actions/{int(action)}/complete", {})
+
+    def subset(self):
+        """Os campeões que o ARAM te deu para escolher, nos modos em que ele começa assim. Vazio se não for o caso."""
+        try:
+            got = self.get("/lol-lobby-team-builder/champ-select/v1/subset-champion-list")
+        except ClientClosed:
+            raise
+        except ClientError:
+            return []
+        return [c for c in got if isinstance(c, int) and c > 0] if isinstance(got, list) else []
+
+    def from_bench(self, champ):
+        """Pega um campeão do banco do ARAM, e o seu vai para lá."""
+        self.request("POST", f"/lol-champ-select/v1/session/bench/swap/{int(champ)}")
+
+    def reroll(self):
+        self.request("POST", "/lol-champ-select/v1/session/my-selection/reroll")
+
+    def answer(self, yes):
+        """Aceita ou recusa a partida encontrada."""
+        self.request("POST", f"/lol-matchmaking/v1/ready-check/{'accept' if yes else 'decline'}")
+
+    def search(self, on):
+        """Entra na fila do saguão que está aberto, ou sai dela."""
+        self.request("POST" if on else "DELETE", "/lol-lobby/v2/lobby/matchmaking/search")
 
     def send_runes(self, name, page, shards):
         """Troca a página do app por uma nova e deixa ela ativa. As suas páginas ficam como estão."""

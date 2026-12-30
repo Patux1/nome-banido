@@ -18,7 +18,7 @@ async function viewArena() {
   $("#out").innerHTML = `<div class="bar"><button class="btn main" id="who3">${arenaChamp ? "Trocar de campeão" : "Escolher campeão"}</button></div><div id="arena"></div>`;
   main.onclick = null;
   $("#who3").onclick = async () => { const id = await askChamp("Arena com qual campeão?"); if (id) { arenaChamp = id; viewArena(); } };
-  if (!arenaChamp) { $("#arena").innerHTML = `<div class="empty"><h2>Arena, campeão por campeão</h2><p>Escolha um campeão e o Nome Banido mostra o que comprar, quais prismáticos rendem com ele e o tier de cada carta. Na seleção da Arena, isso aparece sozinho em Ao vivo.</p></div>`; return; }
+  if (!arenaChamp) { $("#arena").innerHTML = `<div class="empty"><h2>Arena, campeão por campeão</h2><p>Escolha um campeão e o Nome Banido mostra o que comprar, quais prismáticos rendem com ele e o tier de cada carta. Na seleção da Arena, isso aparece sozinho em ${LIVE_TAB}.</p></div>`; return; }
   const draw = async (left = 12) => {
     try {
       const a = await api("/api/arena?champ=" + arenaChamp); if (!$("#arena")) return;
