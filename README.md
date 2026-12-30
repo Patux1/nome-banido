@@ -102,7 +102,7 @@ Os três quadros aparecem também no **Simulador** e, depois que a partida abre,
 
 **De onde sai o tipo de dano.** Ninguém publica quanto cada campeão causa de cada tipo, mas o LoL informa isso no fim de cada partida, para os dez jogadores. O app usa a média das partidas que já leu e, em quem ainda não apareceu nelas, parte do kit e dos itens que o campeão costuma fazer. Conferido em 88 times de partidas de verdade, o erro médio foi de uns 5 pontos.
 
-**Escolher e confirmar pelo app.** Na sua vez, uma barra no alto da tela mostra o tempo que falta. Escolha na lista de picks ou busque pelo nome: o seu time já vê o campeão no cliente. Depois clique em **Confirmar**. São sempre dois cliques seus: o app nunca escolhe, confirma, bane nem aceita partida sozinho. Antes da sua vez, dá para mostrar o campeão, mas não confirmar. Na hora do ban, cada sugestão tem um botão **Banir**, e no banco do ARAM, um **Pegar**.
+**Escolher e confirmar pelo app.** Na sua vez, uma barra no alto da tela mostra o tempo que falta. Escolha na lista de picks ou busque pelo nome: o seu time já vê o campeão no cliente. Depois clique em **Confirmar**. São sempre dois cliques seus: o app nunca escolhe, confirma, bane nem aceita partida sozinho. Antes da sua vez, dá para mostrar o campeão, mas não confirmar. Na hora do ban, cada sugestão tem um botão **Banir**, e no banco do ARAM, um **Pegar**. A cor da tela acompanha: avermelhada para banir, azulada para escolher, e mais forte quando é a sua vez.
 
 Ao confirmar o campeão, a build padrão é enviada sozinha, e a lista para trocar aparece na tela e em um painel por cima do cliente. Enquanto você só mostra o campeão, o app já vai buscando os números dele, então na hora de confirmar a build costuma estar pronta. Se não estiver, a mais popular vai em um ou dois segundos, e a sob medida entra por cima assim que a conta fecha.
 
@@ -482,7 +482,7 @@ O Nome Banido abre também no navegador do celular, iPhone ou Android, sem loja 
 | Quando | O que dá para fazer |
 |---|---|
 | Na fila | entrar, sair, aceitar e recusar. A partida encontrada passa por cima de qualquer tela e apita |
-| Na seleção | banir, mostrar e confirmar o campeão, trocar os feitiços, corrigir as rotas e mandar outra build. No ARAM, escolher entre as cartas de campeão, pegar do banco e sortear |
+| Na seleção, avermelhada no ban e azulada na escolha | banir, mostrar e confirmar o campeão, trocar os feitiços, corrigir as rotas e mandar outra build. No ARAM, escolher entre as cartas de campeão, pegar do banco e sortear |
 | Carregando e em partida | o resumo da rota e as suas anotações, abertas para ler e escrever, do seu rival ou de qualquer um dos cinco. Junto vêm o próximo item, a próxima habilidade e os objetivos |
 | Depois | a análise inteira, com nota, chance, erros e clipes. Caderno, Coach, Partidas, Campeões, Simulador e Highlights também abrem nele |
 

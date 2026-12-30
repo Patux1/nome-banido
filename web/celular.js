@@ -251,6 +251,7 @@ const PHONE = window.PHONE = {
       const name = p.id ? esc(cname(p.id)) : "", ban = p.kind === "ban";
       html = `${p.id ? champ(p.id, 48) : '<span class="pic" style="--s:48px">?</span>'}<span><b>${name || (ban ? "Quem sai?" : "Quem vai?")}</b><small>${!p.id ? "Toque em um campeão" : p.now ? ban ? "Marcado para o banimento" : "Falta só confirmar" : ban ? "Espere a hora do ban" : "O time já está vendo"}</small></span><button class="btn main ${ban ? "ban" : ""}" data-lock ${!p.id || !p.now || this.acting ? "disabled" : ""}>${ban ? "Banir" : "Confirmar"}</button>`;
     }
+    skyNow(p?.kind, p?.now);                                                     // no celular quem manda na cor é o que o dedo está fazendo: até na fase de ban, mostrar o pick é azul
     if (box.dataset.now !== html) { box.dataset.now = html; box.innerHTML = html; box.hidden = !html; document.body.classList.toggle("acting", !!html); }
     if (!box.onclick) box.onclick = e => { if (e.target.closest("[data-lock]")) this.lockIn(); };
   },

@@ -592,6 +592,17 @@ class Pagina(unittest.TestCase):
         self.assertEqual(used - phone.READ - phone.WRITE - only, set())
         self.assertEqual((phone.READ | phone.WRITE) - used - {"/api/pros", "/api/mains"}, set())       # e nada sobra na lista
 
+    def test_a_cor_diz_o_que_o_toque_faz(self):
+        """Avermelhada para banir, azulada para escolher, no celular e no PC. Quem decide é uma função só, e as duas telas passam por ela."""
+        css, pc, cel = ((WEB / f).read_text("utf-8") for f in ("style.css", "app.js", "celular.js"))
+        tone = lambda k: re.search(r"\[data-mood=%s\]\{([^}]+)\}" % k, css).group(1)
+        rgb = lambda k, v: tuple(int(re.search(rf"--{v}:#(\w{{6}})", tone(k)).group(1)[i:i + 2], 16) for i in (0, 2, 4))
+        for v in ("bg", "raise", "gold"):
+            (r, _, b), (r2, _, b2) = rgb("ban", v), rgb("pick", v)
+            self.assertTrue(r > b and b2 > r2, v)
+        self.assertEqual((pc.count("skyNow("), cel.count("skyNow(")), (3, 1))
+        self.assertIn('if (v !== "agora") skyNow();', pc)                                       # saiu da seleção, a cor sai junto
+
     def test_nenhum_endereco_de_fora_novo(self):
         for f in ("celular.html", "celular.js", "celular.css", "qr.js", "aparelho.js"):
             self.assertFalse(re.findall(r"https?://(?!\$\{)[\w.]+", (WEB / f).read_text("utf-8")), f)

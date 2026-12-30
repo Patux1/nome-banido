@@ -303,12 +303,21 @@ function pickCard(c, act = "", size = 54) {
       <span class="why">${esc(upper(c.why.join("; ")))}.</span>${c.but?.length ? `<span class="why down">Contra: ${esc(c.but.join("; "))}.</span>` : ""}</span>
     <span class="foot">${faces ? `<span class="versus" aria-label="Contra cada inimigo">${faces}</span>` : ""}<span class="act">${withHim(c)}${act}</span></span></li>`;
 }
+/** A cor da tela diz o que o clique faz: avermelhada na hora de banir, azulada na de escolher, e mais forte quando é a sua vez. No resto do tempo, a de sempre. */
+const SKY = { ban: "#14090B", pick: "#07131C" };
+function skyNow(kind = "", hot = false) {
+  const b = document.body, now = `${kind} ${!!hot}`; if (b.dataset.felt === now) return;
+  b.dataset.felt = now; b.dataset.mood = kind; b.classList.toggle("myturn", !!kind && !!hot);
+  $('meta[name="theme-color"]').content = SKY[kind] || "#0B1013";
+}
+const skyOf = d => !d || d.other || d.locked ? [] : d.ban && d.phase !== "PLANNING" ? ["ban", d.ban.now] : d.turn ? ["pick", d.turn.now && !d.ban] : [];
 async function tickNow() {
   if (BASE) return window.PHONE.tick();                 // no celular, quem desenha esta tela é o celular.js
   clearTimeout(nowTimer);
   if (!location.hash.startsWith("#agora")) return;
   let n; try { n = await api("/api/now"); } catch { n = null; }
   if (!location.hash.startsWith("#agora")) return;
+  if (n) skyNow(...n.hud ? [] : skyOf(n.draft));
   const key = JSON.stringify(n);
   if (n && key !== nowKey) {
     nowKey = key;
@@ -591,7 +600,7 @@ async function route() {
   turn++;
   if ($("#picker").open) $("#picker").close();
   if ($("#stage").open) $("#stage").close();
-  const [v, id] = (location.hash.slice(1) || (BASE ? "agora" : "inicio")).split("/"); main.onclick = main.onchange = null;
+  const [v, id] = (location.hash.slice(1) || (BASE ? "agora" : "inicio")).split("/"); main.onclick = main.onchange = null; if (v !== "agora") skyNow();
   if (BASE) window.PHONE.routed(v); else document.querySelectorAll("nav a").forEach(a => a.hash === "#" + (v === "partida" || v === "placar" ? "partidas" : v) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   try { await ({ inicio: viewHome, agora: viewNow, draft: viewSim, escolher: () => viewPick(id), coach: () => id === "fases" ? viewPhases() : viewCoach(), partidas: viewGames, partida: () => viewGame(id), placar: () => viewScore(id), highlights: viewHighlights, estilo: () => viewStyle(id), ajustes: viewSettings, ...window.PHONE?.views }[v] || viewHome)(); }
   catch (e) { main.innerHTML = `<div class="empty"><h2>Não foi possível abrir esta tela</h2><p>${esc(e.message)}</p></div>`; }

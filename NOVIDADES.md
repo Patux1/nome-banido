@@ -2,6 +2,10 @@
 
 O que está aqui aparece no aviso de versão nova, dentro do app. Uma linha por item, na linguagem de quem joga.
 
+## 1.1.30
+
+- **Seleção com cor:** a tela fica avermelhada na hora de banir e azulada na de escolher, no celular e no **Ao vivo** do PC. Quando é a sua vez, ela acende mais. Confirmou o campeão, volta ao normal.
+
 ## 1.1.29
 
 - **Nome Banido no celular.** Em **Ajustes**, **No celular**, ligue e aponte a câmera para o código: ele abre no navegador do iPhone ou do Android, pela sua rede, sem instalar nada.

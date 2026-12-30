@@ -8,7 +8,7 @@
 .phone .btn{min-height:44px;padding:8px 16px;touch-action:manipulation}.phone .btn.big{min-height:54px;width:100%;font-size:17.5px}
 .phone .btn.main{background:var(--gold-wash)}.phone .btn.main:active{background:var(--gold);color:var(--gold-ink)}
 .phone .linkish{min-height:44px}
-#awake{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;z-index:-1;pointer-events:none}          /* precisa ocupar a tela para o Android contar como vídeo à vista */
+#awake{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2;opacity:.01;pointer-events:none}          /* precisa ocupar a tela para o Android contar como vídeo à vista */
 .phone #news,.phone #ready,.phone #pause{padding:12px 15px}.phone #news:first-of-type{padding-top:12px}
 
 /* avisos de cima */
@@ -25,7 +25,7 @@
 /* a barra do polegar */
 #act{position:fixed;left:0;right:0;bottom:var(--bar);z-index:7;background:var(--raise);border-top:1px solid var(--gold-line);padding:12px 15px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center}#act[hidden]{display:none}
 #act .pic:not(.face){background:var(--edge)}#act b{display:block;font-size:18px;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#act small{display:block;color:var(--dim);font-size:14px;line-height:1.25}
-#act .btn{min-height:50px;min-width:124px;font-size:18px;background:var(--gold);color:var(--gold-ink)}#act .btn.ban{background:var(--down);border-color:var(--down);color:#1C0B09}#act .btn:disabled{background:none;color:inherit}
+#act .btn{min-height:50px;min-width:124px;font-size:18px;background:var(--gold);color:var(--gold-ink)}#act .btn.ban{background:var(--down);border-color:var(--down);color:#1C0B09}[data-mood=ban] #act .btn.ban{background:#DB5A50;border-color:#DB5A50;color:#1E0606}#act .btn:disabled,[data-mood=ban] #act .btn:disabled{background:none;color:inherit}
 
 /* partida encontrada: por cima de tudo. O medalhão com o ícone da conta é o relógio, e os dois botões ficam na altura do polegar */
 #found{position:fixed;inset:0;z-index:20;background:radial-gradient(90% 46% at 50% 38%,#1B2830 0,#10171B 60%,var(--edge) 100%);display:grid;grid-template-rows:minmax(0,1.1fr) auto auto auto minmax(0,1fr) auto;justify-items:center;text-align:center;padding:calc(20px + env(safe-area-inset-top)) 18px calc(26px + env(safe-area-inset-bottom));overflow:hidden}#found[hidden]{display:none}
@@ -47,7 +47,7 @@
 .scene{border-bottom:1px solid var(--line);padding-bottom:14px}
 .resting{display:grid;gap:12px;padding:20px 0 8px;justify-items:start}.resting .huge{font-size:64px;line-height:1;color:var(--gold)}.resting .btn{margin-top:8px}
 .stagehead{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:2px 0 12px;border-bottom:1px solid var(--line)}.stagehead p{margin-top:3px}.stagehead.hot{border-color:var(--gold)}.stagehead.hot h1{color:var(--gold)}
-.left{font-size:40px;line-height:1;color:var(--gold);min-width:1.3em;text-align:right}.left.low{color:var(--down-ink)}
+.left{font-size:40px;line-height:1;color:var(--gold);min-width:1.3em;text-align:right}.left.low{color:var(--down-ink)}[data-mood=ban] .left.low{color:#fff}
 .sides{display:flex;flex-wrap:wrap;gap:8px 20px}.sides small{display:block;color:var(--dim);font-size:13.5px;margin-bottom:3px}.sides .row{gap:4px}
 .phone .seg button{min-height:44px;font-size:16.5px}
 .sugs{list-style:none;padding:0;margin:8px 0 0;display:grid}.sugs li{border-top:1px solid var(--line)}.sugs+.btn{margin-top:14px}
