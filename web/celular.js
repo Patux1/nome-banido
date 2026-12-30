@@ -81,7 +81,7 @@ const PHONE = window.PHONE = {
     if (d?.ban?.champ && !this.mark) this.mark = d.ban.champ;
     document.body.classList.toggle("playing", !!n.hud);
     if (n.lobby && S && D && !this.ready) { this.ready = document.createElement("div"); if (S.icon != null) this.ready.innerHTML = FACE(); }        // o ícone já baixa enquanto você está no saguão
-    this.was = is; this.found(n.phase === "ReadyCheck" ? n.lobby : null); this.awake(BUSY.has(n.phase));
+    this.was = is; this.found(n.phase === "ReadyCheck" ? n.lobby : null); this.awake(BUSY.has(n.phase)); this.hush();           // bloquear o celular corta o som: se ele não voltou sozinho, o pedido de toque reaparece
   },
   /** A partida encontrada passa por cima de qualquer tela, porque ela só espera uns segundos. No meio, o ícone da sua conta; em volta, os riscos que vão apagando são o tempo que resta. */
   found(q) {
